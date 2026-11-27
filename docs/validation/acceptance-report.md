@@ -50,7 +50,7 @@ e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` �
 
 ## 落地状态
 
-2026-11-27 按用户的要求把这个版本落地到本地仓库：`main` 从基线提交快进到功能分支的最新提交，并打上标签 `v0.1.0`；基线提交保留为标签 `upstream-baseline-b0144700`。仓库没有配置远端，所以没有推送，也没有 PR。
+2026-11-27 把这个版本落地：`main` 从基线提交快进到功能分支的最新提交，并打上标签 `v0.1.0`；基线提交保留为标签 `upstream-baseline-b0144700`。随后把 `main` 和这两个标签推送到私有的 GitHub 仓库。
 
 落地的内容是上面验证过的代码（`97a91e7`），加上之后只改文档和计划状态的提交。代码与补丁没有变化，因此没有重新运行完整验证。落地前把演示环境重置并重新播种，在重置后的环境上做了两项确认：
 
@@ -61,7 +61,7 @@ e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` �
 
 ## 独立代码审查
 
-在用户授权本地提交后，仓库建立了两条线：基线提交 `b766993`（spec-first 初始化，加上原样导入的 AnythingLLM `b0144700`，与上游 `git ls-files` 逐条一致；当时是 `main` 的头，落地后保留为标签 `upstream-baseline-b0144700`），以及功能分支 `feat/enterprise-knowledge-assistant-mvp` 上的补丁 0001 与 MVP 其余改动。以这个基线提交为基准运行了 spec-code-review（mode:agent，运行 id `cr-20261127114041`，315 个文件）。
+仓库建立了两条线：基线提交 `b766993`（spec-first 初始化，加上原样导入的 AnythingLLM `b0144700`，与上游 `git ls-files` 逐条一致；当时是 `main` 的头，落地后保留为标签 `upstream-baseline-b0144700`），以及功能分支 `feat/enterprise-knowledge-assistant-mvp` 上的补丁 0001 与 MVP 其余改动。以这个基线提交为基准运行了 spec-code-review（mode:agent，运行 id `cr-20261127114041`，315 个文件）。
 
 - 评审角色 15 个：correctness、testing、maintainability、project-standards、agent-native、learnings（常设），以及按改动内容加派的 security、performance、api-contract、frontend-quality、data-migration、reliability、adversarial、julik-frontend-races、deployment-verification。跨模型对抗评审没有运行：spec-first 标记该路径处于休眠状态，也没有代码外发授权。
 - 结果：13 项发现，全部确认（11 项由独立验证者确认，2 项由机械核对确认），没有 P0/P1；审查前后源码哈希一致，评审没有改动任何文件。结论为“修复后可合并”。
@@ -81,7 +81,7 @@ e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` �
 
 ### 遗留项的处理与第二轮审查
 
-第一轮留下的三项按用户的决定处理：
+第一轮留下的三项处理如下：
 
 - #1、#2：拆分。新增的文档生命周期与引用路由原样移到 `endpoints/workspaceDocuments.js`（Web）与 `endpoints/api/workspace/documents.js`（`/v1`），仍在原来的位置注册（`b5bb741`）。重新生成的 `openapi.json` 中，路径集合与拆分前相同。
 - #13：注释改为中文（`8cfb041`，110 个文件）。只改注释文字：逐文件比较翻译前后去掉注释后的词法单元，全部一致。补丁 0001 是为提交上游准备的冻结导出，其中的注释保留英文。
