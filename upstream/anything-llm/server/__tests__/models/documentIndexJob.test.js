@@ -408,6 +408,15 @@ describe("restart recovery and manual retry", () => {
       "Job not found."
     );
   });
+
+  it("treats a non-numeric job id as not found without querying", async () => {
+    prisma.document_index_jobs.findFirst.mockClear();
+    expect(await DocumentIndexJob.retry("abc", WS)).toEqual({
+      job: null,
+      error: "Job not found.",
+    });
+    expect(prisma.document_index_jobs.findFirst).not.toHaveBeenCalled();
+  });
 });
 
 describe("status listing", () => {
