@@ -108,6 +108,16 @@ function previewOf(result) {
   return truncate(shown, MAX_PREVIEW_LENGTH);
 }
 
+/** 没有任何记录的一页；页码仍按请求规整。 */
+function emptyPage(page) {
+  return {
+    logs: [],
+    total: 0,
+    page: toBoundedInt(page, 1, { min: 1 }),
+    pageSize: PAGE_SIZE,
+  };
+}
+
 const ToolCallLog = {
   statuses: TOOL_CALL_STATUSES,
   redact,
@@ -195,9 +205,9 @@ const ToolCallLog = {
     const current = toBoundedInt(page, 1, { min: 1 });
     if (user && !isAdmin) where.userId = user.id;
     else if (userId) {
-      // 不是整数的用户 id 不会匹配任何记录：直接返回空页，不把 NaN 交给 Prisma。
-      if (!Number.isInteger(Number(userId)))
-        return { logs: [], total: 0, page: current, pageSize: PAGE_SIZE };
+      // 不是安全整数的用户 id 不会匹配任何记录，直接返回空页，不交给 Prisma：
+      // NaN 会被它当成 null（匹配没有用户的记录），过大的值会让它抛错。
+      if (!Number.isSafeInteger(Number(userId))) return emptyPage(page);
       where.userId = Number(userId);
     }
     if (status && TOOL_CALL_STATUSES.includes(status)) where.status = status;
@@ -231,6 +241,15 @@ const ToolCallLog = {
       userId = null,
       scope = null,
     } = query || {};
+    // 多用户模式下必须有调用方。两个入口的中间件都会先拒绝没有用户的请求，
+    // 这里再默认拒绝一次，避免以后的调用方绕过中间件时读到全部记录。
+    if (multiUser && !user)
+      return {
+        ...emptyPage(page),
+        scope: "mine",
+        statuses: TOOL_CALL_STATUSES,
+      };
+
     const seesAll =
       (!multiUser || user?.role === ROLES.admin) && scope !== "mine";
     const result = await this.list({

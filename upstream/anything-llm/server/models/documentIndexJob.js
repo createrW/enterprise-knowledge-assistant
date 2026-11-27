@@ -371,8 +371,9 @@ const DocumentIndexJob = {
    * @returns {Promise<{job: object|null, error: string|null}>}
    */
   retry: async function (id, workspaceId) {
-    // 非整数的 id 不会对应任何任务：按“不存在”处理，不把 NaN 交给 Prisma（否则会抛错成 500）。
-    if (!Number.isInteger(Number(id)))
+    // 不是安全整数的 id 不会对应任何任务：按“不存在”处理，不交给 Prisma
+    //（NaN 和过大的值都会让它抛错，接口返回 500）。
+    if (!Number.isSafeInteger(Number(id)))
       return { job: null, error: "Job not found." };
     return writeTransaction(async (tx) => {
       const job = await tx.document_index_jobs.findFirst({

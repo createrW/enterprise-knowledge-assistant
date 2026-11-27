@@ -409,12 +409,13 @@ describe("restart recovery and manual retry", () => {
     );
   });
 
-  it("treats a non-numeric job id as not found without querying", async () => {
+  it("treats a non-numeric or out-of-range job id as not found without querying", async () => {
     prisma.document_index_jobs.findFirst.mockClear();
-    expect(await DocumentIndexJob.retry("abc", WS)).toEqual({
-      job: null,
-      error: "Job not found.",
-    });
+    for (const id of ["abc", "1e20"])
+      expect(await DocumentIndexJob.retry(id, WS)).toEqual({
+        job: null,
+        error: "Job not found.",
+      });
     expect(prisma.document_index_jobs.findFirst).not.toHaveBeenCalled();
   });
 });

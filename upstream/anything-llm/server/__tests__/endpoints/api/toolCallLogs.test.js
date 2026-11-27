@@ -170,11 +170,33 @@ describe("GET /v1/tool-call-logs", () => {
     expect(userIds(own.body)).toEqual([1]);
   });
 
-  it("answers a non-numeric user filter with an empty page, not an error", async () => {
-    const { status, body } = await logs("admin-key", "?userId=abc");
+  it("answers a non-numeric or out-of-range user filter with an empty page, not an error", async () => {
+    for (const userId of ["abc", "1e20", "2.5"]) {
+      const { status, body } = await logs("admin-key", `?userId=${userId}`);
+      expect(status).toBe(200);
+      expect(body.logs).toEqual([]);
+      expect(body.total).toBe(0);
+    }
+  });
+
+  it("keeps a regular user's view to their own records when query parameters are repeated", async () => {
+    const { status, body } = await logs(
+      "alice-key",
+      "?userId=3&userId=1&scope=all&scope=mine&status=failed&status=succeeded&page=1&page=2"
+    );
     expect(status).toBe(200);
-    expect(body.logs).toEqual([]);
-    expect(body.total).toBe(0);
+    expect(body.scope).toBe("mine");
+    expect(userIds(body).every((id) => id === 2)).toBe(true);
+    expect(body.total).toBe(2);
+  });
+
+  it("answers 500 when the records cannot be read", async () => {
+    const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+    prisma.tool_call_logs.count.mockRejectedValueOnce(
+      new Error("database is locked")
+    );
+    expect((await logs("alice-key")).status).toBe(500);
+    quiet.mockRestore();
   });
 
   it("rejects requests without a usable key", async () => {

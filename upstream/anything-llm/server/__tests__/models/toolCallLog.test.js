@@ -284,6 +284,16 @@ describe("reading", () => {
       page: "2",
     });
     expect(page).toEqual({ logs: [], total: 0, page: 2, pageSize: 50 });
+    // 超出安全整数范围的值同样不交给 Prisma（它会抛错）。
+    expect(
+      (
+        await ToolCallLog.list({
+          user: { id: 1 },
+          isAdmin: true,
+          userId: "1e20",
+        })
+      ).total
+    ).toBe(0);
     expect(prisma.tool_call_logs.count).not.toHaveBeenCalled();
   });
 
@@ -333,6 +343,24 @@ describe("reading", () => {
       });
       expect(own.scope).toBe("mine");
       expect(own.total).toBe(0);
+    });
+
+    it("lists nothing in multi-user mode when there is no caller", async () => {
+      prisma.tool_call_logs.findMany.mockClear();
+      const view = await ToolCallLog.listVisibleTo({
+        user: null,
+        multiUser: true,
+        query: { userId: "2", scope: "all" },
+      });
+      expect(view).toEqual({
+        logs: [],
+        total: 0,
+        page: 1,
+        pageSize: 50,
+        scope: "mine",
+        statuses: ToolCallLog.statuses,
+      });
+      expect(prisma.tool_call_logs.findMany).not.toHaveBeenCalled();
     });
 
     it("shows everything without usernames in single-user mode, where there is no caller", async () => {
