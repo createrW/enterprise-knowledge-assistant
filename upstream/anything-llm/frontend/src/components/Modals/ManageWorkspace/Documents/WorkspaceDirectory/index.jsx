@@ -23,6 +23,12 @@ import {
   isSelectAllShortcut,
   isClearSelectionKey,
 } from "@/utils/directories";
+import {
+  IndexJobRow,
+  jobStatusLabel,
+  useIndexJobs,
+  visibleJobs,
+} from "./IndexJobs";
 
 function WorkspaceDirectory({
   workspace,
@@ -42,6 +48,40 @@ function WorkspaceDirectory({
   const { embeddingProgressMap, removeQueuedFile } = useEmbeddingProgress();
   const embeddingProgress = embeddingProgressMap[workspace.slug] || null;
   const [selectedItems, setSelectedItems] = useState({});
+  const { jobs, refresh: refreshJobs } = useIndexJobs(
+    workspace,
+    embeddingProgress
+  );
+  const [announcement, setAnnouncement] = useState("");
+  const lastStatuses = useRef(null);
+
+  // Announce job status changes to screen readers, and reload the document list
+  // when a job finishes (a replaced document changes its path).
+  useEffect(() => {
+    const previous = lastStatuses.current;
+    lastStatuses.current = new Map(jobs.map((job) => [job.id, job.status]));
+    if (!previous) return;
+    const changed = jobs.filter(
+      (job) => previous.has(job.id) && previous.get(job.id) !== job.status
+    );
+    if (changed.length === 0) return;
+    setAnnouncement(
+      changed
+        .map(
+          (job) =>
+            `${job.title || job.docpath.split("/").pop()}: ${
+              job.status === "succeeded"
+                ? t("connectors.index.status.succeeded")
+                : job.status === "cancelled"
+                  ? t("connectors.index.status.cancelled")
+                  : jobStatusLabel(t, job)
+            }`
+        )
+        .join("; ")
+    );
+    if (changed.some((job) => ["succeeded", "cancelled"].includes(job.status)))
+      fetchKeys(true);
+  }, [jobs]);
   const embeddedDocCount = (files?.items ?? []).reduce(
     (sum, folder) => sum + (folder.items?.length ?? 0),
     0
@@ -63,6 +103,33 @@ function WorkspaceDirectory({
       });
   }, [files, movedItems, workspace.id]);
   const rangeAnchor = useRef(null);
+
+  // Jobs for documents that have no workspace record yet (queued, embedding,
+  // failed) are listed as their own rows; replacements are shown on the row of
+  // the document they replace.
+  const listedPaths = useMemo(
+    () =>
+      new Set(
+        orderedFiles.map(({ item, folder }) => `${folder.name}/${item.name}`)
+      ),
+    [orderedFiles]
+  );
+  const pendingJobs = useMemo(
+    () =>
+      visibleJobs(jobs, "embed").filter((job) => !listedPaths.has(job.docpath)),
+    [jobs, listedPaths]
+  );
+  const replaceJobs = useMemo(
+    () =>
+      new Map(
+        visibleJobs(jobs, "replace").map((job) => [job.replacesDocpath, job])
+      ),
+    [jobs]
+  );
+  const jobTitles = useMemo(
+    () => new Map(jobs.map((job) => [job.docpath, job.title])),
+    [jobs]
+  );
 
   const setItems = (items, on) => {
     setSelectedItems((prevSelectedItems) => {
@@ -224,6 +291,7 @@ function WorkspaceDirectory({
               <EmbeddingFileRow
                 key={filename}
                 filename={filename}
+                title={jobTitles.get(filename)}
                 status={fileStatus}
                 onRemove={
                   fileStatus.status === "pending"
@@ -307,7 +375,18 @@ function WorkspaceDirectory({
                 </p>
               )}
             </div>
+            <p role="status" aria-live="polite" className="sr-only">
+              {announcement}
+            </p>
             <div className="overflow-y-auto h-[calc(100%-40px)] select-none">
+              {pendingJobs.map((job) => (
+                <IndexJobRow
+                  key={`job-${job.id}`}
+                  job={job}
+                  workspace={workspace}
+                  onChange={refreshJobs}
+                />
+              ))}
               {orderedFiles.length > 0 ? (
                 orderedFiles.map(({ item, folder }) => (
                   <WorkspaceFileRow
@@ -324,9 +403,11 @@ function WorkspaceDirectory({
                     toggleSelection={(event) => handleRowClick(item, event)}
                     disableSelection={hasChanges}
                     setSelectedItems={setSelectedItems}
+                    replaceJob={replaceJobs.get(`${folder.name}/${item.name}`)}
+                    onJobsChange={refreshJobs}
                   />
                 ))
-              ) : (
+              ) : pendingJobs.length > 0 ? null : (
                 <div className="w-full h-full flex items-center justify-center">
                   <p className="text-white text-opacity-40 text-sm font-medium">
                     {t("connectors.directory.no_docs")}

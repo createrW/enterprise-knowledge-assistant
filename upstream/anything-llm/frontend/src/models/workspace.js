@@ -4,6 +4,25 @@ import { fetchEventSource } from "@microsoft/fetch-event-source";
 import WorkspaceThread from "@/models/workspaceThread";
 import { v4 } from "uuid";
 import { ABORT_STREAM_EVENT } from "@/utils/chat";
+import { modelRefusalMessage } from "@/utils/chat/modelChoice";
+
+/**
+ * File name from a Content-Disposition header (RFC 6266, UTF-8 `filename*` first).
+ * @param {string|null} header
+ * @returns {string|null}
+ */
+function filenameFromDisposition(header = null) {
+  if (!header) return null;
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch {
+      // fall through to the plain filename
+    }
+  }
+  return header.match(/filename="([^"]+)"/i)?.[1] || null;
+}
 
 const Workspace = {
   workspaceOrderStorageKey: "anythingllm-workspace-order",
@@ -24,20 +43,23 @@ const Workspace = {
     return { workspace, message };
   },
   update: async function (slug, data = {}) {
-    const { workspace, message } = await fetch(
-      `${API_BASE}/workspace/${slug}/update`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-        headers: baseHeaders(),
-      }
-    )
+    const {
+      workspace,
+      message,
+      code = null,
+      params = null,
+    } = await fetch(`${API_BASE}/workspace/${slug}/update`, {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: baseHeaders(),
+    })
       .then((res) => res.json())
       .catch((e) => {
         return { workspace: null, message: e.message };
       });
 
-    return { workspace, message };
+    // `code` (with `params`) identifies refusals the UI can explain in its language.
+    return { workspace, message, code, params };
   },
   modifyEmbeddings: async function (slug, changes = {}) {
     const { workspace, message } = await fetch(
@@ -54,6 +76,103 @@ const Workspace = {
       });
 
     return { workspace, message };
+  },
+  /**
+   * Persistent indexing jobs of a workspace, newest first. Survives reloads and
+   * server restarts (the live progress stream does not).
+   * @returns {Promise<object[]>}
+   */
+  indexJobs: async function (slug) {
+    return fetch(`${API_BASE}/workspace/${slug}/index-jobs`, {
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .then((res) => res?.jobs || [])
+      .catch(() => []);
+  },
+  retryIndexJob: async function (slug, jobId) {
+    return fetch(`${API_BASE}/workspace/${slug}/index-jobs/${jobId}/retry`, {
+      method: "POST",
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ job: null, error: e.message }));
+  },
+  /**
+   * Upload a new version of an active document. The current version keeps
+   * answering until the new one is indexed; then they are swapped.
+   * @param {string} slug
+   * @param {string} replaces - docpath of the current version
+   * @param {File} file
+   */
+  replaceDocument: async function (slug, replaces, file) {
+    const formData = new FormData();
+    formData.append("replaces", replaces);
+    formData.append("file", file, file.name);
+    return fetch(`${API_BASE}/workspace/${slug}/replace-document`, {
+      method: "POST",
+      body: formData,
+      headers: baseHeaders(),
+    })
+      .then((res) => res.json())
+      .catch((e) => ({ success: false, error: e.message }));
+  },
+  /**
+   * Models members may pick for this workspace's chats (`models`, with the
+   * default marked), plus the allowlist and configured providers for editing it.
+   * @param {string} slug
+   * @returns {Promise<{default: object|null, models: object[], allowlist: object[], providers: string[]}|null>}
+   */
+  models: async function (slug) {
+    return fetch(`${API_BASE}/workspace/${slug}/models`, {
+      headers: baseHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+  },
+  /**
+   * The part of an active document a citation points to: its page(s), or a
+   * window of text, with the cited chunk's position (`window.highlight`).
+   * @param {string} slug
+   * @param {string} docId
+   * @param {{chunkStart?: number, chunkEnd?: number, page?: number}} cite
+   * @returns {Promise<{status: number, content: object|null}>} status 0 when the request failed
+   */
+  documentContent: async function (slug, docId, cite = {}) {
+    const query = new URLSearchParams(
+      Object.entries(cite)
+        .filter(([, value]) => Number.isInteger(value))
+        .map(([key, value]) => [key, String(value)])
+    );
+    return fetch(
+      `${API_BASE}/workspace/${slug}/documents/${encodeURIComponent(docId)}/content?${query}`,
+      { headers: baseHeaders() }
+    )
+      .then(async (res) => ({
+        status: res.status,
+        content: res.ok ? await res.json() : null,
+      }))
+      .catch(() => ({ status: 0, content: null }));
+  },
+  /**
+   * The original uploaded file of an active document.
+   * @param {string} slug
+   * @param {string} docId
+   * @returns {Promise<{status: number, blob: Blob|null, filename: string|null}>} status 0 when the request failed
+   */
+  documentOriginal: async function (slug, docId) {
+    return fetch(
+      `${API_BASE}/workspace/${slug}/documents/${encodeURIComponent(docId)}/original`,
+      { headers: baseHeaders() }
+    )
+      .then(async (res) => ({
+        status: res.status,
+        blob: res.ok ? await res.blob() : null,
+        filename: res.ok
+          ? filenameFromDisposition(res.headers.get("Content-Disposition"))
+          : null,
+      }))
+      .catch(() => ({ status: 0, blob: null, filename: null }));
   },
   removeQueuedEmbedding: async function (slug, filename) {
     return fetch(`${API_BASE}/workspace/${slug}/embed-queue`, {
@@ -144,6 +263,7 @@ const Workspace = {
     chatHandler,
     attachments = [],
     reasoningEffort = null,
+    model = null,
   }) {
     if (!!threadSlug)
       return this.threads.streamChat(
@@ -151,14 +271,16 @@ const Workspace = {
         prompt,
         chatHandler,
         attachments,
-        reasoningEffort
+        reasoningEffort,
+        model
       );
     return this.streamChat(
       { slug: workspaceSlug },
       prompt,
       chatHandler,
       attachments,
-      reasoningEffort
+      reasoningEffort,
+      model
     );
   },
   streamChat: async function (
@@ -166,7 +288,8 @@ const Workspace = {
     message,
     handleChat,
     attachments = [],
-    reasoningEffort = null
+    reasoningEffort = null,
+    model = null
   ) {
     const ctrl = new AbortController();
 
@@ -183,7 +306,12 @@ const Workspace = {
     try {
       await fetchEventSource(`${API_BASE}/workspace/${slug}/stream-chat`, {
         method: "POST",
-        body: JSON.stringify({ message, attachments, reasoningEffort }),
+        body: JSON.stringify({
+          message,
+          attachments,
+          reasoningEffort,
+          ...(model ? { model } : {}),
+        }),
         headers: baseHeaders(),
         signal: ctrl.signal,
         openWhenHidden: true,
@@ -195,13 +323,16 @@ const Workspace = {
             response.status < 500 &&
             response.status !== 429
           ) {
+            const refusedModel = await modelRefusalMessage(response, slug);
             handleChat({
               id: v4(),
               type: "abort",
               textResponse: null,
               sources: [],
               close: true,
-              error: `An error occurred while streaming response. Code ${response.status}`,
+              error:
+                refusedModel ??
+                `An error occurred while streaming response. Code ${response.status}`,
             });
             ctrl.abort();
             throw new Error("Invalid Status code response.");

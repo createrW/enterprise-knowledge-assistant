@@ -104,6 +104,10 @@ const EXPECTED_ACCESS = {
   "POST /v1/workspace/:slug/chat": "member",
   "POST /v1/workspace/:slug/stream-chat": "member",
   "POST /v1/workspace/:slug/vector-search": "member",
+  "GET /v1/workspace/:slug/index-jobs": "member",
+  "GET /v1/workspace/:slug/documents/:docId/content": "member",
+  "GET /v1/workspace/:slug/documents/:docId/original": "member",
+  "POST /v1/workspace/:slug/replace-document": "admin",
 
   "POST /v1/workspace/:slug/thread/new": "member",
   "POST /v1/workspace/:slug/thread/:threadSlug/update": "self",

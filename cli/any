@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# 在 ckb devbox 中运行官方 anything-llm-cli（未修改，构建见 cli/build.sh）。
+# 身份完全由调用者提供的 ANYTHING_LLM_API_KEY 决定，权限与 Web 端一致（同一套 /api/v1 校验）。
+# 用法：ANYTHING_LLM_API_KEY=<个人 key> cli/any prompt -w rd "值班交接口令是什么？"
+set -euo pipefail
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ ! -f "$REPO_DIR/cli/dist/index.js" ]; then
+  echo "尚未构建 CLI：先运行 cli/build.sh" >&2
+  exit 2
+fi
+# devbox 与 anythingllm 同在 ckb-net 内网，按服务名访问
+export ANYTHING_LLM_BASE_URL="${ANYTHING_LLM_BASE_URL:-http://anythingllm:3001}"
+export CKB_DX_PASSENV="ANYTHING_LLM_API_KEY ANYTHING_LLM_BASE_URL ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG"
+cd "$REPO_DIR"
+exec "$REPO_DIR/env/bin/dx" node /workspace/cli/dist/index.js "$@"

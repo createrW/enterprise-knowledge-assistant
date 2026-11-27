@@ -923,3 +923,57 @@ describe("messageStringCompressor", () => {
     });
   });
 });
+
+describe("fillSourceWindow and the document lifecycle", () => {
+  const activeDocIds = new Set(["live-doc"]);
+
+  it("never backfills chunks of documents that are no longer active", () => {
+    const { sources, contextTexts } = fillSourceWindow({
+      nDocs: 4,
+      searchResults: [],
+      history: [
+        chatWithSources([
+          makeSource("removed-chunk", {
+            docId: "removed-doc",
+            text: "SECRET-OF-REMOVED-DOC",
+          }),
+          makeSource("live-chunk", { docId: "live-doc" }),
+        ]),
+      ],
+      activeDocIds,
+    });
+    expect(sources.map((s) => s.id)).toEqual(["live-chunk"]);
+    expect(contextTexts.join(" ")).not.toContain("SECRET-OF-REMOVED-DOC");
+  });
+
+  it("never backfills tombstones or sources it cannot attribute to an active document", () => {
+    const { sources } = fillSourceWindow({
+      nDocs: 4,
+      searchResults: [],
+      history: [
+        chatWithSources([
+          {
+            docId: "live-doc",
+            title: "gone.pdf",
+            deleted: true,
+            text: "stale",
+            score: 1,
+            id: "t",
+          },
+          makeSource("no-doc-id"),
+        ]),
+      ],
+      activeDocIds,
+    });
+    expect(sources).toEqual([]);
+  });
+
+  it("keeps the original behavior when no active set is given", () => {
+    const { sources } = fillSourceWindow({
+      nDocs: 4,
+      searchResults: [],
+      history: [chatWithSources([makeSource("legacy")])],
+    });
+    expect(sources.map((s) => s.id)).toEqual(["legacy"]);
+  });
+});

@@ -1,4 +1,9 @@
 const { v4: uuidv4 } = require("uuid");
+const {
+  checkModelSettingsUpdate,
+  pickModelOrReject,
+} = require("../../../utils/helpers/modelSelection");
+const { checkMcpSettingsUpdate } = require("../../../utils/MCP/access");
 const { Document } = require("../../../models/documents");
 const { Telemetry } = require("../../../models/telemetry");
 const { DocumentVectors } = require("../../../models/vectors");
@@ -23,6 +28,19 @@ const {
   writeResponseChunk,
 } = require("../../../utils/helpers/chat/responses");
 const { ApiChatHandler } = require("../../../utils/chats/apiChatHandler");
+const {
+  enqueueEmbeds,
+  enqueueReplacement,
+} = require("../../../utils/DocumentIndexWorker");
+const { handleAPIFileUpload } = require("../../../utils/files/multer");
+const { DocumentIndexJob } = require("../../../models/documentIndexJob");
+const {
+  DOCUMENT_NOT_FOUND,
+  canAccessDocument,
+  documentContent,
+  documentOriginal,
+  sendOriginal,
+} = require("../../../utils/documentAccess");
 const { getModelTag } = require("../../utils");
 const {
   workspaceDeletionProtection,
@@ -359,6 +377,18 @@ function apiWorkspaceEndpoints(app) {
           return;
         }
 
+        const isAdmin = true;
+        const rejected =
+          checkModelSettingsUpdate(currWorkspace, data, { isAdmin }) ??
+          checkMcpSettingsUpdate(currWorkspace, data, { isAdmin });
+        if (rejected)
+          return response.status(rejected.status).json({
+            workspace: null,
+            message: rejected.error,
+            code: rejected.code,
+            params: rejected.params ?? null,
+          });
+
         const { workspace, message } = await Workspace.update(
           currWorkspace.id,
           data
@@ -552,12 +582,14 @@ function apiWorkspaceEndpoints(app) {
           return;
         }
 
-        await Document.removeDocuments(currWorkspace, deletes);
-        await Document.addDocuments(currWorkspace, adds);
+        const userId = apiUser(response)?.id ?? null;
+        await Document.removeDocuments(currWorkspace, deletes, userId);
+        // Additions are embedded by the background index worker.
+        const jobs = await enqueueEmbeds(currWorkspace, adds, userId);
         const updatedWorkspace = await Workspace.get({
           id: Number(currWorkspace.id),
         });
-        response.status(200).json({ workspace: updatedWorkspace });
+        response.status(200).json({ workspace: updatedWorkspace, jobs });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
@@ -642,7 +674,7 @@ function apiWorkspaceEndpoints(app) {
    #swagger.tags = ['Workspaces']
    #swagger.description = 'Execute a chat with a workspace'
    #swagger.requestBody = {
-       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.',
+       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.',
        required: true,
        content: {
          "application/json": {
@@ -662,7 +694,8 @@ function apiWorkspaceEndpoints(app) {
                  contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                }
              ],
-             reset: false
+             reset: false,
+             model: { provider: "litellm", model: "my-model" }
            }
          }
        }
@@ -703,6 +736,7 @@ function apiWorkspaceEndpoints(app) {
           sessionId = null,
           attachments = [],
           reset = false,
+          model = null,
         } = reqBody(request);
         const workspace = response.locals.workspace;
 
@@ -724,6 +758,8 @@ function apiWorkspaceEndpoints(app) {
           return;
         }
 
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
         const result = await ApiChatHandler.chatSync({
           workspace,
           message,
@@ -733,6 +769,8 @@ function apiWorkspaceEndpoints(app) {
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
           reset,
+          modelChoice: picked.choice,
+          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
         });
 
         await Telemetry.sendTelemetry("sent_chat", {
@@ -769,7 +807,7 @@ function apiWorkspaceEndpoints(app) {
    #swagger.tags = ['Workspaces']
    #swagger.description = 'Execute a streamable chat with a workspace'
    #swagger.requestBody = {
-       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.',
+       description: 'Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.',
        required: true,
        content: {
          "application/json": {
@@ -789,7 +827,8 @@ function apiWorkspaceEndpoints(app) {
                  contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                }
              ],
-             reset: false
+             reset: false,
+             model: { provider: "litellm", model: "my-model" }
            }
          }
        }
@@ -851,6 +890,7 @@ function apiWorkspaceEndpoints(app) {
           sessionId = null,
           attachments = [],
           reset = false,
+          model = null,
         } = reqBody(request);
         const workspace = response.locals.workspace;
 
@@ -872,6 +912,8 @@ function apiWorkspaceEndpoints(app) {
           return;
         }
 
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");
         response.setHeader("Access-Control-Allow-Origin", "*");
@@ -888,6 +930,8 @@ function apiWorkspaceEndpoints(app) {
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
           reset,
+          modelChoice: picked.choice,
+          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
         });
         await Telemetry.sendTelemetry("sent_chat", {
           LLMSelection:
@@ -912,6 +956,295 @@ function apiWorkspaceEndpoints(app) {
           error: e.message,
         });
         response.end();
+      }
+    }
+  );
+
+  app.post(
+    "/v1/workspace/:slug/replace-document",
+    [apiAccess.admin, handleAPIFileUpload],
+    async (request, response) => {
+      /*
+      #swagger.tags = ['Workspaces']
+      #swagger.description = 'Upload a new version of a document that is active in the workspace. The current version keeps answering until the new version is fully embedded in the background; they are then swapped atomically and the old vectors purged. Follow the returned job through the index-jobs endpoint.'
+      #swagger.parameters['slug'] = {
+          in: 'path',
+          description: 'Unique slug of workspace',
+          required: true,
+          type: 'string'
+      }
+      #swagger.requestBody = {
+        description: 'The new version as file upload, and the docpath of the version it replaces.',
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: {
+              type: 'object',
+              required: ['file', 'replaces'],
+              properties: {
+                file: { type: 'string', format: 'binary' },
+                replaces: { type: 'string', example: 'custom-documents/spec.txt-uuid.json' }
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[200] = {
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                success: true,
+                error: null,
+                job: { id: 14, operation: "replace", status: "queued" },
+                document: { id: "uuid", location: "custom-documents/spec-v2.txt-uuid.json" }
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const workspace = await Workspace.get({
+          slug: String(request.params.slug),
+        });
+        if (!workspace)
+          return response
+            .status(404)
+            .json({ success: false, error: "Workspace not found." });
+
+        const { replaces = null } = reqBody(request);
+        const result = await enqueueReplacement(workspace, {
+          replaces,
+          file: request.file,
+          userId: apiUser(response)?.id ?? null,
+        });
+        if (result.status !== 200)
+          return response.status(result.status).json({
+            success: false,
+            error: result.error,
+            job: result.job ?? null,
+          });
+        response.status(200).json({
+          success: true,
+          error: null,
+          job: result.job,
+          document: result.document,
+        });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/v1/workspace/:slug/index-jobs",
+    apiAccess.workspace,
+    async (request, response) => {
+      /*
+      #swagger.tags = ['Workspaces']
+      #swagger.description = 'Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators.'
+      #swagger.parameters['slug'] = {
+          in: 'path',
+          description: 'Unique slug of workspace',
+          required: true,
+          type: 'string'
+      }
+      #swagger.responses[200] = {
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                jobs: [
+                  {
+                    id: 12,
+                    workspaceId: 1,
+                    docpath: "custom-documents/handbook.pdf-uuid.json",
+                    operation: "embed",
+                    targetDocId: "uuid",
+                    status: "succeeded",
+                    attempts: 1,
+                    maxAttempts: 3,
+                    hasError: false
+                  }
+                ],
+                error: null
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const jobs = await DocumentIndexJob.forWorkspace(
+          response.locals.workspace.id,
+          { includeErrors: !apiUser(response) || isAdmin(apiUser(response)) }
+        );
+        response.status(200).json({ jobs, error: null });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/v1/workspace/:slug/documents/:docId/content",
+    apiAccess.workspace,
+    async (request, response) => {
+      /*
+      #swagger.tags = ['Workspaces']
+      #swagger.description = 'The part of an active workspace document a citation points to. Paged documents (PDF) return the page(s) the cited chunk spans; other documents a window of text around it. Pass the chunkStart and chunkEnd of a citation to get the highlight offsets (relative to window.text). A document that is missing, removed or not in this workspace answers 404.'
+      #swagger.parameters['slug'] = {
+          in: 'path',
+          description: 'Unique slug of workspace',
+          required: true,
+          type: 'string'
+      }
+      #swagger.parameters['docId'] = {
+          in: 'path',
+          description: 'docId of the cited document (from the citation)',
+          required: true,
+          type: 'string'
+      }
+      #swagger.parameters['chunkStart'] = {
+          in: 'query',
+          description: 'chunkStart of the citation',
+          required: false,
+          type: 'integer'
+      }
+      #swagger.parameters['chunkEnd'] = {
+          in: 'query',
+          description: 'chunkEnd of the citation',
+          required: false,
+          type: 'integer'
+      }
+      #swagger.parameters['page'] = {
+          in: 'query',
+          description: 'Page to show when no chunk is given (paged documents)',
+          required: false,
+          type: 'integer'
+      }
+      #swagger.responses[200] = {
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                document: {
+                  docId: "uuid",
+                  title: "handbook.pdf",
+                  original: { type: "pdf" }
+                },
+                window: {
+                  text: "Text of page 2 ...",
+                  start: 1180,
+                  end: 2310,
+                  length: 3480,
+                  pages: { from: 2, to: 2 },
+                  highlight: { start: 120, end: 980 }
+                }
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[404] = {
+        description: "The document does not exist, is not active in the workspace, or the API key's user cannot access the workspace.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const access = await canAccessDocument({
+          user: apiUser(response),
+          multiUser: multiUserMode(response),
+          slug: request.params.slug,
+          docId: request.params.docId,
+        });
+        const content =
+          access && (await documentContent(access.document, request.query));
+        if (!content) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        response.status(200).json(content);
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/v1/workspace/:slug/documents/:docId/original",
+    apiAccess.workspace,
+    async (request, response) => {
+      /*
+      #swagger.tags = ['Workspaces']
+      #swagger.description = 'Download the original uploaded file of an active workspace document. Always sent as an attachment with X-Content-Type-Options: nosniff. A document that is missing, removed, not in this workspace or without a kept original answers 404.'
+      #swagger.parameters['slug'] = {
+          in: 'path',
+          description: 'Unique slug of workspace',
+          required: true,
+          type: 'string'
+      }
+      #swagger.parameters['docId'] = {
+          in: 'path',
+          description: 'docId of the cited document (from the citation)',
+          required: true,
+          type: 'string'
+      }
+      #swagger.responses[200] = {
+        description: 'The original file (Content-Disposition: attachment).'
+      }
+      #swagger.responses[404] = {
+        description: "The document or its original does not exist, the document is not active in the workspace, or the API key's user cannot access the workspace.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const access = await canAccessDocument({
+          user: apiUser(response),
+          multiUser: multiUserMode(response),
+          slug: request.params.slug,
+          docId: request.params.docId,
+        });
+        const original = access && (await documentOriginal(access.document));
+        if (!original) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        sendOriginal(response, original);
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
       }
     }
   );

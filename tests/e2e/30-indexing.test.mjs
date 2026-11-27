@@ -1,0 +1,173 @@
+// 后台索引（U7，Covers AE6）：文档加入部门后接口立即返回任务，由 worker 持久化执行嵌入；
+// 支持有上限的自动重试、管理员手动重试、去重、不可重试失败和处理中取消。
+// 在独立的临时工作区中运行，结束后删除，不影响演示数据。
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import {
+  api,
+  login,
+  USERS,
+  nonce,
+  userIdOf,
+  adminGenerateApiKey,
+  adminDeleteApiKey,
+  createWorkspace,
+  deleteWorkspace,
+  createRawDocument,
+  waitForJob,
+  mockFaults,
+  clearMockFaults,
+} from "./lib/client.mjs";
+
+let adminToken;
+let adminKey;
+let issued;
+let workspace;
+
+const isStatus = (...statuses) => (job) => statuses.includes(job.status);
+
+async function enqueue(adds = [], deletes = []) {
+  const res = await api("POST", `/workspace/${workspace.slug}/update-embeddings`, {
+    token: adminToken,
+    json: { adds, deletes },
+  });
+  assert.equal(res.status, 200, res.text);
+  return res.data.jobs;
+}
+
+async function newDocument(marker) {
+  return createRawDocument(
+    adminKey,
+    `${marker}.txt`,
+    `索引测试文档。唯一标记 ${marker}。这一段文字用于验证后台索引任务的行为。`
+  );
+}
+
+async function search(query) {
+  const res = await api("POST", `/v1/workspace/${workspace.slug}/vector-search`, {
+    apiKey: adminKey,
+    json: { query, topN: 20, scoreThreshold: 0 },
+  });
+  assert.equal(res.status, 200, res.text);
+  return res.data.results;
+}
+
+async function workspaceDocs() {
+  const { data } = await api("GET", `/workspace/${workspace.slug}`, { token: adminToken });
+  return data.workspace.documents;
+}
+
+before(async () => {
+  adminToken = await login(USERS.admin);
+  issued = await adminGenerateApiKey(adminToken, nonce("idx-admin"));
+  adminKey = issued.secret;
+  workspace = await createWorkspace(adminToken, nonce("idx"));
+  // alice 作为成员加入，用于验证成员视角的状态接口
+  await api("POST", `/admin/workspaces/${workspace.id}/update-users`, {
+    token: adminToken,
+    json: { userIds: [await userIdOf(adminToken, "alice")] },
+  });
+  await clearMockFaults("a");
+});
+
+after(async () => {
+  await clearMockFaults("a");
+  if (workspace) await deleteWorkspace(adminToken, workspace.slug);
+  if (issued) await adminDeleteApiKey(adminToken, issued.id);
+});
+
+test("加入文档后接口立即返回任务；任务成功后文档出现在工作区，chunk 可被检索到", async () => {
+  const marker = nonce("IDX-OK").toUpperCase();
+  const docpath = await newDocument(marker);
+  const startedAt = Date.now();
+  const [job] = await enqueue([docpath]);
+  assert.ok(Date.now() - startedAt < 3_000, "接口应立即返回");
+  assert.ok(job.id);
+  assert.equal(job.operation, "embed");
+
+  const done = await waitForJob(adminToken, workspace.slug, job.id);
+  assert.equal(done.status, "succeeded");
+  assert.equal(done.attempts, 1);
+
+  const doc = (await workspaceDocs()).find((d) => d.docpath === docpath);
+  assert.ok(doc, "工作区应包含该文档");
+  assert.equal(doc.docId, job.targetDocId, "文档以任务入队时固定的 docId 写入");
+  assert.ok((await search(marker)).some((r) => r.text.includes(marker)), "chunk 应可检索");
+});
+
+test("同一文档已有活动任务时再次入队，不会产生第二个任务", async () => {
+  const docpath = await newDocument(nonce("IDX-DUP").toUpperCase());
+  await mockFaults("a", { target: "embeddings", delayMs: 2_000 });
+  try {
+    const [first] = await enqueue([docpath]);
+    const [second] = await enqueue([docpath]);
+    assert.equal(second.id, first.id);
+  } finally {
+    await clearMockFaults("a");
+  }
+  const { data } = await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: adminToken });
+  const jobs = data.jobs.filter((j) => j.docpath === docpath);
+  assert.equal(jobs.length, 1);
+  assert.equal((await waitForJob(adminToken, workspace.slug, jobs[0].id)).status, "succeeded");
+});
+
+test("AE6：嵌入故障 failNext=2 时第 3 次尝试成功；failNext=5 时失败并记录 lastError；清除故障后管理员重试成功", { timeout: 240_000 }, async () => {
+  await mockFaults("a", { target: "embeddings", failNext: 2 });
+  const [recovering] = await enqueue([await newDocument(nonce("IDX-RETRY").toUpperCase())]);
+  const recovered = await waitForJob(adminToken, workspace.slug, recovering.id, isStatus("succeeded", "failed"), 120_000);
+  assert.equal(recovered.status, "succeeded");
+  assert.equal(recovered.attempts, 3);
+
+  await mockFaults("a", { target: "embeddings", failNext: 5 });
+  const [failing] = await enqueue([await newDocument(nonce("IDX-FAIL").toUpperCase())]);
+  const failed = await waitForJob(adminToken, workspace.slug, failing.id, isStatus("succeeded", "failed"), 120_000);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.attempts, 3);
+  assert.match(failed.lastError, /mock injected embeddings failure/);
+
+  await clearMockFaults("a");
+  const retry = await api("POST", `/workspace/${workspace.slug}/index-jobs/${failing.id}/retry`, { token: adminToken });
+  assert.equal(retry.status, 200, retry.text);
+  const retried = await waitForJob(adminToken, workspace.slug, failing.id, isStatus("succeeded", "failed"));
+  assert.equal(retried.status, "succeeded");
+});
+
+test("源文件缺失不重试；成员能看到任务但看不到错误详情，非成员返回 404，重试仅限管理员", async () => {
+  const [job] = await enqueue([`custom-documents/${nonce("missing")}.json`]);
+  const failed = await waitForJob(adminToken, workspace.slug, job.id);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.attempts, 1, "不可重试的失败只尝试一次");
+  assert.equal(failed.lastError, "Failed to load file data");
+
+  const aliceToken = await login(USERS.alice);
+  const memberView = await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: aliceToken });
+  assert.equal(memberView.status, 200);
+  const seen = memberView.data.jobs.find((j) => j.id === job.id);
+  assert.equal(seen.hasError, true);
+  assert.equal("lastError" in seen, false);
+
+  const memberRetry = await api("POST", `/workspace/${workspace.slug}/index-jobs/${job.id}/retry`, { token: aliceToken });
+  assert.notEqual(memberRetry.status, 200);
+
+  const bobView = await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: await login(USERS.bob) });
+  assert.equal(bobView.status, 404);
+});
+
+test("嵌入进行中删除文档：删除立即生效，worker 放弃写入并把任务记为 cancelled，文档不会出现在检索中", async () => {
+  const marker = nonce("IDX-CANCEL").toUpperCase();
+  const docpath = await newDocument(marker);
+  await mockFaults("a", { target: "embeddings", delayMs: 4_000 });
+  let job;
+  try {
+    [job] = await enqueue([docpath]);
+    await waitForJob(adminToken, workspace.slug, job.id, isStatus("processing"), 30_000);
+    const removal = await enqueue([], [docpath]);
+    assert.deepEqual(removal, []);
+  } finally {
+    await clearMockFaults("a");
+  }
+  const settled = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed", "cancelled"), 60_000);
+  assert.equal(settled.status, "cancelled");
+  assert.equal((await workspaceDocs()).some((d) => d.docpath === docpath), false);
+  assert.equal((await search(marker)).some((r) => r.text.includes(marker)), false, "已删除文档的 chunk 不应被检索到");
+});

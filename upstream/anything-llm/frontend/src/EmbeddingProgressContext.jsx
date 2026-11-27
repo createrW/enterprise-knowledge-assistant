@@ -126,6 +126,15 @@ export function EmbeddingProgressProvider({ children }) {
           });
           break;
 
+        // A failed attempt that the background index worker will retry.
+        case "doc_retrying":
+          updateFileStatus(slug, data.filename, {
+            status: "embedding",
+            retryAttempt: (data.attempt || 1) + 1,
+            maxAttempts: data.maxAttempts || 3,
+          });
+          break;
+
         case "file_removed":
           setEmbeddingProgressMap((prev) => {
             const slugMap = { ...prev[slug] };

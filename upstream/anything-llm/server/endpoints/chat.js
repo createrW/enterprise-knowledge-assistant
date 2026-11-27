@@ -16,6 +16,7 @@ const { writeResponseChunk } = require("../utils/helpers/chat/responses");
 const { WorkspaceThread } = require("../models/workspaceThread");
 const { User } = require("../models/user");
 const { getModelTag } = require("./utils");
+const { pickModelOrReject } = require("../utils/helpers/modelSelection");
 
 function chatEndpoints(app) {
   if (!app) return;
@@ -30,6 +31,7 @@ function chatEndpoints(app) {
           message,
           attachments = [],
           reasoningEffort = null,
+          model = null,
         } = reqBody(request);
         const workspace = response.locals.workspace;
 
@@ -44,6 +46,8 @@ function chatEndpoints(app) {
           });
           return;
         }
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
 
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");
@@ -71,7 +75,8 @@ function chatEndpoints(app) {
           user,
           null,
           attachments,
-          typeof reasoningEffort === "string" ? reasoningEffort : null
+          typeof reasoningEffort === "string" ? reasoningEffort : null,
+          picked.choice
         );
         await Telemetry.sendTelemetry("sent_chat", {
           multiUserMode: multiUserMode(response),
@@ -121,6 +126,7 @@ function chatEndpoints(app) {
           message,
           attachments = [],
           reasoningEffort = null,
+          model = null,
         } = reqBody(request);
         const workspace = response.locals.workspace;
         const thread = response.locals.thread;
@@ -136,6 +142,8 @@ function chatEndpoints(app) {
           });
           return;
         }
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
 
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");
@@ -163,7 +171,8 @@ function chatEndpoints(app) {
           user,
           thread,
           attachments,
-          typeof reasoningEffort === "string" ? reasoningEffort : null
+          typeof reasoningEffort === "string" ? reasoningEffort : null,
+          picked.choice
         );
 
         // If thread was renamed emit event to frontend via special `action` response.

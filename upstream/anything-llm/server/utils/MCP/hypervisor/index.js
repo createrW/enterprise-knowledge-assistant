@@ -24,6 +24,28 @@ const {
  */
 
 /**
+ * Credential mode of a server definition (`anythingllm.credential`). The only
+ * mode is `per_user`: every tool call carries the calling user's own credential
+ * in `header`, prefixed with `scheme` (e.g. "Authorization: Bearer <credential>").
+ * @param {object} server - server definition from the MCP config file
+ * @returns {{mode: "per_user", header: string, scheme: string|null}|null}
+ */
+function credentialConfigOf(server = {}) {
+  const credential = server?.anythingllm?.credential;
+  if (!credential || credential.mode !== "per_user") return null;
+  const header =
+    typeof credential.header === "string" &&
+    /^[A-Za-z0-9-]+$/.test(credential.header)
+      ? credential.header
+      : "Authorization";
+  const scheme =
+    typeof credential.scheme === "string" && credential.scheme.trim()
+      ? credential.scheme.trim()
+      : null;
+  return { mode: "per_user", header, scheme };
+}
+
+/**
  * @class MCPHypervisor
  * @description A class that manages MCP servers found in the storage/plugins/anythingllm_mcp_servers.json file.
  * This class is responsible for booting, stopping, and reloading MCP servers - it is the user responsibility for the MCP server definitions
@@ -264,6 +286,31 @@ class MCPHypervisor {
   }
 
   /**
+   * How tool calls to a server are authenticated (`anythingllm.credential`).
+   * @param {string} serverName
+   * @returns {{mode: "per_user", header: string, scheme: string|null}|null} null when the server needs no per-user credential
+   */
+  getCredentialConfig(serverName) {
+    const config = this.mcpServerConfigs.find((s) => s.name === serverName);
+    return credentialConfigOf(config?.server);
+  }
+
+  /**
+   * Tools of a server that run without confirmation (`anythingllm.readOnlyTools`).
+   * Kept by the server config, not taken from the tools' own annotations, which
+   * are only hints from the MCP server.
+   * @param {string} serverName
+   * @returns {string[]}
+   */
+  getReadOnlyTools(serverName) {
+    const config = this.mcpServerConfigs.find((s) => s.name === serverName);
+    const tools = config?.server?.anythingllm?.readOnlyTools;
+    return Array.isArray(tools)
+      ? tools.filter((tool) => typeof tool === "string")
+      : [];
+  }
+
+  /**
    * Reload the MCP servers - can be used to reload the MCP servers without restarting the server or app
    * and will also apply changes to the config file if any where made.
    */
@@ -439,6 +486,19 @@ class MCPHypervisor {
    * @returns {void}
    */
   #validateServerDefinitionByType(name, server, type) {
+    const credential = server?.anythingllm?.credential;
+    if (credential !== undefined && credential !== null) {
+      if (credential?.mode !== "per_user")
+        throw new Error(
+          `MCP server "${name}": anythingllm.credential.mode must be "per_user"`
+        );
+      // A stdio server is one shared process: it cannot get a credential per call.
+      if (type !== "http")
+        throw new Error(
+          `MCP server "${name}": per_user credentials need an HTTP (sse or streamable) server`
+        );
+    }
+
     if (type === "http") {
       // "type" is optional for http servers - when omitted, SSE is assumed
       // (see createHttpTransport). An explicit unknown value is a config error.

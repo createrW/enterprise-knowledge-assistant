@@ -7,7 +7,23 @@ const { v4: uuidv4 } = require("uuid");
 const { sourceIdentifier } = require("../../chats");
 const { NativeEmbeddingReranker } = require("../../EmbeddingRerankers/native");
 const { VectorDatabase } = require("../base");
+const {
+  withNamespaceLock,
+} = require("../../DocumentIndexWorker/namespaceLock");
 const path = require("path");
+
+/** Throw if the caller gave up on this write (e.g. an index attempt timed out). */
+/** Chunk columns added after LanceDB tables were first created, with their SQL type. */
+const CHUNK_COLUMNS = {
+  docId: "string",
+  page: "double",
+  chunkStart: "double",
+  chunkEnd: "double",
+};
+
+function throwIfAborted(signal = null) {
+  if (signal?.aborted) throw new Error("Embedding attempt was aborted.");
+}
 
 /**
  * LancedDB Client connection object
@@ -96,6 +112,51 @@ class LanceDb extends VectorDatabase {
    * @param {string[]} params.filterIdentifiers - The identifiers of the documents to filter out.
    * @returns
    */
+  /**
+   * Restrict a search to the workspace's active documents (its workspace_documents
+   * records). Chunks of removed or replaced documents may stay in the table until
+   * their purge job has run; they are never returned.
+   * Tables whose chunks all carry a docId are prefiltered inside the vector search.
+   * Tables that still hold chunks written before chunks carried a docId fall back
+   * to filtering results through the document_vectors mapping (over-fetching to
+   * keep up to topN results).
+   * @param {import('@lancedb/lancedb').Table} collection
+   * @param {string} namespace - workspace slug
+   * @returns {Promise<{empty: boolean, where?: string|null, keep?: (item: object) => boolean, overfetch?: number}>}
+   */
+  async activeDocumentFilter(collection, namespace) {
+    const { activeDocIdsForNamespace } = require("../../helpers/chat/sources");
+    const docIds = await activeDocIdsForNamespace(namespace);
+    if (docIds.size === 0) return { empty: true };
+
+    const hasColumn = await this.hasDocIdColumn(collection);
+    if (hasColumn && (await collection.countRows("docId IS NULL")) === 0) {
+      const list = [...docIds]
+        .map((id) => `'${String(id).replace(/'/g, "''")}'`)
+        .join(",");
+      return {
+        empty: false,
+        where: `docId IN (${list})`,
+        keep: () => true,
+        overfetch: 1,
+      };
+    }
+
+    const { DocumentVectors } = require("../../../models/vectors");
+    const activeVectorIds = new Set(
+      (await DocumentVectors.where({ docId: { in: [...docIds] } })).map(
+        (record) => record.vectorId
+      )
+    );
+    return {
+      empty: false,
+      where: null,
+      keep: (item) =>
+        item.docId ? docIds.has(item.docId) : activeVectorIds.has(item.id),
+      overfetch: 4,
+    };
+  }
+
   async rerankedSimilarityResponse({
     client,
     namespace,
@@ -112,6 +173,8 @@ class LanceDb extends VectorDatabase {
       sourceDocuments: [],
       scores: [],
     };
+    const active = await this.activeDocumentFilter(collection, namespace);
+    if (active.empty) return result;
 
     /**
      * For reranking, we want to work with a larger number of results than the topN.
@@ -131,11 +194,14 @@ class LanceDb extends VectorDatabase {
       50,
       Math.max(10, topN, Math.ceil(totalEmbeddings * 0.1))
     );
-    const vectorSearchResults = await collection
+    let search = collection
       .vectorSearch(queryVector)
       .distanceType("cosine")
-      .limit(searchLimit)
-      .toArray();
+      .limit(searchLimit * active.overfetch);
+    if (active.where) search = search.where(active.where);
+    const vectorSearchResults = (await search.toArray())
+      .filter(active.keep)
+      .slice(0, searchLimit);
 
     // Drop pinned and below-threshold chunks first so they cannot take the reranker's topK slots.
     const eligibleResults = vectorSearchResults.filter((item) => {
@@ -201,12 +267,17 @@ class LanceDb extends VectorDatabase {
       sourceDocuments: [],
       scores: [],
     };
+    const active = await this.activeDocumentFilter(collection, namespace);
+    if (active.empty) return result;
 
-    const response = await collection
+    let search = collection
       .vectorSearch(queryVector)
       .distanceType("cosine")
-      .limit(topN)
-      .toArray();
+      .limit(topN * active.overfetch);
+    if (active.where) search = search.where(active.where);
+    const response = (await search.toArray())
+      .filter(active.keep)
+      .slice(0, topN);
 
     response.forEach((item) => {
       if (this.distanceToSimilarity(item._distance) < similarityThreshold)
@@ -259,15 +330,47 @@ class LanceDb extends VectorDatabase {
         "Embedder returned an empty vector for one or more chunks. Check your embedding provider and model, then try again."
       );
 
-    const hasNamespace = await this.hasNamespace(namespace);
-    if (hasNamespace) {
-      const collection = await client.openTable(namespace);
-      await collection.add(data);
-      return true;
-    }
+    return withNamespaceLock(namespace, async () => {
+      const hasNamespace = await this.hasNamespace(namespace);
+      if (hasNamespace) {
+        const collection = await client.openTable(namespace);
+        await this.ensureChunkColumns(collection);
+        await collection.add(data);
+        return true;
+      }
 
-    await client.createTable(namespace, data);
-    return true;
+      // Column types are inferred from the first rows, and a column without any
+      // value cannot be inferred: absent chunk columns are added afterwards.
+      const collection = await client.createTable(namespace, data);
+      await this.ensureChunkColumns(collection);
+      return true;
+    });
+  }
+
+  /**
+   * Give a table every chunk column (docId, page, chunkStart, chunkEnd) it does
+   * not have yet: tables written before a column existed, or whose first rows had
+   * no value for it. Existing rows get NULL.
+   * @param {import('@lancedb/lancedb').Table} collection
+   */
+  async ensureChunkColumns(collection) {
+    const schema = await collection.schema();
+    const present = new Set(schema.fields.map((field) => field.name));
+    const missing = Object.entries(CHUNK_COLUMNS).filter(
+      ([name]) => !present.has(name)
+    );
+    if (missing.length === 0) return;
+    await collection.addColumns(
+      missing.map(([name, type]) => ({
+        name,
+        valueSql: `CAST(NULL AS ${type})`,
+      }))
+    );
+  }
+
+  async hasDocIdColumn(collection) {
+    const schema = await collection.schema();
+    return schema.fields.some((field) => field.name === "docId");
   }
 
   async hasNamespace(namespace = null) {
@@ -296,7 +399,7 @@ class LanceDb extends VectorDatabase {
    * @returns
    */
   async deleteVectorsInNamespace(client, namespace = null) {
-    await client.dropTable(namespace);
+    await withNamespaceLock(namespace, () => client.dropTable(namespace));
     return true;
   }
 
@@ -311,25 +414,42 @@ class LanceDb extends VectorDatabase {
     }
 
     const { DocumentVectors } = require("../../../models/vectors");
-    const table = await client.openTable(namespace);
-    const vectorIds = (await DocumentVectors.where({ docId })).map(
-      (record) => record.vectorId
-    );
+    return withNamespaceLock(namespace, async () => {
+      const table = await client.openTable(namespace);
+      const vectorIds = (await DocumentVectors.where({ docId })).map(
+        (record) => record.vectorId
+      );
 
-    if (vectorIds.length === 0) return;
-    await table.delete(`id IN (${vectorIds.map((v) => `'${v}'`).join(",")})`);
-    return true;
+      if (vectorIds.length > 0)
+        await table.delete(
+          `id IN (${vectorIds.map((v) => `'${v}'`).join(",")})`
+        );
+      // Also catches chunks written by an interrupted embed that never got as far
+      // as recording their document_vectors rows.
+      if (await this.hasDocIdColumn(table))
+        await table.delete(`docId = '${String(docId).replace(/'/g, "''")}'`);
+      return true;
+    });
   }
 
   async addDocumentToNamespace(
     namespace,
     documentData = {},
     fullFilePath = null,
-    skipCache = false
+    skipCache = false,
+    { signal = null, pageOffsets = null } = {}
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
-      const { pageContent, docId, ...metadata } = documentData;
+      // The page map and the original's path describe the whole document; they
+      // are not chunk columns.
+      const {
+        pageContent,
+        docId,
+        pageOffsets: documentPageOffsets = null,
+        originalPath: _originalPath,
+        ...metadata
+      } = documentData;
       if (!pageContent || pageContent.length == 0) return false;
 
       this.logger("Adding new vectorized document into namespace", namespace);
@@ -346,11 +466,18 @@ class LanceDb extends VectorDatabase {
               const id = uuidv4();
               const { id: _id, ...metadata } = chunk.metadata;
               documentVectors.push({ docId, vectorId: id });
-              submissions.push({ id: id, vector: chunk.values, ...metadata });
+              submissions.push({
+                id: id,
+                vector: chunk.values,
+                ...metadata,
+                docId,
+              });
             });
           }
 
+          throwIfAborted(signal);
           await this.updateOrCreateCollection(client, submissions, namespace);
+          throwIfAborted(signal);
           await DocumentVectors.bulkInsert(documentVectors);
           return { vectorized: true, error: null };
         }
@@ -375,7 +502,9 @@ class LanceDb extends VectorDatabase {
         chunkHeaderMeta: TextSplitter.buildHeaderMeta(metadata),
         chunkPrefix: EmbedderEngine?.embeddingPrefix,
       });
-      const textChunks = await textSplitter.splitText(pageContent);
+      const chunks = await textSplitter.splitTextWithOffsets(pageContent);
+      const textChunks = chunks.map((chunk) => chunk.text);
+      const pages = pageOffsets ?? documentPageOffsets;
 
       this.logger("Snippets created from document:", textChunks.length);
       const documentVectors = [];
@@ -391,7 +520,11 @@ class LanceDb extends VectorDatabase {
             // [DO NOT REMOVE]
             // LangChain will be unable to find your text if you embed manually and dont include the `text` key.
             // https://github.com/hwchase17/langchainjs/blob/2def486af734c0ca87285a48f1a04c057ab74bdf/langchain/src/vectorstores/pinecone.ts#L64
-            metadata: { ...metadata, text: textChunks[i] },
+            metadata: {
+              ...metadata,
+              ...TextSplitter.chunkLocation(chunks[i], pages),
+              text: textChunks[i],
+            },
           };
 
           vectors.push(vectorRecord);
@@ -399,6 +532,7 @@ class LanceDb extends VectorDatabase {
             ...vectorRecord.metadata,
             id: vectorRecord.id,
             vector: vectorRecord.values,
+            docId,
           });
           documentVectors.push({ docId, vectorId: vectorRecord.id });
         }
@@ -414,10 +548,12 @@ class LanceDb extends VectorDatabase {
 
         this.logger("Inserting vectorized chunks into LanceDB collection.");
         const { client } = await this.connect();
+        throwIfAborted(signal);
         await this.updateOrCreateCollection(client, submissions, namespace);
         await storeVectorResult(chunks, fullFilePath);
       }
 
+      throwIfAborted(signal);
       await DocumentVectors.bulkInsert(documentVectors);
       return { vectorized: true, error: null };
     } catch (e) {
@@ -511,15 +647,18 @@ class LanceDb extends VectorDatabase {
   }
 
   curateSources(sources = []) {
+    const { presentSource } = require("../../helpers/chat/sources");
     const documents = [];
     for (const source of sources) {
       const { text, vector: _v, _distance: _d, ...rest } = source;
       const metadata = rest.hasOwnProperty("metadata") ? rest.metadata : rest;
       if (Object.keys(metadata).length > 0) {
-        documents.push({
-          ...metadata,
-          ...(text ? { text } : {}),
-        });
+        documents.push(
+          presentSource({
+            ...metadata,
+            ...(text ? { text } : {}),
+          })
+        );
       }
     }
 

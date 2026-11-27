@@ -2700,7 +2700,7 @@
           }
         },
         "requestBody": {
-          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.",
+          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.",
           "required": true,
           "content": {
             "application/json": {
@@ -2720,7 +2720,11 @@
                     "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                   }
                 ],
-                "reset": false
+                "reset": false,
+                "model": {
+                  "provider": "litellm",
+                  "model": "my-model"
+                }
               }
             }
           }
@@ -2833,7 +2837,7 @@
           }
         },
         "requestBody": {
-          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.",
+          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.",
           "required": true,
           "content": {
             "application/json": {
@@ -2853,9 +2857,412 @@
                     "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                   }
                 ],
-                "reset": false
+                "reset": false,
+                "model": {
+                  "provider": "litellm",
+                  "model": "my-model"
+                }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/workspace/{slug}/replace-document": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Upload a new version of a document that is active in the workspace. The current version keeps answering until the new version is fully embedded in the background; they are then swapped atomically and the old vectors purged. Follow the returned job through the index-jobs endpoint.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "success": true,
+                    "error": null,
+                    "job": {
+                      "id": 14,
+                      "operation": "replace",
+                      "status": "queued"
+                    },
+                    "document": {
+                      "id": "uuid",
+                      "location": "custom-documents/spec-v2.txt-uuid.json"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "requestBody": {
+          "description": "The new version as file upload, and the docpath of the version it replaces.",
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "replaces"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "replaces": {
+                    "type": "string",
+                    "example": "custom-documents/spec.txt-uuid.json"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspace/{slug}/index-jobs": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "jobs": [
+                      {
+                        "id": 12,
+                        "workspaceId": 1,
+                        "docpath": "custom-documents/handbook.pdf-uuid.json",
+                        "operation": "embed",
+                        "targetDocId": "uuid",
+                        "status": "succeeded",
+                        "attempts": 1,
+                        "maxAttempts": 3,
+                        "hasError": false
+                      }
+                    ],
+                    "error": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/v1/workspace/{slug}/documents/{docId}/content": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "The part of an active workspace document a citation points to. Paged documents (PDF) return the page(s) the cited chunk spans; other documents a window of text around it. Pass the chunkStart and chunkEnd of a citation to get the highlight offsets (relative to window.text). A document that is missing, removed or not in this workspace answers 404.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          },
+          {
+            "name": "docId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "docId of the cited document (from the citation)"
+          },
+          {
+            "name": "chunkStart",
+            "in": "query",
+            "description": "chunkStart of the citation",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "chunkEnd",
+            "in": "query",
+            "description": "chunkEnd of the citation",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page to show when no chunk is given (paged documents)",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "document": {
+                      "docId": "uuid",
+                      "title": "handbook.pdf",
+                      "original": {
+                        "type": "pdf"
+                      }
+                    },
+                    "window": {
+                      "text": "Text of page 2 ...",
+                      "start": 1180,
+                      "end": 2310,
+                      "length": 3480,
+                      "pages": {
+                        "from": 2,
+                        "to": 2
+                      },
+                      "highlight": {
+                        "start": 120,
+                        "end": 980
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document does not exist, is not active in the workspace, or the API key's user cannot access the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/v1/workspace/{slug}/documents/{docId}/original": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Download the original uploaded file of an active workspace document. Always sent as an attachment with X-Content-Type-Options: nosniff. A document that is missing, removed, not in this workspace or without a kept original answers 404.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          },
+          {
+            "name": "docId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "docId of the cited document (from the citation)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The original file (Content-Disposition: attachment)."
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The document or its original does not exist, the document is not active in the workspace, or the API key's user cannot access the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -3791,7 +4198,7 @@
           }
         },
         "requestBody": {
-          "description": "Send a prompt to the workspace thread and the type of conversation (query or chat).",
+          "description": "Send a prompt to the workspace thread and the type of conversation (query or chat).<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.",
           "required": true,
           "content": {
             "application/json": {
@@ -3806,7 +4213,11 @@
                     "contentString": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                   }
                 ],
-                "reset": false
+                "reset": false,
+                "model": {
+                  "provider": "litellm",
+                  "model": "my-model"
+                }
               }
             }
           }
@@ -3929,7 +4340,7 @@
           }
         },
         "requestBody": {
-          "description": "Send a prompt to the workspace thread and the type of conversation (query or chat).",
+          "description": "Send a prompt to the workspace thread and the type of conversation (query or chat).<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.",
           "required": true,
           "content": {
             "application/json": {
@@ -3949,7 +4360,11 @@
                     "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                   }
                 ],
-                "reset": false
+                "reset": false,
+                "model": {
+                  "provider": "litellm",
+                  "model": "my-model"
+                }
               }
             }
           }

@@ -25,6 +25,18 @@ jest.mock("../../../models/user", () => ({
   },
 }));
 
+// Department authorization and per-user credentials (utils/MCP/access) are
+// covered by credentials.test.js; here every call is allowed and needs none.
+// Tool calls are audited (models/toolCallLog, see approvalAudit.test.js).
+jest.mock("../../../models/toolCallLog", () => ({
+  ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
+}));
+jest.mock("../../../utils/MCP/access", () => ({
+  isServerAllowed: () => true,
+  authorizeToolCall: async () => ({ allowed: true }),
+  credentialHeadersFor: async () => ({ headers: null, missing: false }),
+}));
+
 const { User } = require("../../../models/user");
 const MCPCompatibilityLayer = require("../../../utils/MCP");
 const MCPHypervisor = require("../../../utils/MCP/hypervisor");
@@ -164,7 +176,8 @@ describe("MCP identity forwarding", () => {
               "X-API-KEY": "static",
               "X-AnythingLLM-Username": "spoofed",
             },
-            ...(anythingllm && { anythingllm }),
+            // Tools not declared read-only need user confirmation (KTD10).
+            anythingllm: { readOnlyTools: ["whoami"], ...anythingllm },
           },
         },
       })

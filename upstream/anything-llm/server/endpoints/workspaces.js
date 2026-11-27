@@ -40,6 +40,28 @@ const { WorkspaceThread } = require("../models/workspaceThread");
 
 const truncate = require("truncate");
 const { purgeDocument } = require("../utils/files/purgeDocument");
+const {
+  DocumentIndexWorker,
+  enqueueEmbeds,
+  enqueueReplacement,
+} = require("../utils/DocumentIndexWorker");
+const { DocumentIndexJob } = require("../models/documentIndexJob");
+const { checkMcpSettingsUpdate } = require("../utils/MCP/access");
+const {
+  checkModelSettingsUpdate,
+  configuredProviders,
+  defaultModelOf,
+  allowedModelsOf,
+  storedAllowlist,
+  sameChoice,
+} = require("../utils/helpers/modelSelection");
+const {
+  DOCUMENT_NOT_FOUND,
+  canAccessDocument,
+  documentContent,
+  documentOriginal,
+  sendOriginal,
+} = require("../utils/documentAccess");
 const { getModelTag } = require("./utils");
 const { searchWorkspaceAndThreads } = require("../utils/helpers/search");
 const { workspaceParsedFilesEndpoints } = require("./workspacesParsedFiles");
@@ -103,6 +125,18 @@ function workspaceEndpoints(app) {
           response.sendStatus(400).end();
           return;
         }
+
+        const isAdmin = !multiUserMode(response) || user?.role === ROLES.admin;
+        const rejected =
+          checkModelSettingsUpdate(currWorkspace, data, { isAdmin }) ??
+          checkMcpSettingsUpdate(currWorkspace, data, { isAdmin });
+        if (rejected)
+          return response.status(rejected.status).json({
+            workspace: null,
+            message: rejected.error,
+            code: rejected.code,
+            params: rejected.params ?? null,
+          });
 
         await Workspace.trackChange(currWorkspace, data, user);
         const { workspace, message } = await Workspace.update(
@@ -253,41 +287,212 @@ function workspaceEndpoints(app) {
           response.locals?.user?.id
         );
 
-        const {
-          isNativeEmbedder,
-          embedFiles,
-        } = require("../utils/EmbeddingWorkerManager");
-
-        if (isNativeEmbedder() && adds.length > 0) {
-          await embedFiles(
-            currWorkspace.slug,
-            adds,
-            currWorkspace.id,
-            response.locals?.user?.id ?? null
-          );
-          const updatedWorkspace = await Workspace.get({
-            id: currWorkspace.id,
-          });
-          response
-            .status(200)
-            .json({ workspace: updatedWorkspace, message: null });
-          return;
-        }
-
-        const { failedToEmbed = [], errors = [] } = await Document.addDocuments(
+        // Additions are embedded by the background index worker: respond with
+        // the queued jobs right away instead of waiting for the embedder.
+        const jobs = await enqueueEmbeds(
           currWorkspace,
           adds,
-          response.locals?.user?.id
+          response.locals?.user?.id ?? null
         );
         const updatedWorkspace = await Workspace.get({ id: currWorkspace.id });
+        response
+          .status(200)
+          .json({ workspace: updatedWorkspace, message: null, jobs });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // Persistent indexing status of a workspace (survives page reloads and restarts).
+  app.get(
+    "/workspace/:slug/index-jobs",
+    [validatedRequest, flexUserRoleValid([ROLES.all])],
+    async (request, response) => {
+      try {
+        const user = await userFromSession(request, response);
+        const { slug = null } = request.params;
+        const workspace = multiUserMode(response)
+          ? await Workspace.getWithUser(user, { slug })
+          : await Workspace.get({ slug });
+        if (!workspace)
+          return response
+            .status(404)
+            .json({ jobs: [], error: "Workspace not found." });
+
+        // Error details are for administrators; members only see that a job failed.
+        const includeErrors =
+          !multiUserMode(response) || user?.role === ROLES.admin;
+        const jobs = await DocumentIndexJob.forWorkspace(workspace.id, {
+          includeErrors,
+        });
+        response.status(200).json({ jobs, error: null });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // Models members may pick for a chat (the workspace allowlist, or only the
+  // default model), plus what the allowlist editor needs.
+  app.get(
+    "/workspace/:slug/models",
+    [validatedRequest, flexUserRoleValid([ROLES.all]), validWorkspaceSlug],
+    async (_request, response) => {
+      try {
+        const workspace = response.locals.workspace;
+        const fallback = defaultModelOf(workspace);
         response.status(200).json({
-          workspace: updatedWorkspace,
-          message:
-            failedToEmbed.length > 0
-              ? `${failedToEmbed.length} documents failed to add.\n\n${errors
-                  .map((msg) => `${msg}`)
-                  .join("\n\n")}`
-              : null,
+          default: fallback,
+          models: allowedModelsOf(workspace).map((choice) => ({
+            ...choice,
+            default: sameChoice(choice, fallback),
+          })),
+          allowlist: storedAllowlist(workspace),
+          providers: configuredProviders(),
+        });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // Citation viewer: the cited part of an active document, and its original file.
+  // Missing, removed and invisible documents all answer the same 404.
+  app.get(
+    "/workspace/:slug/documents/:docId/content",
+    [validatedRequest, flexUserRoleValid([ROLES.all])],
+    async (request, response) => {
+      try {
+        const access = await canAccessDocument({
+          user: await userFromSession(request, response),
+          multiUser: multiUserMode(response),
+          slug: request.params.slug,
+          docId: request.params.docId,
+        });
+        const content =
+          access && (await documentContent(access.document, request.query));
+        if (!content) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        response.status(200).json(content);
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/workspace/:slug/documents/:docId/original",
+    [validatedRequest, flexUserRoleValid([ROLES.all])],
+    async (request, response) => {
+      try {
+        const access = await canAccessDocument({
+          user: await userFromSession(request, response),
+          multiUser: multiUserMode(response),
+          slug: request.params.slug,
+          docId: request.params.docId,
+        });
+        const original = access && (await documentOriginal(access.document));
+        if (!original) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        sendOriginal(response, original);
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.post(
+    "/workspace/:slug/index-jobs/:id/retry",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (request, response) => {
+      try {
+        const user = await userFromSession(request, response);
+        const { slug = null, id = null } = request.params;
+        const workspace = multiUserMode(response)
+          ? await Workspace.getWithUser(user, { slug })
+          : await Workspace.get({ slug });
+        if (!workspace)
+          return response
+            .status(404)
+            .json({ job: null, error: "Workspace not found." });
+
+        const { job, error } = await DocumentIndexJob.retry(id, workspace.id);
+        if (!job) return response.status(400).json({ job: null, error });
+
+        DocumentIndexWorker.instance().wake();
+        await EventLogs.logEvent(
+          "document_index_job_retried",
+          {
+            jobId: job.id,
+            docpath: job.docpath,
+            workspaceName: workspace.name,
+          },
+          user?.id
+        );
+        response.status(200).json({
+          job: DocumentIndexJob.present(job, { includeErrors: true }),
+          error: null,
+        });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // Upload a new version of an active document (multipart: `file`, and `replaces`
+  // = docpath of the current version). The current version keeps answering until
+  // the new one is fully indexed, then they are swapped in one transaction.
+  app.post(
+    "/workspace/:slug/replace-document",
+    [
+      validatedRequest,
+      flexUserRoleValid([ROLES.admin, ROLES.manager]),
+      handleFileUpload,
+    ],
+    async (request, response) => {
+      try {
+        const user = await userFromSession(request, response);
+        const { slug = null } = request.params;
+        const workspace = multiUserMode(response)
+          ? await Workspace.getWithUser(user, { slug })
+          : await Workspace.get({ slug });
+        if (!workspace)
+          return response
+            .status(404)
+            .json({ success: false, error: "Workspace not found." });
+
+        const { replaces = null } = reqBody(request);
+        const result = await enqueueReplacement(workspace, {
+          replaces,
+          file: request.file,
+          userId: user?.id ?? null,
+        });
+        if (result.status !== 200)
+          return response.status(result.status).json({
+            success: false,
+            error: result.error,
+            job: result.job ?? null,
+          });
+
+        await EventLogs.logEvent(
+          "workspace_document_replaced",
+          {
+            workspaceName: workspace.name,
+            replaces,
+            newVersion: result.document.location,
+          },
+          user?.id
+        );
+        response.status(200).json({
+          success: true,
+          error: null,
+          job: result.job,
+          document: result.document,
         });
       } catch (e) {
         console.error(e.message, e);
@@ -895,21 +1100,18 @@ function workspaceEndpoints(app) {
         );
 
         const document = documents[0];
-        const { failedToEmbed = [], errors = [] } = await Document.addDocuments(
+        // Embedding runs in the background index worker; follow the job for the outcome.
+        const [job] = await enqueueEmbeds(
           currWorkspace,
           [document.location],
-          response.locals?.user?.id
+          response.locals?.user?.id ?? null
         );
-
-        if (failedToEmbed.length > 0)
-          return response
-            .status(200)
-            .json({ success: false, error: errors?.[0], document: null });
 
         response.status(200).json({
           success: true,
           error: null,
           document: { id: document.id, location: document.location },
+          job,
         });
       } catch (e) {
         console.error(e.message, e);
@@ -1084,9 +1286,21 @@ function workspaceEndpoints(app) {
           return;
         }
 
-        const { removeQueuedFile } = require("../utils/EmbeddingWorkerManager");
-        const sent = removeQueuedFile(workspace.slug, filename);
-        response.status(200).json({ success: sent });
+        // Embeds are index jobs now: removing a file from the queue cancels its
+        // job if it has not started yet.
+        const { cancelled } = await DocumentIndexJob.cancelQueued(
+          workspace.id,
+          filename
+        );
+        if (cancelled > 0) {
+          const { emitProgress } = require("../utils/EmbeddingWorkerManager");
+          emitProgress(workspace.slug, {
+            type: "file_removed",
+            workspaceSlug: workspace.slug,
+            filename,
+          });
+        }
+        response.status(200).json({ success: cancelled > 0 });
       } catch (e) {
         console.error(e.message, e);
         response.status(500).json({ success: false, error: e.message });

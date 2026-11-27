@@ -2,6 +2,8 @@ import {
   parseChunkSource,
   SourceTypeCircle,
   getCustomImage,
+  citedPages,
+  pagesLabel,
 } from "../../ChatHistory/Citation";
 import { useTranslation } from "react-i18next";
 
@@ -9,7 +11,14 @@ export default function SourceItem({ source, onClick }) {
   const { t } = useTranslation();
   const info = parseChunkSource(source);
   const customImage = getCustomImage(info?.icon);
-  const subtitle = info?.isUrl ? info?.text : t("chat_window.document");
+  const pages = citedPages(source.chunks);
+  const subtitle = source.deleted
+    ? t("chat_window.citation.unavailable")
+    : info?.isUrl
+      ? info?.text
+      : pages.length
+        ? pagesLabel(t, pages)
+        : t("chat_window.document");
 
   return (
     <button

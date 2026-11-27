@@ -5,6 +5,7 @@ import {
   Clock,
   X,
 } from "@phosphor-icons/react";
+import { useTranslation } from "react-i18next";
 import { middleTruncate } from "@/utils/directories";
 
 /**
@@ -28,7 +29,7 @@ const STATUS_STYLES = {
       />
     ),
     textColor: "text-slate-100 light:text-slate-900/70",
-    label: "Queued",
+    labelKey: "connectors.index.status.queued",
   },
   embedding: {
     icon: (
@@ -39,7 +40,7 @@ const STATUS_STYLES = {
       />
     ),
     textColor: "text-slate-100 light:text-slate-900/70",
-    label: "Embedding",
+    labelKey: "connectors.index.status.processing",
   },
   complete: {
     icon: (
@@ -50,7 +51,7 @@ const STATUS_STYLES = {
       />
     ),
     textColor: "text-green-400 light:text-green-600",
-    label: "Complete",
+    labelKey: "connectors.index.status.succeeded",
   },
   failed: {
     icon: (
@@ -61,17 +62,27 @@ const STATUS_STYLES = {
       />
     ),
     textColor: "text-red-400 light:text-red-600",
-    label: "Failed",
+    labelKey: "connectors.index.status.failed",
   },
 };
 
 export default function EmbeddingFileRow({
   filename,
+  title = null,
   status: fileStatus,
   onRemove,
 }) {
-  const { status, chunksProcessed = 0, totalChunks = 0 } = fileStatus;
-  const displayName = getDisplayName(filename);
+  const { t } = useTranslation();
+  const {
+    status,
+    chunksProcessed = 0,
+    totalChunks = 0,
+    retryAttempt = null,
+    maxAttempts = 3,
+  } = fileStatus;
+  // Docpaths drop non-ASCII characters (a Chinese file name becomes ".txt"),
+  // so prefer the document title when the caller knows it.
+  const displayName = title || getDisplayName(filename);
   const isEmbedding = status === "embedding";
   const pct =
     isEmbedding && totalChunks > 0
@@ -100,6 +111,14 @@ export default function EmbeddingFileRow({
                 style={{ width: `${pct}%` }}
               />
             </div>
+            {retryAttempt && (
+              <p className="text-xs whitespace-nowrap">
+                {t("connectors.index.status.retrying", {
+                  current: retryAttempt,
+                  max: maxAttempts,
+                })}
+              </p>
+            )}
             <p className="text-xs whitespace-nowrap w-8 text-right">{pct}%</p>
           </div>
         ) : (
@@ -107,7 +126,10 @@ export default function EmbeddingFileRow({
             <p
               className={`text-xs italic whitespace-nowrap flex gap-2 justify-center items-center ${STATUS_STYLES[status]?.textColor}`}
             >
-              {STATUS_STYLES[status]?.label || "Queued"}
+              {t(
+                STATUS_STYLES[status]?.labelKey ||
+                  STATUS_STYLES.pending.labelKey
+              )}
             </p>
             {onRemove && (
               <button

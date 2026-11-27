@@ -261,8 +261,11 @@ const websocket = {
           skillName,
           payload = {},
           description = null,
+          // Calls that change data elsewhere (non-read-only MCP tools) are always
+          // asked for: no auto-approval, no "always allow" whitelist or option.
+          requireExplicitApproval = false,
         }) {
-          if (skillIsAutoApproved({ skillName })) {
+          if (!requireExplicitApproval && skillIsAutoApproved({ skillName })) {
             console.log(
               chalk.green(
                 `Skill ${skillName} is auto-approved by AGENT_AUTO_APPROVED_SKILLS`
@@ -277,10 +280,9 @@ const websocket = {
           const {
             AgentSkillWhitelist,
           } = require("../../../../models/agentSkillWhitelist");
-          const isWhitelisted = await AgentSkillWhitelist.isWhitelisted(
-            skillName,
-            userId
-          );
+          const isWhitelisted =
+            !requireExplicitApproval &&
+            (await AgentSkillWhitelist.isWhitelisted(skillName, userId));
           if (isWhitelisted) {
             console.log(
               chalk.green(
@@ -315,6 +317,7 @@ const websocket = {
               );
               settle({
                 approved: false,
+                reason: "timeout",
                 message:
                   "Tool approval request timed out. User did not respond in time.",
               });
@@ -325,6 +328,7 @@ const websocket = {
             function abortListener() {
               settle({
                 approved: false,
+                reason: "aborted",
                 message: "Session was aborted while awaiting tool approval.",
               });
             }
@@ -357,6 +361,7 @@ const websocket = {
                       : null;
                   return settle({
                     approved: true,
+                    reason: "approved",
                     message: "User approved the tool execution.",
                     payload,
                   });
@@ -364,6 +369,7 @@ const websocket = {
 
                 return settle({
                   approved: false,
+                  reason: "rejected",
                   message: "Tool call was rejected by the user.",
                 });
               } catch (e) {
@@ -379,6 +385,7 @@ const websocket = {
                 payload,
                 description,
                 timeoutMs: TOOL_APPROVAL_TIMEOUT_MS,
+                allowAlwaysAllow: !requireExplicitApproval,
               })
             );
 

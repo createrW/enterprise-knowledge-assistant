@@ -24,6 +24,11 @@ const generatedImagesPath =
   process.env.NODE_ENV === "development"
     ? path.resolve(__dirname, `../../storage/generated-images`)
     : path.resolve(process.env.STORAGE_DIR, `generated-images`);
+// Original uploads kept by the collector (`originalPath` in a document file).
+const originalsPath =
+  process.env.NODE_ENV === "development"
+    ? path.resolve(__dirname, `../../storage/originals`)
+    : path.resolve(process.env.STORAGE_DIR, `originals`);
 
 // Should take in a folder that is a subfolder of documents
 // eg: youtube-subject/video-123.json
@@ -313,8 +318,35 @@ async function purgeSourceDocument(filename = null) {
     return;
 
   console.log(`Purging source document of ${filename}.`);
+  purgeOriginal(filePath);
   fs.rmSync(filePath);
   return;
+}
+
+/**
+ * Absolute path of a document's original upload, from the `originalPath` its
+ * document file records (`originals/<file>`).
+ * @param {string|null} originalPath
+ * @returns {string|null} null when unset or not inside the originals folder
+ */
+function originalFilePath(originalPath = null) {
+  if (typeof originalPath !== "string" || !originalPath) return null;
+  const filePath = path.resolve(originalsPath, path.basename(originalPath));
+  return isWithin(originalsPath, filePath) ? filePath : null;
+}
+
+/**
+ * Delete the original upload kept for a document file, if it has one.
+ * @param {string} documentFilePath - absolute path of the document JSON file
+ */
+function purgeOriginal(documentFilePath) {
+  try {
+    const { originalPath = null } = JSON.parse(
+      fs.readFileSync(documentFilePath, "utf8")
+    );
+    const filePath = originalFilePath(originalPath);
+    if (filePath && fs.existsSync(filePath)) fs.rmSync(filePath);
+  } catch {}
 }
 
 // Purges a vector-cache file from the vector-cache/ folder.
@@ -1014,6 +1046,9 @@ module.exports = {
   findDocumentInDocuments,
   cachedVectorInformation,
   purgeSourceDocument,
+  purgeOriginal,
+  originalFilePath,
+  originalsPath,
   purgeVectorCache,
   storeVectorResult,
   fileData,

@@ -3,6 +3,7 @@ const path = require("path");
 const {
   purgeVectorCache,
   purgeSourceDocument,
+  purgeOriginal,
   normalizePath,
   isWithin,
   documentsPath,
@@ -78,6 +79,8 @@ async function purgeFolder(folderName = null) {
   }
 
   await Promise.all(purgePromises.flat().map((f) => f()));
+  for (const filename of filenames)
+    purgeOriginal(path.resolve(documentsPath, filename));
   fs.rmSync(subFolderPath, { recursive: true }); // Delete target document-folder and source files.
 
   return;

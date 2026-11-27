@@ -188,6 +188,52 @@ class TextSplitter {
   async splitText(documentText) {
     return this.#splitter._splitText(documentText);
   }
+
+  /**
+   * Split like `splitText`, also returning where each chunk sits in the document
+   * text. Offsets cover the document text only (never the chunk header), so
+   * `documentText.slice(start, end)` is the chunk without its header.
+   * `start`/`end` are null for a chunk that cannot be located in the text.
+   * @param {string} documentText
+   * @returns {Promise<{text: string, start: number|null, end: number|null}[]>}
+   */
+  async splitTextWithOffsets(documentText) {
+    return this.#splitter._splitTextWithOffsets(documentText);
+  }
+
+  /**
+   * Page that holds a document offset: the last page starting at or before it.
+   * @param {{page: number, start: number}[]|null} pageOffsets - from the collector, in page order
+   * @param {number} offset
+   * @returns {number|null}
+   */
+  static pageAt(pageOffsets = null, offset = null) {
+    if (!Array.isArray(pageOffsets) || !Number.isInteger(offset)) return null;
+    let page = null;
+    for (const entry of pageOffsets) {
+      if (!Number.isInteger(entry?.start) || entry.start > offset) break;
+      page = Number.isInteger(entry.page) ? entry.page : null;
+    }
+    return page;
+  }
+
+  /**
+   * Location fields stored with a chunk: `chunkStart`/`chunkEnd` (document text
+   * offsets) and `page` (page of the chunk start). Unknown values are left out.
+   * @param {{start: number|null, end: number|null}} chunk
+   * @param {{page: number, start: number}[]|null} pageOffsets
+   * @returns {{chunkStart?: number, chunkEnd?: number, page?: number}}
+   */
+  static chunkLocation(chunk = {}, pageOffsets = null) {
+    if (!Number.isInteger(chunk.start) || !Number.isInteger(chunk.end))
+      return {};
+    const page = TextSplitter.pageAt(pageOffsets, chunk.start);
+    return {
+      chunkStart: chunk.start,
+      chunkEnd: chunk.end,
+      ...(page ? { page } : {}),
+    };
+  }
 }
 
 // Wrapper for Langchain default RecursiveCharacterTextSplitter class.
@@ -210,6 +256,25 @@ class RecursiveSplitter {
 
   log(text, ...args) {
     console.log(`\x1b[35m[RecursiveSplitter]\x1b[0m ${text}`, ...args);
+  }
+
+  async _splitTextWithOffsets(documentText) {
+    const chunks = await this.engine.splitText(documentText);
+    const located = [];
+    // Chunks come in document order and only overlap at their edges, so each one
+    // is searched for after the start of the previous one.
+    let previousStart = -1;
+    for (const chunk of chunks) {
+      if (!chunk) continue;
+      const start = documentText.indexOf(chunk, previousStart + 1);
+      if (start !== -1) previousStart = start;
+      located.push({
+        text: this.chunkHeader ? `${this.chunkHeader}${chunk}` : chunk,
+        start: start === -1 ? null : start,
+        end: start === -1 ? null : start + chunk.length,
+      });
+    }
+    return located;
   }
 
   async _splitText(documentText) {

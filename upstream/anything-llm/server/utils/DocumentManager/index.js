@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { isWithin } = require("../files");
+const { presentSource } = require("../helpers/chat/sources");
 
 const documentsPath =
   process.env.NODE_ENV === "development"
@@ -29,12 +30,12 @@ class DocumentManager {
 
   async pinnedDocs() {
     if (!this.workspace) return [];
-    const docPaths = (await this.pinnedDocuments()).map((doc) => doc.docpath);
-    if (docPaths.length === 0) return [];
+    const documents = await this.pinnedDocuments();
+    if (documents.length === 0) return [];
 
     let tokens = 0;
     const pinnedDocs = [];
-    for await (const docPath of docPaths) {
+    for await (const { docpath: docPath, docId } of documents) {
       try {
         const filePath = path.resolve(this.documentStoragePath, docPath);
         if (!isWithin(this.documentStoragePath, filePath)) {
@@ -64,7 +65,8 @@ class DocumentManager {
           continue;
         }
 
-        pinnedDocs.push(data);
+        // Pinned documents are cited whole: carry the docId, not storage details.
+        pinnedDocs.push(presentSource({ ...data, docId }));
         tokens += data.token_count_estimate || 0;
       } catch {}
     }

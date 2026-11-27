@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# 在 ckb 隔离容器内执行命令（容器未运行时自动启动）。
+# 用法：env/bin/dx <命令> [参数...]      例：env/bin/dx yarn --version
+# 若在仓库子目录中调用，会映射到容器内对应的 /workspace 子目录。
+# CKB_DX_PASSENV="A B"：把调用方环境中的这些变量传入容器（不出现在命令行参数里）。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+COMPOSE=(docker compose -f "$CKB_ENV_DIR/compose.yml")
+# 应用栈服务定义在 compose.app.yml，同属项目 ckb：这里只操作 devbox，不提示"孤儿容器"
+export COMPOSE_IGNORE_ORPHANS=true
+
+if [ -z "$("${COMPOSE[@]}" ps -q --status running devbox 2>/dev/null)" ]; then
+  "${COMPOSE[@]}" up -d --build devbox >&2
+  # 新建的命名卷默认属于 root：把 node_modules 卷的挂载根交给 dev 用户（只改挂载点本身，不递归）
+  "${COMPOSE[@]}" exec -T -u root devbox sh -c \
+    'for d in /workspace/upstream/anything-llm/node_modules /workspace/upstream/anything-llm/server/node_modules /workspace/upstream/anything-llm/collector/node_modules /workspace/upstream/anything-llm/frontend/node_modules /workspace/services/mock-mcp/node_modules; do [ -d "$d" ] && chown dev:dev "$d"; done' >&2
+fi
+
+WD=/workspace
+case "$PWD/" in
+  "$CKB_REPO_DIR"/*) WD="/workspace${PWD#"$CKB_REPO_DIR"}" ;;
+esac
+
+EXEC_FLAGS=(-T)
+if [ -t 0 ] && [ -t 1 ]; then EXEC_FLAGS=(); fi
+for name in ${CKB_DX_PASSENV:-}; do EXEC_FLAGS+=(-e "$name"); done
+exec "${COMPOSE[@]}" exec ${EXEC_FLAGS[@]+"${EXEC_FLAGS[@]}"} -w "$WD" devbox "$@"

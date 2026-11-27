@@ -1,5 +1,7 @@
 const MCPHypervisor = require("./hypervisor");
 const { resolveMCPIdentity, withMCPIdentity } = require("./identity");
+const { isServerAllowed, credentialHeadersFor } = require("./access");
+const { runMcpToolCall } = require("./toolCall");
 
 // JSON-RPC "Method not found". A server that does not implement `ping`
 // answers with this code, which still proves it is alive.
@@ -77,15 +79,33 @@ class MCPCompatibilityLayer extends MCPHypervisor {
     const mcp = this.mcps[name];
     if (!mcp) return null;
 
+    // Department authorization (KTD10): a session only gets the tools of MCP
+    // servers its workspace allows. Each call is checked again in the handler.
+    const invocation = aibitat?.handlerProps?.invocation;
+    if (invocation && !isServerAllowed(invocation.workspace, name)) {
+      this.log(
+        `MCP server ${name} is not allowed in workspace ${invocation.workspace?.slug} - its tools are not loaded.`
+      );
+      return null;
+    }
+
     const identity = await resolveMCPIdentity(
       this.getForwardIdentityFields(name),
       aibitat
     );
+    // The caller's own credential, when the server is per_user and one is set.
+    const { headers: credentialHeaders } = await credentialHeadersFor(
+      this.getCredentialConfig(name),
+      invocation?.user_id ? Number(invocation.user_id) : null,
+      name
+    );
 
     let tools;
     try {
-      tools = await withMCPIdentity(identity, () =>
-        listAllMCPTools(mcp, identity?._meta)
+      tools = await withMCPIdentity(
+        identity,
+        () => listAllMCPTools(mcp, identity?._meta),
+        credentialHeaders
       );
     } catch (error) {
       this.log(`Failed to list tools for MCP server ${name}:`, error);
@@ -130,51 +150,43 @@ class MCPCompatibilityLayer extends MCPHypervisor {
                   ...tool.inputSchema,
                 },
                 handler: async function (args = {}) {
+                  aibitat.handlerProps.log(
+                    `Executing MCP server: ${name}:${tool.name} with args:`,
+                    args
+                  );
+                  aibitat.introspect(
+                    `Executing MCP server: ${name} with ${JSON.stringify(args, null, 2)}`
+                  );
+                  let outcome;
                   try {
-                    const mcpLayer = new MCPCompatibilityLayer();
-                    const currentMcp = mcpLayer.mcps[name];
-                    if (!currentMcp)
-                      throw new Error(
-                        `MCP server ${name} is not currently running`
-                      );
-
-                    aibitat.handlerProps.log(
-                      `Executing MCP server: ${name}:${tool.name} with args:`,
-                      args
-                    );
-                    aibitat.introspect(
-                      `Executing MCP server: ${name} with ${JSON.stringify(args, null, 2)}`
-                    );
-                    const result = await withMCPIdentity(identity, () =>
-                      currentMcp.callTool(
-                        {
-                          name: tool.name,
-                          arguments: args,
-                          ...(identity && { _meta: identity._meta }),
-                        },
-                        undefined,
-                        { timeout: mcpLayer.getToolCallTimeout(name) }
-                      )
-                    );
-                    aibitat.handlerProps.log(
-                      `MCP server: ${name}:${tool.name} completed successfully`,
-                      result
-                    );
-                    aibitat.introspect(
-                      `MCP server: ${name}:${tool.name} completed successfully`
-                    );
-                    return MCPCompatibilityLayer.returnMCPResult(result);
+                    outcome = await runMcpToolCall({
+                      layer: new MCPCompatibilityLayer(),
+                      serverName: name,
+                      toolName: tool.name,
+                      toolDescription: tool.description ?? null,
+                      args,
+                      aibitat,
+                      identity,
+                      formatResult: MCPCompatibilityLayer.returnMCPResult,
+                    });
                   } catch (error) {
+                    // Last-resort net, as upstream: a tool failure must not end the agent turn.
                     aibitat.handlerProps.log(
-                      `MCP server: ${name}:${tool.name} failed with error:`,
-                      error
-                    );
-                    aibitat.introspect(
                       `MCP server: ${name}:${tool.name} failed with error:`,
                       error
                     );
                     return `The tool ${name}:${tool.name} failed with error: ${error?.message || "An unknown error occurred"}`;
                   }
+                  aibitat.handlerProps.log(
+                    `MCP server: ${name}:${tool.name} ${outcome.status}`,
+                    outcome.error ?? ""
+                  );
+                  aibitat.introspect(
+                    outcome.status === "succeeded"
+                      ? `MCP server: ${name}:${tool.name} completed successfully`
+                      : `MCP server: ${name}:${tool.name} ${outcome.status}: ${outcome.error}`
+                  );
+                  return outcome.text;
                 },
               });
             },

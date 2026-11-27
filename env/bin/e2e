@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# 在 devbox 中运行端到端测试（经 ckb-net 访问 anythingllm 与 mock 服务）。
+# 用法：env/bin/e2e [--no-reset] [测试文件 glob，默认 tests/e2e/*.test.mjs]
+#   默认先执行 env/bin/app-reset：清空应用存储，按当前源码构建并启动，再播种演示数据。
+#   这样每次都在全新的环境上运行，结果不依赖上一次运行留下的数据。
+#   --no-reset：跳过重置，直接在当前环境上运行（调试单个文件时使用；环境需已播种）。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+RESET=1
+if [ "${1:-}" = "--no-reset" ]; then
+  RESET=0
+  shift
+fi
+if [ "$RESET" = 1 ]; then
+  "$CKB_ENV_DIR/bin/app-reset"
+fi
+set -a; source "$CKB_ENV_DIR/ckb.env"; set +a
+export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
+export CKB_MOCK_A_URL="${CKB_MOCK_A_URL:-http://mock-llm-a:8080}"
+export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
+export CKB_MOCK_MCP_URL="${CKB_MOCK_MCP_URL:-http://mock-mcp:8090}"
+export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
+cd "$CKB_REPO_DIR"
+# 测试共享同一套播种数据，且部分用例会修改数据：按文件名顺序串行执行
+exec "$CKB_ENV_DIR/bin/dx" node --test --test-concurrency=1 "${@:-tests/e2e/*.test.mjs}"

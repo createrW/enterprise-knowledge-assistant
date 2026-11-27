@@ -6,7 +6,9 @@ import paths from "@/utils/paths";
 import { userFromStorage } from "@/utils/request";
 import { Person } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import AccountModal from "../AccountModal";
+import { OPEN_ACCOUNT_SETTINGS_EVENT } from "@/utils/chat/toolCalls";
 import {
   AUTH_TIMESTAMP,
   AUTH_TOKEN,
@@ -24,6 +26,7 @@ export default function UserButton() {
   const buttonRef = useRef();
   const [showMenu, setShowMenu] = useState(false);
   const [showAccountSettings, setShowAccountSettings] = useState(false);
+  const [accountSection, setAccountSection] = useState(null);
   const [supportEmail, setSupportEmail] = useState("");
 
   const handleClose = (event) => {
@@ -37,9 +40,23 @@ export default function UserButton() {
   };
 
   const handleOpenAccountModal = () => {
+    setAccountSection(null);
     setShowAccountSettings(true);
     setShowMenu(false);
   };
+
+  // Other parts of the app (e.g. a "credential missing" tool card) can open
+  // the account settings at one of its sections.
+  useEffect(() => {
+    const openAt = (event) => {
+      setAccountSection(event.detail?.section ?? null);
+      setShowAccountSettings(true);
+      setShowMenu(false);
+    };
+    window.addEventListener(OPEN_ACCOUNT_SETTINGS_EVENT, openAt);
+    return () =>
+      window.removeEventListener(OPEN_ACCOUNT_SETTINGS_EVENT, openAt);
+  }, []);
 
   useEffect(() => {
     if (showMenu) {
@@ -86,6 +103,15 @@ export default function UserButton() {
                 {t("profile_settings.account")}
               </button>
             )}
+            {mode === "multi" && !!user && (
+              <Link
+                to={paths.toolCallLogs()}
+                onClick={() => setShowMenu(false)}
+                className="text-white hover:bg-theme-action-menu-item-hover w-full text-left px-4 py-1.5 rounded-md whitespace-nowrap"
+              >
+                {t("tool_calls.menu")}
+              </Link>
+            )}
             <a
               href={supportEmail}
               className="text-white hover:bg-theme-action-menu-item-hover w-full text-left px-4 py-1.5 rounded-md"
@@ -112,7 +138,11 @@ export default function UserButton() {
       {user && showAccountSettings && (
         <AccountModal
           user={user}
-          hideModal={() => setShowAccountSettings(false)}
+          initialSection={accountSection}
+          hideModal={() => {
+            setShowAccountSettings(false);
+            setAccountSection(null);
+          }}
         />
       )}
     </div>

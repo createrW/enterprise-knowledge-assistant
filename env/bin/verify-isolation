@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# 输出 ckb 隔离边界的可回源事实，并做机械检查：
+#   1) docker 调用落在专属 VM（context=colima-ckb），且主机全局 context 未被切换；
+#   2) VM 只挂载本仓库目录；
+#   3) ckb 容器只允许发布 127.0.0.1:13000-13009 端口。
+# 任一检查失败则退出码非 0。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+fail=0
+
+echo "== VM / context =="
+echo "脚本内 DOCKER_CONTEXT=$DOCKER_CONTEXT"
+echo "docker 引擎: $(docker info --format '{{.Name}} / {{.OperatingSystem}} / cpus={{.NCPU}} / mem={{.MemTotal}}')"
+global_ctx="$(env -u DOCKER_CONTEXT docker context show 2>/dev/null || echo unknown)"
+echo "主机全局 context: $global_ctx"
+if [ "$global_ctx" = "$DOCKER_CONTEXT" ]; then
+  echo "提示: 主机全局 context 指向 ckb（非本脚本设置，可能是人工切换）"
+fi
+
+echo "== VM 挂载 =="
+mounts="$(colima list --json 2>/dev/null | jq -r --arg p "$CKB_COLIMA_PROFILE" 'select(.name==$p) | .name' || true)"
+cfg="$HOME/.colima/$CKB_COLIMA_PROFILE/colima.yaml"
+if [ -f "$cfg" ]; then
+  awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print "  " $0}' "$cfg"
+  extra="$(awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print $NF}' "$cfg" | grep -v -x "$CKB_REPO_DIR" || true)"
+  if [ -n "$extra" ]; then echo "违规: VM 挂载了仓库以外的目录: $extra"; fail=1; else echo "通过：VM 仅挂载本仓库"; fi
+else
+  echo "未找到 $cfg"; fail=1
+fi
+
+echo "== ckb 容器 =="
+docker ps -a --filter "label=com.docker.compose.project=ckb" --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+echo "== ckb 网络 / 卷 =="
+docker network ls --filter "label=com.docker.compose.project=ckb" --format 'net: {{.Name}}'
+docker volume ls --filter "label=com.docker.compose.project=ckb" --format 'vol: {{.Name}}'
+
+echo "== 端口策略 =="
+violations=0
+while IFS=$'\t' read -r name ports; do
+  [ -z "${ports:-}" ] && continue
+  IFS=',' read -ra maps <<< "$ports"
+  for m in "${maps[@]}"; do
+    m="$(echo "$m" | xargs)"
+    case "$m" in *"->"*) ;; *) continue ;; esac
+    host_part="${m%%->*}"; ip="${host_part%:*}"; port="${host_part##*:}"
+    if [ "$ip" != "127.0.0.1" ] || [ "$port" -lt 13000 ] || [ "$port" -gt 13009 ]; then
+      echo "违规: $name 发布了 $m"; violations=$((violations+1))
+    fi
+  done
+done < <(docker ps --format '{{.Names}}\t{{.Ports}}')
+if [ "$violations" -eq 0 ]; then echo "通过：未发布超出 127.0.0.1:13000-13009 的端口"; else fail=1; fi
+
+exit "$fail"

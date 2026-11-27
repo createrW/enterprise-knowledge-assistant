@@ -3,6 +3,7 @@ import HistoricalMessage from "./HistoricalMessage";
 import PromptReply from "./PromptReply";
 import StatusResponse from "./StatusResponse";
 import ToolApprovalRequest from "./ToolApprovalRequest";
+import ToolCallStatus from "./ToolCallStatus";
 import EmailApprovalRequest, {
   isEmailApprovalRequest,
 } from "./EmailApprovalRequest";
@@ -270,6 +271,23 @@ function buildMessages({
       return acc;
     }
 
+    if (props.type === "toolCallStatus") {
+      acc.push(
+        <ToolCallStatus
+          key={`tool-call-${props.callId}`}
+          server={props.server}
+          tool={props.tool}
+          status={props.status}
+          error={props.toolError}
+          reasonCode={props.reasonCode}
+          timeoutMs={props.timeoutMs}
+          durationMs={props.durationMs}
+          approved={props.approved}
+        />
+      );
+      return acc;
+    }
+
     if (props.type === "toolApprovalRequest") {
       const ApprovalCard = isEmailApprovalRequest(props)
         ? EmailApprovalRequest
@@ -282,6 +300,7 @@ function buildMessages({
           payload={props.payload}
           description={props.description}
           timeoutMs={props.timeoutMs}
+          allowAlwaysAllow={props.allowAlwaysAllow}
           websocket={websocket}
         />
       );

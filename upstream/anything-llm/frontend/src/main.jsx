@@ -36,6 +36,15 @@ const router = createBrowserRouter([
         element: <SimpleSSOPassthrough />,
       },
       {
+        path: "/tool-call-logs",
+        lazy: async () => {
+          const { default: ToolCallLogs } = await import(
+            "@/pages/ToolCallLogs"
+          );
+          return { element: <PrivateRoute Component={ToolCallLogs} /> };
+        },
+      },
+      {
         path: "/workspace/:slug/settings/:tab",
         lazy: async () => {
           const { default: WorkspaceSettings } = await import(
@@ -179,6 +188,13 @@ const router = createBrowserRouter([
         lazy: async () => {
           const { default: AdminLogs } = await import("@/pages/Admin/Logging");
           return { element: <AdminRoute Component={AdminLogs} /> };
+        },
+      },
+      {
+        path: "/settings/tool-call-logs",
+        lazy: async () => {
+          const { AdminToolCallLogs } = await import("@/pages/ToolCallLogs");
+          return { element: <AdminRoute Component={AdminToolCallLogs} /> };
         },
       },
       {

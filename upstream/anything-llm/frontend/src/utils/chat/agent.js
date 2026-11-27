@@ -1,6 +1,6 @@
 import { v4 } from "uuid";
 import { safeJsonParse } from "../request";
-import { API_BASE } from "../constants";
+import { API_BASE, AUTH_TOKEN } from "../constants";
 import { useEffect, useState } from "react";
 import { emitAssistantMessageCompleteEvent } from "@/components/contexts/TTSProvider";
 import { THREAD_RENAME_EVENT } from "@/components/Sidebar/ActiveWorkspaces/ThreadContainer";
@@ -95,11 +95,28 @@ const handledEvents = [
   "agentSessionExited",
   "rechartVisualize",
   "toolApprovalRequest",
+  "toolCallStatus",
   "clarificationRequest",
   "pptxSlidePreview",
   // Streaming events
   "reportStreamEvent",
 ];
+
+/** Subprotocol offered before the session token when opening an agent socket. */
+const AGENT_SOCKET_PROTOCOL = "anythingllm.jwt";
+
+/**
+ * Subprotocols for an agent socket: the session token rides along as the
+ * second one, since a browser WebSocket cannot carry an Authorization header
+ * and the token must stay out of the URL. The server echoes only the first.
+ * @returns {string[]}
+ */
+export function agentSocketProtocols() {
+  const token = window.localStorage.getItem(AUTH_TOKEN);
+  // A subprotocol must be an HTTP token; a JWT always is.
+  if (!token || !/^[A-Za-z0-9._~+-]+$/.test(token)) return [];
+  return [AGENT_SOCKET_PROTOCOL, token];
+}
 
 export function websocketURI() {
   const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -505,6 +522,45 @@ export default function handleSocketResponse(socket, event, setChatHistory) {
     ]);
   }
 
+  // Live status of an MCP tool call: one card per call, updated in place.
+  if (data.type === "toolCallStatus") {
+    const call = data.content || {};
+    if (!call.id) return;
+    return setChatHistory((prev) => {
+      const index = prev.findIndex(
+        (msg) => msg.type === "toolCallStatus" && msg.callId === call.id
+      );
+      const card = {
+        ...(index >= 0 ? prev[index] : { uuid: v4() }),
+        type: "toolCallStatus",
+        callId: call.id,
+        server: call.server,
+        tool: call.tool,
+        status: call.status,
+        // Not `error`: that marks a failed chat message.
+        toolError: call.error ?? null,
+        reasonCode: call.reasonCode ?? null,
+        timeoutMs: call.timeoutMs ?? null,
+        durationMs: call.durationMs ?? null,
+        approved: !!call.approved,
+        content: `${call.server}:${call.tool}`,
+        role: "assistant",
+        sources: [],
+        closed: true,
+        error: null,
+        animate: false,
+        pending: false,
+        metrics: {},
+      };
+      if (index >= 0) {
+        const next = [...prev];
+        next[index] = card;
+        return next;
+      }
+      return [...prev.filter((msg) => !!msg.content), card];
+    });
+  }
+
   if (data.type === "toolApprovalRequest") {
     return setChatHistory((prev) => {
       return [
@@ -517,6 +573,7 @@ export default function handleSocketResponse(socket, event, setChatHistory) {
           payload: data.payload,
           description: data.description,
           timeoutMs: data.timeoutMs,
+          allowAlwaysAllow: data.allowAlwaysAllow !== false,
           content: `Approval requested for ${data.skillName}`,
           role: "assistant",
           sources: [],

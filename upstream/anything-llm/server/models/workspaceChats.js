@@ -1,6 +1,15 @@
 const prisma = require("../utils/prisma");
 const { safeJSONStringify } = require("../utils/helpers/chat/responses");
 
+/**
+ * Every chat read goes through here: citations of documents that are no longer
+ * active in the workspace come back as tombstones (title only, no text), so
+ * history, exports and prompt construction never surface removed content.
+ */
+function withTombstonedSources(chats) {
+  return require("../utils/helpers/chat/sources").withTombstonedSources(chats);
+}
+
 const WorkspaceChats = {
   new: async function ({
     workspaceId,
@@ -49,7 +58,7 @@ const WorkspaceChats = {
         ...(limit !== null ? { take: limit } : {}),
         ...(orderBy !== null ? { orderBy } : { orderBy: { id: "asc" } }),
       });
-      return chats;
+      return await withTombstonedSources(chats);
     } catch (error) {
       console.error(error.message);
       return [];
@@ -81,7 +90,7 @@ const WorkspaceChats = {
         ...(limit !== null ? { take: limit } : {}),
         ...(orderBy !== null ? { orderBy } : { orderBy: { id: "asc" } }),
       });
-      return chats;
+      return await withTombstonedSources(chats);
     } catch (error) {
       console.error(error.message);
       return [];
@@ -105,7 +114,7 @@ const WorkspaceChats = {
         ...(limit !== null ? { take: limit } : {}),
         ...(orderBy !== null ? { orderBy } : { orderBy: { id: "asc" } }),
       });
-      return chats;
+      return await withTombstonedSources(chats);
     } catch (error) {
       console.error(error.message);
       return [];
@@ -190,7 +199,7 @@ const WorkspaceChats = {
         ...(limit !== null ? { take: limit } : {}),
         ...(orderBy !== null ? { orderBy } : {}),
       });
-      return chat || null;
+      return chat ? (await withTombstonedSources([chat]))[0] : null;
     } catch (error) {
       console.error(error.message);
       return null;
@@ -222,7 +231,7 @@ const WorkspaceChats = {
         ...(offset !== null ? { skip: offset } : {}),
         ...(orderBy !== null ? { orderBy } : {}),
       });
-      return chats;
+      return await withTombstonedSources(chats);
     } catch (error) {
       console.error(error.message);
       return [];

@@ -1,0 +1,15 @@
+{
+  "name": "ckb-mock-llm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenAI 兼容的确定性 mock 模型服务（仅用于工程测试与演示，不评估模型效果）",
+  "type": "module",
+  "main": "server.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

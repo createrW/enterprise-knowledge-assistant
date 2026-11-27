@@ -1,59 +1,50 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { isMobile } from "react-device-detect";
+import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
 import useUser from "@/hooks/useUser";
-import { useModal } from "@/hooks/useModal";
-import LLMSelectorModal from "../PromptInput/LLMSelector/index";
-import SetupProvider from "../PromptInput/LLMSelector/SetupProvider";
-import {
-  SAVE_LLM_SELECTOR_EVENT,
-  PROVIDER_SETUP_EVENT,
-} from "../PromptInput/LLMSelector/action";
 import Workspace from "@/models/workspace";
-import System from "@/models/system";
-import ModelRouterAPI from "@/models/modelRouter";
+import paths from "@/utils/paths";
+import showToast from "@/utils/toast";
 import { SIDEBAR_TOGGLE_EVENT } from "@/components/Sidebar/SidebarToggle";
+import {
+  MODEL_NOT_ALLOWED_EVENT,
+  getModelChoice,
+  sameModel,
+  setModelChoice,
+} from "@/utils/chat/modelChoice";
 
-async function resolveModelName(workspace, systemSettings, t) {
-  const effectiveProvider =
-    workspace.chatProvider ?? systemSettings?.LLMProvider;
+const PROVIDER_NAMES = {
+  "generic-openai": "Generic OpenAI",
+  litellm: "LiteLLM",
+};
+const providerName = (id) => PROVIDER_NAMES[id] ?? id;
 
-  if (effectiveProvider !== "anythingllm-router")
-    return workspace.chatModel ?? systemSettings?.LLMModel ?? "";
-
-  const routerId = workspace.router_id || systemSettings?.ModelRouterId;
-  if (!routerId) return t("model-router.metrics.model-router-default");
-
-  const { router } = await ModelRouterAPI.get(routerId);
-  if (!router?.name) return t("model-router.metrics.model-router-default");
-
-  return router.name;
-}
-
-async function fetchModelName(slug, setModelName, t) {
-  if (!slug) return;
-  const [workspace, systemSettings] = await Promise.all([
-    Workspace.bySlug(slug),
-    System.keys(),
-  ]);
-  setModelName(await resolveModelName(workspace, systemSettings, t));
-}
-
-export default function WorkspaceModelPicker({ workspaceSlug = null }) {
+/**
+ * Model picker of a workspace chat. It lists only the models the workspace
+ * allows (its allowlist, or just the default model). A pick is kept in this
+ * browser per workspace and applies to the next messages only: the workspace's
+ * own settings never change. With a single allowed model it is a read-only label
+ * that shows which model answers. Disabled while a response is streaming.
+ * @param {Object} props
+ * @param {string|null} props.workspaceSlug
+ * @param {boolean} props.disabled - true while a response is streaming
+ */
+export default function WorkspaceModelPicker({
+  workspaceSlug = null,
+  disabled = false,
+}) {
   const { t } = useTranslation();
   const { slug: urlSlug } = useParams();
   const slug = urlSlug ?? workspaceSlug;
   const { user } = useUser();
-  const [showSelector, setShowSelector] = useState(false);
-  const [modelName, setModelName] = useState("");
-  const {
-    isOpen: isSetupProviderOpen,
-    openModal: openSetupProviderModal,
-    closeModal: closeSetupProviderModal,
-  } = useModal();
-  const [config, setConfig] = useState({ settings: {}, provider: null });
-  const [refreshKey, setRefreshKey] = useState(0);
+  const panelId = useId();
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
+  const [options, setOptions] = useState(null);
+  const [choice, setChoice] = useState(() => getModelChoice(slug));
+  const [open, setOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(
     () => window.localStorage.getItem("anythingllm_sidebar_toggle") !== "closed"
   );
@@ -64,92 +55,172 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
     return () => window.removeEventListener(SIDEBAR_TOGGLE_EVENT, handleToggle);
   }, []);
 
-  // Fetch current model name for display
-  useEffect(() => {
-    fetchModelName(slug, setModelName, t);
+  const load = useCallback(async () => {
+    if (!slug) return;
+    const data = await Workspace.models(slug);
+    setOptions(data);
+    // A pick the workspace no longer allows falls back to the default model.
+    const stored = getModelChoice(slug);
+    if (stored && data && !data.models.some((m) => sameModel(m, stored))) {
+      setModelChoice(slug, null);
+      setChoice(null);
+    } else setChoice(stored);
   }, [slug]);
 
-  // Close selector and refresh model name when model is saved
   useEffect(() => {
-    function handleSave() {
-      setShowSelector(false);
-      fetchModelName(slug, setModelName, t);
-    }
-    window.addEventListener(SAVE_LLM_SELECTOR_EVENT, handleSave);
-    return () =>
-      window.removeEventListener(SAVE_LLM_SELECTOR_EVENT, handleSave);
-  }, [slug]);
+    load();
+  }, [load]);
 
-  // Handle provider setup request
+  // The server refused the picked model: it was dropped, so show the default.
   useEffect(() => {
-    function handleProviderSetup(e) {
-      const { provider, settings } = e.detail;
-      setConfig({ settings, provider });
-      setTimeout(() => openSetupProviderModal(), 300);
+    function onRefused(e) {
+      if (e.detail?.workspaceSlug !== slug) return;
+      setChoice(null);
+      load();
+      showToast(t("chat_window.model.reset_to_default"), "warning", {
+        clear: true,
+      });
     }
-    window.addEventListener(PROVIDER_SETUP_EVENT, handleProviderSetup);
-    return () =>
-      window.removeEventListener(PROVIDER_SETUP_EVENT, handleProviderSetup);
-  }, []);
+    window.addEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
+    return () => window.removeEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
+  }, [slug, load, t]);
 
-  // This feature is disabled for multi-user instances where the user is not an admin
-  if (!!user && user.role !== "admin") return null;
-  if (!slug || isMobile) return null;
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  // Keyboard users land on the current model when the list opens.
+  useEffect(() => {
+    if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
+  }, [open]);
+
+  if (!slug || isMobile || !options?.models?.length) return null;
+  const models = options.models;
+  const current =
+    models.find((m) => sameModel(m, choice)) ??
+    models.find((m) => m.default) ??
+    models[0];
+
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function pick(model) {
+    const next = model.default ? null : model;
+    setModelChoice(slug, next);
+    setChoice(next);
+    close();
+  }
+
+  const position = `hidden md:block absolute top-2 z-30 transition-all duration-500 ${
+    sidebarOpen ? "left-3" : "left-11"
+  }`;
+
+  if (models.length === 1)
+    return (
+      <div className={position}>
+        <span
+          className="block px-2.5 py-1 text-xs text-zinc-500 light:text-slate-500"
+          title={t("chat_window.model.only_model")}
+        >
+          {current.model}
+        </span>
+      </div>
+    );
 
   return (
     <>
-      {showSelector && (
-        <div
-          className="fixed inset-0 z-20"
-          onClick={() => setShowSelector(false)}
-        />
-      )}
-      <div
-        className={`hidden md:block absolute top-2 z-30 transition-all duration-500 ${
-          sidebarOpen ? "left-3" : "left-11"
-        }`}
-      >
+      {open && <div className="fixed inset-0 z-20" onClick={() => close()} />}
+      <div className={position}>
         <button
+          ref={triggerRef}
           type="button"
-          onClick={() => setShowSelector(!showSelector)}
-          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center rounded-full transition-all ${
-            showSelector
+          disabled={disabled}
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={t("chat_window.model.picker_label", {
+            model: current.model,
+          })}
+          title={disabled ? t("chat_window.model.locked") : undefined}
+          onClick={() => setOpen(!open)}
+          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center gap-x-1 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+            open
               ? "bg-zinc-700 light:bg-slate-200"
               : "hover:bg-zinc-700 light:hover:bg-slate-200"
           }`}
         >
           <span
             className={`text-xs ${
-              showSelector
+              open
                 ? "text-white light:text-slate-800"
                 : "text-zinc-500 light:text-slate-500 group-hover:text-white light:group-hover:text-slate-800"
             }`}
           >
-            {modelName || t("chat_window.select_model")}
+            {current.model}
           </span>
+          <CaretDown
+            size={10}
+            weight="bold"
+            className="text-zinc-500 light:text-slate-500"
+          />
         </button>
 
-        {showSelector && (
-          <div className="absolute left-0 top-full mt-1 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-300 rounded-xl shadow-lg w-[620px] overflow-hidden">
-            <LLMSelectorModal
-              key={refreshKey}
-              workspaceSlug={slug}
-              initialProvider={config.provider?.value}
-            />
+        {open && (
+          <div
+            id={panelId}
+            ref={panelRef}
+            role="group"
+            aria-label={t("chat_window.model.allowed_models")}
+            onKeyDown={(e) => e.key === "Escape" && close()}
+            className="absolute left-0 top-full mt-1 min-w-[260px] py-1 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-300 rounded-xl shadow-lg overflow-hidden"
+          >
+            <p className="px-3 pt-1.5 pb-1 text-[11px] text-zinc-400 light:text-slate-500">
+              {t("chat_window.model.allowed_models")}
+            </p>
+            {models.map((model) => {
+              const selected = sameModel(model, current);
+              return (
+                <button
+                  key={`${model.provider}/${model.model}`}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => pick(model)}
+                  className="w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-none bg-transparent hover:bg-zinc-700 light:hover:bg-slate-100 focus-visible:bg-zinc-700 light:focus-visible:bg-slate-100 outline-none"
+                >
+                  <span className="flex flex-col">
+                    <span className="text-sm text-white light:text-slate-900">
+                      {model.model}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 light:text-slate-500">
+                      {providerName(model.provider)}
+                      {model.default
+                        ? ` · ${t("chat_window.model.default")}`
+                        : ""}
+                    </span>
+                  </span>
+                  {selected && (
+                    <Check
+                      size={14}
+                      weight="bold"
+                      className="text-white light:text-slate-900"
+                    />
+                  )}
+                </button>
+              );
+            })}
+            {user?.role === "admin" && (
+              <Link
+                to={paths.workspace.settings.chatSettings(slug)}
+                className="mt-1 flex items-center gap-x-2 border-t border-zinc-700 light:border-slate-200 px-3 py-2 text-xs text-zinc-400 light:text-slate-500 hover:text-white light:hover:text-slate-900"
+              >
+                <GearSix size={14} />
+                {t("chat_window.model.manage")}
+              </Link>
+            )}
           </div>
         )}
       </div>
-
-      <SetupProvider
-        isOpen={isSetupProviderOpen}
-        closeModal={closeSetupProviderModal}
-        postSubmit={() => {
-          closeSetupProviderModal();
-          setRefreshKey((k) => k + 1);
-        }}
-        settings={config.settings}
-        llmProvider={config.provider}
-      />
     </>
   );
 }

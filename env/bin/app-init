@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# 一次性生成应用栈的本地配置（已存在则不覆盖）：
+#   env/app.env  AnythingLLM 配置（随机 JWT_SECRET / SIG_KEY / SIG_SALT）
+#   env/ckb.env  本项目工具变量（mock 测试令牌、演示账号口令）
+# 随机值在 ckb 容器内生成。两个文件都已 gitignore。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+
+rand() { "$CKB_ENV_DIR/bin/dx" node -e 'process.stdout.write(require("crypto").randomBytes(Number(process.argv[1])).toString("hex"))' "$1"; }
+
+if [ -f "$CKB_ENV_DIR/app.env" ]; then
+  echo "env/app.env 已存在，保持不变"
+else
+  sed -e "s/^JWT_SECRET=\"__GENERATE__\"/JWT_SECRET=\"$(rand 32)\"/" \
+      -e "s/^SIG_KEY=\"__GENERATE__\"/SIG_KEY=\"$(rand 32)\"/" \
+      -e "s/^SIG_SALT=\"__GENERATE__\"/SIG_SALT=\"$(rand 32)\"/" \
+      "$CKB_ENV_DIR/app.env.example" > "$CKB_ENV_DIR/app.env"
+  chmod 600 "$CKB_ENV_DIR/app.env"
+  echo "已生成 env/app.env"
+fi
+
+if [ -f "$CKB_ENV_DIR/ckb.env" ]; then
+  echo "env/ckb.env 已存在，保持不变"
+else
+  cat > "$CKB_ENV_DIR/ckb.env" <<EOF
+# 本项目工具变量（不进入 AnythingLLM 容器）
+CKB_MOCK_TEST_TOKEN=$(rand 16)
+CKB_ADMIN_USERNAME=admin
+CKB_ADMIN_PASSWORD=Adm-$(rand 8)
+CKB_ALICE_PASSWORD=Alice-$(rand 8)
+CKB_BOB_PASSWORD=Bob-$(rand 8)
+EOF
+  chmod 600 "$CKB_ENV_DIR/ckb.env"
+  echo "已生成 env/ckb.env（演示账号口令见此文件）"
+fi
+
+# 演示用户在 mock 工单系统（MCP）中的凭证；已有的 ckb.env 也补齐缺少的项
+for name in ALICE BOB; do
+  key="CKB_MCP_TOKEN_$name"
+  if ! grep -q "^$key=" "$CKB_ENV_DIR/ckb.env"; then
+    echo "$key=tkt-$(rand 12)" >> "$CKB_ENV_DIR/ckb.env"
+    echo "已在 env/ckb.env 中补充 $key"
+  fi
+done

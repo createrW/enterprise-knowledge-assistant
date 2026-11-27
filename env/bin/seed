@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 通过 AnythingLLM 的 HTTP API 幂等播种演示数据（在 devbox 中运行 demo/seed.mjs）。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+set -a; source "$CKB_ENV_DIR/ckb.env"; set +a
+export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
+export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
+cd "$CKB_REPO_DIR"
+exec "$CKB_ENV_DIR/bin/dx" node demo/seed.mjs "$@"

@@ -34,6 +34,44 @@ model api_keys {
   @@index([userId])
 }
 
+// A user's own credential for an MCP server whose `anythingllm.credential.mode`
+// is "per_user". Encrypted with EncryptionManager; never returned by any API.
+model user_mcp_credentials {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  serverName    String
+  credential    String
+  createdAt     DateTime @default(now())
+  lastUpdatedAt DateTime @default(now())
+  user          users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, serverName])
+  @@index([serverName])
+}
+
+// Audit record of every MCP tool call an agent made (KTD10). `status` is the
+// final outcome; arguments and the result preview are redacted and truncated.
+// Kept even when the user or workspace is deleted later, hence no relations.
+model tool_call_logs {
+  id            Int      @id @default(autoincrement())
+  userId        Int?
+  workspaceId   Int?
+  channel       String
+  serverName    String
+  toolName      String
+  status        String
+  approved      Boolean  @default(false)
+  arguments     String?
+  resultPreview String?
+  error         String?
+  durationMs    Int?
+  apiKeyPrefix  String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
 model workspace_documents {
   id                   Int                   @id @default(autoincrement())
   docId                String                @unique
@@ -98,6 +136,7 @@ model users {
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
   api_keys                     api_keys[]
+  mcp_credentials              user_mcp_credentials[]
 }
 
 model recovery_codes {
@@ -143,6 +182,8 @@ model workspaces {
   similarityThreshold          Float?                         @default(0.25)
   chatProvider                 String?
   chatModel                    String?
+  allowedModels                String? // JSON list of {provider, model} members may pick; empty = only the default
+  allowedMcpServers            String? // JSON list of MCP server names whose tools the workspace may use; empty = none
   topN                         Int?                           @default(4)
   chatMode                     String?                        @default("chat")
   pfpFilename                  String?
@@ -160,6 +201,7 @@ model workspaces {
   prompt_history               prompt_history[]
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
+  document_index_jobs          document_index_jobs[]
 }
 
 model workspace_threads {
@@ -311,6 +353,32 @@ model document_sync_queues {
   workspaceDocId Int                        @unique
   workspaceDoc   workspace_documents?       @relation(fields: [workspaceDocId], references: [id], onDelete: Cascade)
   runs           document_sync_executions[]
+}
+
+// Persistent background indexing: one row per embed/replace/purge of a document in a
+// workspace, executed by the single in-process DocumentIndexWorker.
+model document_index_jobs {
+  id              Int        @id @default(autoincrement())
+  workspaceId     Int
+  docpath         String
+  operation       String // embed | replace | purge
+  targetDocId     String // docId the job writes (embed/replace) or removes (purge)
+  replacesDocId   String? // replace only: the active document being superseded
+  status          String     @default("queued") // queued | processing | succeeded | failed | cancelled
+  priority        Int        @default(0) // higher runs first; purges jump the queue
+  attempts        Int        @default(0)
+  maxAttempts     Int        @default(3)
+  nextRunAt       DateTime   @default(now())
+  lastError       String?
+  lockedAt        DateTime?
+  cancelRequested Boolean    @default(false)
+  createdBy       Int?
+  createdAt       DateTime   @default(now())
+  lastUpdatedAt   DateTime   @default(now())
+  workspace       workspaces @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRunAt])
+  @@index([workspaceId, docpath])
 }
 
 model document_sync_executions {

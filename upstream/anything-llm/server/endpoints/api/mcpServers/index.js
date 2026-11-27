@@ -1,4 +1,5 @@
 const MCPCompatibilityLayer = require("../../../utils/MCP");
+const { redactServers } = require("../../../utils/MCP/redact");
 const { reqBody } = require("../../../utils/http");
 const { apiAccess } = require("../../../utils/middleware/apiAccess");
 
@@ -6,20 +7,6 @@ const { apiAccess } = require("../../../utils/middleware/apiAccess");
  * Server configs can hold credentials in env vars and HTTP headers. Only report
  * which keys are set, never their values.
  */
-function redactServers(servers = []) {
-  const redact = (values) =>
-    values && typeof values === "object"
-      ? Object.fromEntries(Object.keys(values).map((key) => [key, "********"]))
-      : values;
-  return servers.map((server) => {
-    if (!server?.config || typeof server.config !== "object") return server;
-    const config = { ...server.config };
-    if ("env" in config) config.env = redact(config.env);
-    if ("headers" in config) config.headers = redact(config.headers);
-    return { ...server, config };
-  });
-}
-
 function apiMCPServerEndpoints(app) {
   if (!app) return;
 

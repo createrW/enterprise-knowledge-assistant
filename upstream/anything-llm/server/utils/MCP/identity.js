@@ -139,15 +139,21 @@ async function resolveMCPIdentity(fields, aibitat) {
 }
 
 /**
- * Run an MCP request with the identity headers available to `identityFetch`.
+ * Run an MCP request with the identity headers available to `identityFetch`,
+ * plus per-call headers such as the caller's own credential for a `per_user`
+ * server (these win over config and identity headers of the same name).
  * @template T
  * @param {{headers: Record<string, string>}|null} identity
  * @param {() => Promise<T>} fn
+ * @param {Record<string, string>|null} [callHeaders]
  * @returns {Promise<T>}
  */
-function withMCPIdentity(identity, fn) {
-  if (!identity) return fn();
-  return requestIdentity.run({ headers: identity.headers }, fn);
+function withMCPIdentity(identity, fn, callHeaders = null) {
+  if (!identity && !callHeaders) return fn();
+  return requestIdentity.run(
+    { headers: { ...(identity?.headers || {}), ...(callHeaders || {}) } },
+    fn
+  );
 }
 
 /**

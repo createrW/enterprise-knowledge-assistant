@@ -97,6 +97,7 @@ const TRANSLATIONS = {
     embeds: "Chat Embed",
     security: "Security",
     "event-logs": "Event Logs",
+    "tool-call-logs": "Tool Calls",
     "scheduled-jobs": "Scheduled Jobs",
     privacy: "Privacy & Data",
     "ai-providers": "AI Providers",
@@ -219,6 +220,24 @@ const TRANSLATIONS = {
     },
   },
   chat: {
+    allowed_models: {
+      title: "Models members can choose",
+      description:
+        "Checked models appear in the chat model picker; the workspace default model must be one of them. With none checked, only the default model is used.",
+      default: "default model",
+      empty: "No models checked: only the default model can be used.",
+      list_failed: "Could not load the model list: {{error}}",
+      errors: {
+        allowlist_admin_only:
+          "Only administrators can change the allowed models.",
+        allowlist_invalid:
+          "Every allowed model needs a provider and a model name.",
+        provider_not_configured:
+          'The provider "{{provider}}" is not configured.',
+        default_not_allowed:
+          "Not saved: the workspace default model ({{model}}) must be one of the checked models.",
+      },
+    },
     llm: {
       title: "Workspace LLM Provider",
       description:
@@ -333,7 +352,120 @@ const TRANSLATIONS = {
       success: "Workspace vector database was reset!",
     },
   },
+  tool_credentials: {
+    title: "Tool credentials",
+    description:
+      "Some tool services need your own account credential. It is stored encrypted and can only be set, replaced or deleted - it is never shown again.",
+    empty:
+      "Your departments use no tool service that needs a personal credential.",
+    load_failed: "Could not load your tool credentials.",
+    configured: "Configured",
+    not_configured: "Not configured",
+    set: "Set",
+    replace: "Replace",
+    remove: "Delete",
+    remove_confirm:
+      "Delete your credential for {{server}}? Tools of this service will fail until you set it again.",
+    save: "Save",
+    cancel: "Cancel",
+    placeholder: "Paste your credential",
+    input_label: "Credential for {{server}}",
+    required: "Enter a credential.",
+    save_failed: "Could not save the credential: {{error}}",
+    remove_failed: "Could not delete the credential: {{error}}",
+  },
+  tool_calls: {
+    menu: "Tool call history",
+    duration: "{{ms}} ms",
+    status: {
+      running: "Running",
+      awaiting_approval: "Awaiting confirmation",
+      succeeded: "Succeeded",
+      failed: "Failed",
+      denied: "Not permitted",
+      credential_missing: "Credential missing",
+      approval_required: "Needs web confirmation",
+      approval_rejected: "Rejected",
+      approval_timeout: "Confirmation timed out",
+      timeout: "Timed out",
+    },
+    card: {
+      tool: "Tool",
+      approved: "Confirmed",
+      credential_missing:
+        "You have not set your credential for {{server}} yet, so the call was not sent.",
+      set_credential: "Set my credential",
+      approval_rejected: "You rejected this call, so it was not made.",
+      approval_timeout:
+        "It was not confirmed in time, so the call was not made. Send your request again to retry.",
+      timeout:
+        "{{server}} did not respond within {{seconds}} seconds, so the call was stopped.",
+    },
+    reason: {
+      no_workspace: "This agent session is not linked to a workspace.",
+      workspace_missing: "The workspace no longer exists.",
+      server_not_allowed:
+        "This workspace is not allowed to use {{server}}. Ask an administrator if you need it.",
+      user_inactive: "Your account is not active.",
+      not_member: "You are no longer a member of this workspace.",
+    },
+    channel: {
+      web: "Web",
+      api: "API / CLI",
+    },
+    logs: {
+      title: "Tool call history",
+      description_mine:
+        "MCP tool calls agents made for you. Arguments and results are shown redacted.",
+      description_all:
+        "MCP tool calls agents made for every user. Arguments and results are shown redacted.",
+      filter_status: "Status",
+      filter_user: "User",
+      all_statuses: "All statuses",
+      all_users: "All users",
+      columns: {
+        details: "Details",
+        time: "Time",
+        user: "User",
+        tool: "Service · tool",
+        channel: "Channel",
+        status: "Status",
+        duration: "Duration",
+      },
+      details: "Details of {{tool}} at {{time}}",
+      arguments: "Arguments (redacted)",
+      result: "Result preview (redacted)",
+      no_result: "No result recorded.",
+      error: "Error",
+      api_key: "API key",
+      approved: "The user confirmed this call before it ran.",
+      loading: "Loading tool calls…",
+      empty: "No tool calls yet.",
+      empty_filtered: "No tool calls match these filters.",
+      load_failed: "Could not load tool calls.",
+      retry: "Retry",
+      page: "Page {{page}} of {{pages}} · {{total}} calls",
+      previous: "Previous",
+      next: "Next",
+      deleted_user: "Deleted user",
+    },
+  },
   agent: {
+    mcp_access: {
+      title: "Tool services (MCP) for this workspace",
+      description:
+        "Check the MCP services this department's agents may use. With none checked, its agents get no MCP tools.",
+      per_user: "personal credential",
+      not_running: "not running",
+      none: "No MCP services are configured on this instance.",
+      empty: "None",
+      errors: {
+        mcp_allowlist_admin_only:
+          "Only administrators can change the MCP services of a workspace.",
+        mcp_allowlist_invalid: "The MCP service selection is invalid.",
+        mcp_server_unknown: 'Unknown MCP service "{{server}}".',
+      },
+    },
     "performance-warning":
       "Performance of LLMs that do not explicitly support tool-calling is highly dependent on the model's capabilities and accuracy. Some abilities may be limited or non-functional.",
     provider: {
@@ -1444,6 +1576,26 @@ const TRANSLATIONS = {
     anonymous: "Anonymous Telemetry Enabled",
   },
   connectors: {
+    index: {
+      active: "Active",
+      new_version: "New version: ",
+      details: "Details",
+      retry: "Retry",
+      retry_failed: "Retry failed: {{error}}",
+      replace: "Upload a new version",
+      replace_queued:
+        "New version queued. The current version keeps answering until it is indexed.",
+      replace_failed: "Could not upload the new version: {{error}}",
+      status: {
+        queued: "Queued",
+        processing: "Indexing",
+        processing_attempt: "Indexing (attempt {{current}}/{{max}})",
+        retrying: "Retrying ({{current}}/{{max}})",
+        failed: "Failed",
+        succeeded: "Indexed",
+        cancelled: "Cancelled",
+      },
+    },
     "search-placeholder": "Search data connectors",
     "no-connectors": "No data connectors found.",
     obsidian: {
@@ -1678,6 +1830,18 @@ const TRANSLATIONS = {
     },
   },
   chat_window: {
+    model: {
+      allowed_models: "Available models",
+      default: "default",
+      picker_label: "Choose the model for this chat, current: {{model}}",
+      only_model: "This workspace answers with a single model",
+      locked: "The model cannot be changed while a response is generating",
+      manage: "Manage available models",
+      not_allowed:
+        "This model is no longer available in this workspace. The default model will answer from now on — please send your message again.",
+      reset_to_default:
+        "The model you picked is no longer available here. Switched back to the default model.",
+    },
     loading_chat_history: "Loading chat history...",
     loading_chat_recalling: "Recalling our conversation...",
     loading_chat_remembering: "Remembering what we talked about...",
@@ -1709,6 +1873,25 @@ const TRANSLATIONS = {
     source_count_other: "{{count}} references",
     document: "Document",
     similarity_match: "match",
+    citation: {
+      page: "Page {{page}}",
+      page_range: "Pages {{from}}–{{to}}",
+      pages_list: "Pages {{pages}}",
+      list_separator: ", ",
+      no_pages: "Text document (no pages)",
+      highlighted: "cited passage highlighted",
+      locate: "Show in document",
+      download: "Download original",
+      open_original: "Open original",
+      unavailable: "Deleted or not accessible",
+      unavailable_detail:
+        "This document was deleted, or you can no longer access the workspace it belongs to.",
+      loading: "Loading document…",
+      load_failed: "Could not load the document.",
+      retry: "Retry",
+      download_failed: "Could not get the original file. Please try again.",
+      close: "Close",
+    },
     fork: "Fork",
     delete: "Delete",
     cancel: "Cancel",
@@ -1772,6 +1955,10 @@ const TRANSLATIONS = {
       always_allow: "Always allow {{skillName}}",
       tool_call_was_approved: "Tool call was approved",
       tool_call_was_rejected: "Tool call was rejected",
+      show_details: "Show details",
+      hide_details: "Hide details",
+      approval_timed_out:
+        "Confirmation timed out - the tool was not called. Send your request again to retry.",
       clarifying_skip: "Let agent decide",
       clarifying_submit: "Submit",
       clarifying_skipped: "You let the agent decide.",

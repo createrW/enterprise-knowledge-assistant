@@ -156,6 +156,44 @@ describeValidation("chatModel", () => {
   });
 });
 
+describeValidation("allowedModels", () => {
+  it("stores a normalized, de-duplicated list of {provider, model} as JSON", () => {
+    expect(
+      Workspace.validations.allowedModels([
+        { provider: "generic-openai", model: "ckb-alpha" },
+        { provider: " litellm ", model: "ckb-beta", extra: true },
+        { provider: "generic-openai", model: "ckb-alpha" },
+      ])
+    ).toBe(
+      JSON.stringify([
+        { provider: "generic-openai", model: "ckb-alpha" },
+        { provider: "litellm", model: "ckb-beta" },
+      ])
+    );
+  });
+
+  it("stores nothing for empty, malformed or non-list values", () => {
+    expect(Workspace.validations.allowedModels([])).toBeNull();
+    expect(Workspace.validations.allowedModels(null)).toBeNull();
+    expect(Workspace.validations.allowedModels("generic-openai")).toBeNull();
+    expect(Workspace.validations.allowedModels([{ provider: "litellm" }])).toBeNull();
+  });
+});
+
+describeValidation("allowedMcpServers", () => {
+  it("stores a de-duplicated list of MCP server names as JSON", () => {
+    expect(
+      Workspace.validations.allowedMcpServers([" tickets ", "wiki", "tickets"])
+    ).toBe(JSON.stringify(["tickets", "wiki"]));
+  });
+
+  it("stores nothing for empty or non-list values", () => {
+    expect(Workspace.validations.allowedMcpServers([])).toBeNull();
+    expect(Workspace.validations.allowedMcpServers([1, ""])).toBeNull();
+    expect(Workspace.validations.allowedMcpServers("tickets")).toBeNull();
+  });
+});
+
 describeValidation("agentProvider", () => {
   it("passes a valid string through", () => {
     expect(Workspace.validations.agentProvider("openai")).toBe("openai");

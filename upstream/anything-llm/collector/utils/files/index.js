@@ -22,6 +22,15 @@ const directUploadsFolder =
     : path.resolve(process.env.STORAGE_DIR, `direct-uploads`);
 
 /**
+ * The folder where the original uploaded files are kept, so citations can link
+ * back to (and download) the file a document was parsed from.
+ */
+const originalsFolder =
+  process.env.NODE_ENV === "development"
+    ? path.resolve(__dirname, `../../../server/storage/originals`)
+    : path.resolve(process.env.STORAGE_DIR, `originals`);
+
+/**
  * Checks if a file is text by checking the mime type and then falling back to buffer inspection.
  * This way we can capture all the cases where the mime type is not known but still parseable as text
  * without having to constantly add new mime type overrides.
@@ -226,6 +235,34 @@ function normalizePath(filepath = "") {
 }
 
 /**
+ * Keep a copy of an uploaded file as `originals/<documentId><extension>`.
+ * The upload itself was already size-limited by the server.
+ * @param {string} sourcePath - the uploaded file
+ * @param {string} documentId - id of the document parsed from it
+ * @returns {string|null} the copy's path relative to the storage folder, or null when it was not kept
+ */
+function retainOriginal(sourcePath, documentId) {
+  const extension = path.extname(sourcePath).toLowerCase();
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(String(documentId))) return null;
+  if (!/^\.[a-z0-9]{1,16}$/.test(extension)) return null;
+  const destination = path.resolve(
+    originalsFolder,
+    `${documentId}${extension}`
+  );
+  if (!isWithin(originalsFolder, destination)) return null;
+  try {
+    fs.mkdirSync(originalsFolder, { recursive: true });
+    fs.copyFileSync(sourcePath, destination);
+  } catch (error) {
+    console.error(
+      `Could not keep the original of document ${documentId}: ${error.message}`
+    );
+    return null;
+  }
+  return `originals/${path.basename(destination)}`;
+}
+
+/**
  * Strips characters that are illegal in Windows filenames, including Unicode
  * quotation marks (U+201C, U+201D, etc.) that can get corrupted into ASCII
  * double-quotes during charset conversion in the upload pipeline.
@@ -249,6 +286,8 @@ module.exports = {
   normalizePath,
   isWithin,
   sanitizeFileName,
+  retainOriginal,
   documentsFolder,
   directUploadsFolder,
+  originalsFolder,
 };

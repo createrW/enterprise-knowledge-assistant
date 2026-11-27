@@ -33,7 +33,6 @@ async function validatedRequest(request, response, next) {
     return;
   }
 
-  const bcrypt = require("bcryptjs");
   const { p } = decodeJWT(token);
 
   if (p === null || !/\w{32}:\w{32}/.test(p)) {
@@ -43,17 +42,7 @@ async function validatedRequest(request, response, next) {
     return;
   }
 
-  // Since the blame of this comment we have been encrypting the `p` property of JWTs with the persistent
-  // encryptionManager PEM's. This prevents us from storing the `p` unencrypted in the JWT itself, which could
-  // be unsafe. As a consequence, existing JWTs with invalid `p` values that do not match the regex
-  // above will be marked invalid so they can be logged out and forced to log back in and obtain an encrypted token.
-  // This kind of methodology only applies to single-user password mode.
-  if (
-    !bcrypt.compareSync(
-      EncryptionMgr.decrypt(p),
-      bcrypt.hashSync(process.env.AUTH_TOKEN, 10)
-    )
-  ) {
+  if (!singleUserTokenValid(token)) {
     response.status(401).json({
       error: "Invalid auth credentials.",
     });
@@ -62,6 +51,25 @@ async function validatedRequest(request, response, next) {
 
   UserMetaCache.setFromRequest(request);
   next();
+}
+
+/**
+ * Whether a session token of single-user password mode is valid.
+ * Since the blame of this comment we have been encrypting the `p` property of JWTs with the persistent
+ * encryptionManager PEM's. This prevents us from storing the `p` unencrypted in the JWT itself, which could
+ * be unsafe. As a consequence, existing JWTs with invalid `p` values that do not match the regex
+ * will be marked invalid so they can be logged out and forced to log back in and obtain an encrypted token.
+ * @param {string} token
+ * @returns {boolean}
+ */
+function singleUserTokenValid(token) {
+  const bcrypt = require("bcryptjs");
+  const { p } = decodeJWT(token);
+  if (p === null || !/\w{32}:\w{32}/.test(p)) return false;
+  return bcrypt.compareSync(
+    EncryptionMgr.decrypt(p),
+    bcrypt.hashSync(process.env.AUTH_TOKEN, 10)
+  );
 }
 
 async function validateMultiUserRequest(request, response, next) {
@@ -105,4 +113,5 @@ async function validateMultiUserRequest(request, response, next) {
 
 module.exports = {
   validatedRequest,
+  singleUserTokenValid,
 };

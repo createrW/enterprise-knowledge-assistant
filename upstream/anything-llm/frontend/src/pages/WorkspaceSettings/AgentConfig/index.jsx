@@ -5,6 +5,8 @@ import { castToType } from "@/utils/types";
 import { useEffect, useState } from "react";
 import AutosaveForm from "@/components/AutosaveForm";
 import AgentLLMSelection from "./AgentLLMSelection";
+import AllowedMcpServers from "./AllowedMcpServers";
+import { useTranslation } from "react-i18next";
 import Admin from "@/models/admin";
 import * as Skeleton from "react-loading-skeleton";
 import "react-loading-skeleton/dist/skeleton.css";
@@ -12,8 +14,11 @@ import paths from "@/utils/paths";
 import useUser from "@/hooks/useUser";
 
 export default function WorkspaceAgentConfiguration({ workspace }) {
+  const { t } = useTranslation();
   const { user } = useUser();
   const [settings, setSettings] = useState({});
+  // Why the last save was refused (e.g. an unknown MCP server).
+  const [saveError, setSaveError] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -49,16 +54,28 @@ export default function WorkspaceAgentConfiguration({ workspace }) {
       data.workspace[key] = castToType(key, value);
     }
 
-    const { workspace: updatedWorkspace, message } = await Workspace.update(
-      workspace.slug,
-      data.workspace
-    );
+    const {
+      workspace: updatedWorkspace,
+      message,
+      code,
+      params,
+    } = await Workspace.update(workspace.slug, data.workspace);
     await Admin.updateSystemPreferences(data.system);
     await System.updateSystem(data.env);
 
-    if (!updatedWorkspace)
-      showToast(`Error: ${message}`, "error", { clear: true });
-    return !!updatedWorkspace;
+    if (!updatedWorkspace) {
+      const reason = code
+        ? t(`agent.mcp_access.errors.${code}`, {
+            ...(params ?? {}),
+            defaultValue: message,
+          })
+        : message;
+      setSaveError(reason);
+      showToast(`Error: ${reason}`, "error", { clear: true });
+      return false;
+    }
+    setSaveError(null);
+    return true;
   };
 
   if (!workspace || loading) return <LoadingSkeleton />;
@@ -70,6 +87,7 @@ export default function WorkspaceAgentConfiguration({ workspace }) {
         className="w-full xl:w-1/2 flex flex-col gap-y-6"
       >
         <AgentLLMSelection settings={settings} workspace={workspace} />
+        <AllowedMcpServers workspace={workspace} error={saveError} />
         {(!user || user?.role === "admin") && (
           <div className="flex flex-col gap-y-4">
             <a

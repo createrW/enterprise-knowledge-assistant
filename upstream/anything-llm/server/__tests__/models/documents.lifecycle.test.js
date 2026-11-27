@@ -1,0 +1,300 @@
+/* eslint-env jest */
+// Removal and replacement of workspace documents (consistency policy): the
+// database change that makes a document (in)active happens in one transaction
+// together with job cancellation and purge scheduling; vectors are never deleted
+// inline by the request.
+
+jest.mock("../../utils/prisma", () => {
+  const mockDb = { jobs: [], docs: [], nextId: 1, nextDocId: 1 };
+  const matchValue = (actual, expected) => {
+    if (
+      expected &&
+      typeof expected === "object" &&
+      !(expected instanceof Date)
+    ) {
+      if ("in" in expected) return expected.in.includes(actual);
+    }
+    return actual === expected;
+  };
+  const matches = (row, where = {}) =>
+    Object.entries(where).every(([k, v]) =>
+      k === "OR" ? v.some((alt) => matches(row, alt)) : matchValue(row[k], v)
+    );
+  const client = {
+    __db: mockDb,
+    document_index_jobs: {
+      create: jest.fn(async ({ data }) => {
+        const row = {
+          id: mockDb.nextId++,
+          status: "queued",
+          priority: 0,
+          attempts: 0,
+          maxAttempts: 3,
+          cancelRequested: false,
+          replacesDocId: null,
+          ...data,
+        };
+        mockDb.jobs.push(row);
+        return { ...row };
+      }),
+      findUnique: jest.fn(async ({ where }) => {
+        const row = mockDb.jobs.find((r) => r.id === where.id);
+        return row ? { ...row } : null;
+      }),
+      updateMany: jest.fn(async ({ where, data }) => {
+        const rows = mockDb.jobs.filter((r) => matches(r, where));
+        rows.forEach((r) => Object.assign(r, data));
+        return { count: rows.length };
+      }),
+    },
+    workspace_documents: {
+      findFirst: jest.fn(async ({ where }) => {
+        const row = mockDb.docs.find((r) => matches(r, where));
+        return row ? { ...row } : null;
+      }),
+      create: jest.fn(async ({ data }) => {
+        const row = {
+          id: mockDb.nextDocId++,
+          pinned: false,
+          watched: false,
+          ...data,
+        };
+        mockDb.docs.push(row);
+        return { ...row };
+      }),
+      delete: jest.fn(async ({ where }) => {
+        mockDb.docs = mockDb.docs.filter((r) => r.id !== where.id);
+      }),
+    },
+  };
+  client.$transaction = jest.fn(async (fn) => fn(client));
+  client.$executeRawUnsafe = jest.fn(async () => 0);
+  return client;
+});
+jest.mock("../../utils/helpers", () => ({ getVectorDbClass: jest.fn() }));
+jest.mock("../../utils/files", () => ({ fileData: jest.fn() }));
+jest.mock("../../models/eventLogs", () => ({
+  EventLogs: { logEvent: jest.fn() },
+}));
+jest.mock("../../models/telemetry", () => ({
+  Telemetry: { sendTelemetry: jest.fn() },
+}));
+jest.mock("../../endpoints/utils", () => ({ getModelTag: () => "test" }));
+jest.mock("jsonwebtoken", () => ({}));
+jest.mock("../../utils/DocumentIndexWorker", () => {
+  const wake = jest.fn();
+  return { DocumentIndexWorker: { instance: () => ({ wake }) }, __wake: wake };
+});
+
+const prisma = require("../../utils/prisma");
+const { getVectorDbClass } = require("../../utils/helpers");
+const { Document } = require("../../models/documents");
+const { DocumentIndexJob } = require("../../models/documentIndexJob");
+const worker = require("../../utils/DocumentIndexWorker");
+
+const workspace = { id: 1, slug: "rd", name: "R&D" };
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  prisma.__db.jobs = [];
+  prisma.__db.docs = [];
+  prisma.__db.nextId = 1;
+  prisma.__db.nextDocId = 1;
+});
+
+function activeDocument(docpath, docId, extra = {}) {
+  prisma.__db.docs.push({
+    id: prisma.__db.nextDocId++,
+    workspaceId: 1,
+    docpath,
+    docId,
+    pinned: false,
+    ...extra,
+  });
+}
+
+function job(fields) {
+  const row = {
+    id: prisma.__db.nextId++,
+    workspaceId: 1,
+    status: "queued",
+    priority: 0,
+    attempts: 0,
+    maxAttempts: 3,
+    cancelRequested: false,
+    replacesDocId: null,
+    ...fields,
+  };
+  prisma.__db.jobs.push(row);
+  return row;
+}
+
+describe("embedding a document", () => {
+  it("hands the page map to the vector database separately and keeps storage details out of metadata", async () => {
+    const { fileData } = require("../../utils/files");
+    const pageOffsets = [
+      { page: 1, start: 0 },
+      { page: 2, start: 10 },
+    ];
+    fileData.mockResolvedValueOnce({
+      title: "handbook.pdf",
+      url: "file://handbook.pdf",
+      pageContent: "page one\n\npage two",
+      pageOffsets,
+      originalPath: "originals/abc.pdf",
+    });
+    const addDocumentToNamespace = jest.fn(async () => ({
+      vectorized: true,
+      error: null,
+    }));
+    getVectorDbClass.mockReturnValue({ addDocumentToNamespace });
+
+    const { document } = await Document.embedDocument(
+      workspace,
+      "custom-documents/handbook.json",
+      { docId: "doc-pages" }
+    );
+
+    const [namespace, documentData, docpath, skipCache, options] =
+      addDocumentToNamespace.mock.calls[0];
+    expect([namespace, docpath, skipCache]).toEqual([
+      "rd",
+      "custom-documents/handbook.json",
+      false,
+    ]);
+    expect(options.pageOffsets).toEqual(pageOffsets);
+    expect(documentData).toEqual({
+      docId: "doc-pages",
+      title: "handbook.pdf",
+      url: "file://handbook.pdf",
+      pageContent: "page one\n\npage two",
+    });
+    expect(JSON.parse(document.metadata)).toEqual({
+      title: "handbook.pdf",
+      url: "file://handbook.pdf",
+    });
+  });
+});
+
+describe("removing a document from a workspace", () => {
+  it("deletes the record and queues a purge in the same transaction, without touching vectors inline", async () => {
+    activeDocument("custom-documents/spec.json", "doc-v1");
+
+    await Document.removeDocuments(
+      workspace,
+      ["custom-documents/spec.json"],
+      9
+    );
+
+    expect(prisma.__db.docs).toHaveLength(0);
+    expect(prisma.__db.jobs).toEqual([
+      expect.objectContaining({
+        operation: "purge",
+        targetDocId: "doc-v1",
+        docpath: "custom-documents/spec.json",
+        priority: 10,
+        createdBy: 9,
+        status: "queued",
+      }),
+    ]);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(getVectorDbClass).not.toHaveBeenCalled();
+    expect(worker.__wake).toHaveBeenCalled();
+  });
+
+  it("cancels pending embeds of the path and replacements of the removed document", async () => {
+    activeDocument("custom-documents/spec.json", "doc-v1");
+    const queuedEmbed = job({
+      operation: "embed",
+      docpath: "custom-documents/spec.json",
+    });
+    const runningReplace = job({
+      operation: "replace",
+      docpath: "custom-documents/spec-v2.json",
+      replacesDocId: "doc-v1",
+      status: "processing",
+    });
+    const otherDoc = job({
+      operation: "embed",
+      docpath: "custom-documents/other.json",
+    });
+
+    await Document.removeDocuments(workspace, ["custom-documents/spec.json"]);
+
+    const byId = (id) => prisma.__db.jobs.find((j) => j.id === id);
+    expect(byId(queuedEmbed.id).status).toBe("cancelled");
+    expect(byId(runningReplace.id).cancelRequested).toBe(true);
+    expect(byId(otherDoc.id).status).toBe("queued");
+  });
+
+  it("does nothing for documents that are not in the workspace", async () => {
+    await Document.removeDocuments(workspace, [
+      "custom-documents/missing.json",
+    ]);
+    expect(prisma.__db.jobs).toHaveLength(0);
+    expect(worker.__wake).not.toHaveBeenCalled();
+  });
+});
+
+describe("swapping in a new version", () => {
+  const newVersion = (docId = "doc-v2") => ({
+    docId,
+    docpath: "custom-documents/spec-v2.json",
+    filename: "spec-v2.json",
+    workspaceId: 1,
+    metadata: "{}",
+  });
+
+  it("activates the new version, retires the old one and queues its purge atomically", async () => {
+    activeDocument("custom-documents/spec.json", "doc-v1", { pinned: true });
+    const replace = job({
+      operation: "replace",
+      docpath: "custom-documents/spec-v2.json",
+      targetDocId: "doc-v2",
+      replacesDocId: "doc-v1",
+      status: "processing",
+    });
+
+    const created = await DocumentIndexJob.swapUnlessCancelled(
+      replace,
+      newVersion()
+    );
+
+    expect(created).toMatchObject({ docId: "doc-v2", pinned: true });
+    expect(prisma.__db.docs.map((d) => d.docId)).toEqual(["doc-v2"]);
+    expect(prisma.__db.jobs.find((j) => j.operation === "purge")).toMatchObject(
+      {
+        targetDocId: "doc-v1",
+        docpath: "custom-documents/spec.json",
+      }
+    );
+  });
+
+  it("keeps the old version when the replacement was cancelled", async () => {
+    activeDocument("custom-documents/spec.json", "doc-v1");
+    const replace = job({
+      operation: "replace",
+      replacesDocId: "doc-v1",
+      status: "processing",
+      cancelRequested: true,
+    });
+
+    expect(
+      await DocumentIndexJob.swapUnlessCancelled(replace, newVersion())
+    ).toBeNull();
+    expect(prisma.__db.docs.map((d) => d.docId)).toEqual(["doc-v1"]);
+    expect(prisma.__db.jobs.some((j) => j.operation === "purge")).toBe(false);
+  });
+
+  it("does not resurrect a document that was removed while its new version was embedding", async () => {
+    const replace = job({
+      operation: "replace",
+      replacesDocId: "doc-v1",
+      status: "processing",
+    });
+    expect(
+      await DocumentIndexJob.swapUnlessCancelled(replace, newVersion())
+    ).toBeNull();
+    expect(prisma.__db.docs).toHaveLength(0);
+  });
+});

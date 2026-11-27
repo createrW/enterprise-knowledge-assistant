@@ -9,6 +9,7 @@ const {
   grepUserSlashCommands,
 } = require("../../chats");
 const { fillSourceWindow } = require("../../helpers/chat");
+const { activeDocIdsForWorkspace } = require("../../helpers/chat/sources");
 const { AgentHandler } = require("../../agents");
 const {
   STREAM_EDIT_INTERVAL,
@@ -251,6 +252,7 @@ async function buildSearchContext({
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
+    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
   });
 
   return {

@@ -28,9 +28,21 @@ function agentWebsocket(app) {
 
   app.ws("/agent-invocation/:uuid", async function (socket, request) {
     try {
+      const uuid = String(request.params.uuid);
       const agentHandler = await new AgentHandler({
-        uuid: String(request.params.uuid),
+        uuid,
+        upgradeRequest: request,
       }).init();
+
+      // Refused before any listener is attached, so the invocation stays usable
+      // for its owner (KTD15).
+      if (agentHandler.socketRefused) {
+        agentHandler.log(
+          `Socket refused for invocation ${uuid}: no session token of its user.`
+        );
+        socket.close(4401, "Unauthorized");
+        return;
+      }
 
       if (!agentHandler.invocation) {
         socket.close();
@@ -43,7 +55,7 @@ function agentWebsocket(app) {
         // in-flight LLM requests are cancelled and no further turns run.
         agentHandler.aibitat?.abort();
         agentHandler.closeAlert();
-        WorkspaceAgentInvocation.close(String(request.params.uuid));
+        WorkspaceAgentInvocation.close(uuid);
         return;
       });
 

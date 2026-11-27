@@ -49,6 +49,8 @@ const Workspace = {
     "similarityThreshold",
     "chatProvider",
     "chatModel",
+    "allowedModels",
+    "allowedMcpServers",
     "topN",
     "chatMode",
     "agentProvider",
@@ -105,6 +107,17 @@ const Workspace = {
     chatModel: (value) => {
       if (!value || typeof value !== "string") return null;
       return String(value);
+    },
+    // Checked against the configured providers and the default model by
+    // checkModelSettingsUpdate before an update; stored normalized.
+    allowedModels: (value) => {
+      const { serializeAllowlist } = require("../utils/helpers/modelSelection");
+      return serializeAllowlist(value);
+    },
+    // Checked by checkMcpSettingsUpdate before an update; stored normalized.
+    allowedMcpServers: (value) => {
+      const { serializeMcpAllowlist } = require("../utils/MCP/access");
+      return serializeMcpAllowlist(value);
     },
     agentProvider: (value) => {
       if (!value || typeof value !== "string" || value === "none") return null;
@@ -206,6 +219,17 @@ const Workspace = {
       const slugSeed = Math.floor(10000000 + Math.random() * 90000000);
       slug = this.slugify(`${name}-${slugSeed}`, { lower: true });
     }
+
+    // A workspace created with an allowlist must satisfy the same rules as an
+    // update: configured providers, and the default model on the list.
+    const {
+      checkModelSettingsUpdate,
+    } = require("../utils/helpers/modelSelection");
+    const { checkMcpSettingsUpdate } = require("../utils/MCP/access");
+    const rejected =
+      checkModelSettingsUpdate({}, additionalFields, { isAdmin: true }) ??
+      checkMcpSettingsUpdate({}, additionalFields, { isAdmin: true });
+    if (rejected) return { workspace: null, message: rejected.error };
 
     // If system prompt wasn't sent, apply the system default system prompt
     if (!additionalFields.openAiPrompt) {

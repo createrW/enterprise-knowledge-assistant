@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require("uuid");
 const { getVectorDbClass } = require("../utils/helpers");
 const prisma = require("../utils/prisma");
+const { writeTransaction } = require("../utils/prisma/writeTransaction");
 const { Telemetry } = require("./telemetry");
 const { EventLogs } = require("./eventLogs");
 const { safeJsonParse } = require("../utils/http");
@@ -82,11 +83,135 @@ const Document = {
     }
   },
 
-  addDocuments: async function (workspace, additions = [], userId = null) {
+  /**
+   * Embed one parsed document into a workspace under `docId` and record it as an
+   * active workspace document. Shared by the synchronous `addDocuments` path and
+   * the background DocumentIndexWorker.
+   *
+   * @param {import("@prisma/client").workspaces} workspace
+   * @param {string} docpath - location of the parsed document JSON
+   * @param {Object} [options]
+   * @param {string} [options.docId] - id to write the document under (pre-assigned by index jobs)
+   * @param {AbortSignal|null} [options.signal] - aborts before any write once triggered
+   * @param {(() => Promise<boolean>)|null} [options.persist] - writes the workspace_documents
+   *   record instead of the default create; returns false when the document must not be
+   *   recorded (e.g. its index job was cancelled), in which case its vectors are removed
+   * @returns {Promise<{document: object|null, error: string|null, retryable: boolean, cancelled?: boolean}>}
+   */
+  embedDocument: async function (
+    workspace,
+    docpath,
+    { docId = uuidv4(), signal = null, persist = null } = {}
+  ) {
     const VectorDb = getVectorDbClass();
+    const { fileData } = require("../utils/files");
+
+    let data = null;
+    try {
+      data = await fileData(docpath);
+    } catch (error) {
+      console.error(error.message);
+    }
+    // A missing or unreadable source will not fix itself: never retried.
+    if (!data)
+      return {
+        document: null,
+        error: "Failed to load file data",
+        retryable: false,
+      };
+
+    // The page map and the original's location stay in the document file: they
+    // are neither workspace document metadata nor vector metadata.
+    const {
+      pageOffsets = null,
+      originalPath: _originalPath,
+      ...documentData
+    } = data;
+    const { pageContent: _pageContent, ...metadata } = documentData;
+    const newDoc = {
+      docId,
+      filename: docpath.split(/[/\\]/).pop(),
+      docpath,
+      workspaceId: workspace.id,
+      metadata: JSON.stringify(metadata),
+    };
+
+    let vectorized = false;
+    let error = null;
+    try {
+      ({ vectorized, error } = await VectorDb.addDocumentToNamespace(
+        workspace.slug,
+        { ...documentData, docId },
+        docpath,
+        false,
+        { signal, pageOffsets }
+      ));
+    } catch (vectorizeError) {
+      error = vectorizeError.message || "Unknown error";
+    }
+    if (!vectorized)
+      return {
+        document: null,
+        error: error || "Unknown error",
+        retryable: true,
+      };
+
+    try {
+      if (signal?.aborted) throw new Error("Embedding attempt was aborted.");
+      const recorded = persist
+        ? await persist(newDoc)
+        : await prisma.workspace_documents.create({ data: newDoc });
+      if (!recorded) {
+        await this.removeVectors(workspace, docId);
+        return {
+          document: null,
+          error: null,
+          retryable: false,
+          cancelled: true,
+        };
+      }
+      return { document: recorded, error: null, retryable: false };
+    } catch (persistError) {
+      console.error(persistError.message);
+      await this.removeVectors(workspace, docId);
+      return {
+        document: null,
+        error: persistError.message || "Failed to save document record",
+        retryable: true,
+      };
+    }
+  },
+
+  /**
+   * Remove every vector written for `docId` in the workspace namespace, plus its
+   * document_vectors rows. Safe to call for documents that were never recorded.
+   * @param {import("@prisma/client").workspaces} workspace
+   * @param {string} docId
+   * @returns {Promise<boolean>} false when the vector database refused the delete
+   */
+  removeVectors: async function (workspace, docId) {
+    const VectorDb = getVectorDbClass();
+    try {
+      const deleted = await VectorDb.deleteDocumentFromNamespace(
+        workspace.slug,
+        docId
+      );
+      if (deleted === false) return false;
+      const { DocumentVectors } = require("./vectors");
+      await DocumentVectors.delete({ docId });
+      return true;
+    } catch (error) {
+      console.error(
+        `Failed to remove vectors for document ${docId}:`,
+        error.message
+      );
+      return false;
+    }
+  },
+
+  addDocuments: async function (workspace, additions = [], userId = null) {
     if (additions.length === 0)
       return { failedToEmbed: [], errors: [], embedded: [] };
-    const { fileData } = require("../utils/files");
     const { emitProgress } = require("../utils/EmbeddingWorkerManager");
     const embedded = [];
     const failedToEmbed = [];
@@ -101,7 +226,6 @@ const Document = {
     });
 
     for (const [index, path] of additions.entries()) {
-      const filename = path.split(/[/\\]/).pop();
       const docProgress = {
         workspaceSlug: workspace.slug,
         userId,
@@ -109,114 +233,29 @@ const Document = {
         docIndex: index,
         totalDocs: additions.length,
       };
-      const failDocument = (filename, error) => {
-        failedToEmbed.push(filename);
-        errors.add(error);
-        emitProgress(workspace.slug, {
-          type: "doc_failed",
-          ...docProgress,
-          error,
-        });
-      };
-
-      let data = null;
-      try {
-        data = await fileData(path);
-      } catch (error) {
-        console.error(error.message);
-        failDocument(filename, error.message || "Failed to load file data");
-        continue;
-      }
-
-      if (!data) {
-        failDocument(filename, "Failed to load file data");
-        continue;
-      }
-
-      const docId = uuidv4();
-      const { pageContent: _pageContent, ...metadata } = data;
-      const newDoc = {
-        docId,
-        filename,
-        docpath: path,
-        workspaceId: workspace.id,
-        metadata: JSON.stringify(metadata),
-      };
 
       emitProgress(workspace.slug, { type: "doc_starting", ...docProgress });
-
       global.__embeddingProgress = {
         workspaceSlug: workspace.slug,
         filename: path,
         userId,
       };
 
-      let vectorized = false;
-      let error = null;
-      try {
-        ({ vectorized, error } = await VectorDb.addDocumentToNamespace(
-          workspace.slug,
-          { ...data, docId },
-          path
-        ));
-      } catch (vectorizeError) {
-        error = vectorizeError.message || "Unknown error";
-      }
-
-      if (!vectorized) {
-        console.error(
-          "Failed to vectorize",
-          metadata?.title || newDoc.filename
-        );
-        failDocument(
-          metadata?.title || newDoc.filename,
-          error || "Unknown error"
-        );
+      const { document, error } = await this.embedDocument(workspace, path);
+      if (!document) {
+        console.error("Failed to embed", path, error);
+        failedToEmbed.push(path.split(/[/\\]/).pop());
+        errors.add(error || "Unknown error");
+        emitProgress(workspace.slug, {
+          type: "doc_failed",
+          ...docProgress,
+          error: error || "Unknown error",
+        });
         continue;
       }
 
-      try {
-        await prisma.workspace_documents.create({ data: newDoc });
-        embedded.push(path);
-        emitProgress(workspace.slug, {
-          type: "doc_complete",
-          ...docProgress,
-        });
-      } catch (error) {
-        console.error(error.message);
-        failDocument(
-          newDoc.filename,
-          error.message || "Failed to save document record"
-        );
-
-        // The vectors were written before the document row existed. Roll them
-        // back so a failed insert cannot leave an unlisted document behind.
-        let vectorsRemoved = false;
-        try {
-          const deleted = await VectorDb.deleteDocumentFromNamespace(
-            workspace.slug,
-            docId
-          );
-          vectorsRemoved = deleted !== false;
-        } catch (cleanupError) {
-          console.error(
-            `Failed to roll back vectors for ${newDoc.filename}:`,
-            cleanupError.message
-          );
-        }
-
-        if (vectorsRemoved) {
-          try {
-            const { DocumentVectors } = require("./vectors");
-            await DocumentVectors.delete({ docId });
-          } catch (cleanupError) {
-            console.error(
-              `Failed to remove vector rows for ${newDoc.filename}:`,
-              cleanupError.message
-            );
-          }
-        }
-      }
+      embedded.push(path);
+      emitProgress(workspace.slug, { type: "doc_complete", ...docProgress });
     }
 
     global.__embeddingProgress = null;
@@ -248,32 +287,50 @@ const Document = {
     return { failedToEmbed, errors: Array.from(errors), embedded };
   },
 
+  /**
+   * Remove documents from a workspace.
+   *
+   * In one transaction: index jobs still working on the document are cancelled,
+   * the workspace_documents record is deleted (from now on retrieval, context
+   * backfill and citations treat the document as gone) and a high-priority purge
+   * job is queued to delete its vectors. Physical cleanup is retried by the index
+   * worker until it succeeds; a background embed can never bring the document back.
+   */
   removeDocuments: async function (workspace, removals = [], userId = null) {
-    const VectorDb = getVectorDbClass();
     if (removals.length === 0) return;
+    const { DocumentIndexJob } = require("./documentIndexJob");
 
+    let queuedPurge = false;
     for (const path of removals) {
-      const document = await this.get({
-        docpath: path,
-        workspaceId: workspace.id,
+      const document = await writeTransaction(async (tx) => {
+        const existing = await tx.workspace_documents.findFirst({
+          where: { docpath: path, workspaceId: workspace.id },
+        });
+        await DocumentIndexJob.cancelActiveFor(
+          workspace.id,
+          path,
+          tx,
+          existing?.docId ?? null
+        );
+        if (!existing) return null;
+        await tx.workspace_documents.delete({ where: { id: existing.id } });
+        await DocumentIndexJob.enqueuePurge(
+          {
+            workspaceId: workspace.id,
+            docpath: path,
+            targetDocId: existing.docId,
+            createdBy: userId,
+          },
+          tx
+        );
+        return existing;
       });
-      if (!document) continue;
-      await VectorDb.deleteDocumentFromNamespace(
-        workspace.slug,
-        document.docId
-      );
-
-      try {
-        await prisma.workspace_documents.delete({
-          where: { id: document.id, workspaceId: workspace.id },
-        });
-        await prisma.document_vectors.deleteMany({
-          where: { docId: document.docId },
-        });
-      } catch (error) {
-        console.error(error.message);
-      }
+      if (document) queuedPurge = true;
     }
+    if (queuedPurge)
+      require("../utils/DocumentIndexWorker")
+        .DocumentIndexWorker.instance()
+        .wake();
 
     await EventLogs.logEvent(
       "workspace_documents_removed",
@@ -399,30 +456,14 @@ const Document = {
           error: `No valid workspaces found for slugs: ${slugs.join(", ")}`,
         };
 
-      // Upsert each document into each workspace - do this sequentially
-      // because the document may be large and we don't want to overwhelm the embedder, plus on the first
-      // upsert we will then have the cache of the document - making n+1 embeds faster. If we parallelize this
-      // we will have to do a lot of extra work to ensure that the document is not embedded more than once.
-      const failures = [];
-      for (const docLocation of locations) {
-        for (const workspace of workspaces) {
-          const { failedToEmbed = [], errors = [] } =
-            await Document.addDocuments(workspace, [docLocation]);
-          if (failedToEmbed.length > 0) {
-            failures.push(
-              `${docLocation}: Failed to embed document into workspace ${workspace.slug}: ${errors[0] || "Unknown error"}`
-            );
-            break;
-          }
-          console.log(`Document embedded into workspace ${workspace.slug}...`);
-        }
-      }
+      // Embedding runs in the background index worker, one document at a time
+      // (the first embed fills the vector cache, making the following ones cheap).
+      const { enqueueEmbeds } = require("../utils/DocumentIndexWorker");
+      const jobs = [];
+      for (const workspace of workspaces)
+        jobs.push(...(await enqueueEmbeds(workspace, locations)));
 
-      return {
-        success: failures.length === 0,
-        partial: failures.length > 0 && failures.length < locations.length,
-        error: failures.length > 0 ? failures.join("; ") : null,
-      };
+      return { success: true, partial: false, error: null, jobs };
     },
   },
 };

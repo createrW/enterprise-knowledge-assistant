@@ -18,12 +18,13 @@ import Modal, {
 } from "@/components/lib/Modal";
 import moment from "moment";
 import ApiKeys from "@/models/apiKeys";
+import McpCredentials from "@/models/mcpCredentials";
 import NewApiKeyModal from "@/pages/GeneralSettings/ApiKeys/NewApiKeyModal";
 import { maskedSecret } from "@/pages/GeneralSettings/ApiKeys/ApiKeyRow";
 import { useTheme } from "@/hooks/useTheme";
 import PalettePicker from "@/palettes/PalettePicker";
 import { useTranslation } from "react-i18next";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Tooltip } from "react-tooltip";
 import { safeJsonParse } from "@/utils/request";
 import Toggle from "@/components/lib/Toggle";
@@ -33,7 +34,16 @@ import {
   USERNAME_PATTERN,
 } from "@/utils/username";
 
-export default function AccountModal({ user, hideModal }) {
+/**
+ * @param {Object} props
+ * @param {"tool-credentials"|null} [props.initialSection] - section to bring
+ *   into view and focus when the modal opens
+ */
+export default function AccountModal({
+  user,
+  hideModal,
+  initialSection = null,
+}) {
   const { pfp, setPfp } = usePfp();
   const { t } = useTranslation();
 
@@ -176,6 +186,9 @@ export default function AccountModal({ user, hideModal }) {
             </div>
           </div>
           <MyApiKeys />
+          <ToolCredentials
+            focusOnOpen={initialSection === "tool-credentials"}
+          />
         </ModalBody>
         <ModalFooter>
           <ModalSecondaryButton type="button" onClick={hideModal}>
@@ -294,6 +307,207 @@ function MyApiKeys() {
           createKey={ApiKeys.create}
         />
       </Modal>
+    </section>
+  );
+}
+
+/**
+ * The user's own credentials for tool services their department may use (MCP
+ * servers that take a per-user credential). Values are write-only: this list
+ * only knows whether one is configured. Lives inside the account form, so its
+ * inputs carry no name and Enter saves the credential instead of the form.
+ */
+function ToolCredentials({ focusOnOpen = false }) {
+  const { t } = useTranslation();
+  const titleRef = useRef(null);
+  const [servers, setServers] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [value, setValue] = useState("");
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  const refresh = async () => {
+    const found = await McpCredentials.list();
+    setFailed(found === null);
+    setServers(found ?? []);
+  };
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  // Opened from a "credential missing" card: show this section, not the top
+  // of the account form.
+  useEffect(() => {
+    if (!focusOnOpen || servers === null) return;
+    titleRef.current?.scrollIntoView({ block: "start" });
+    titleRef.current?.focus();
+  }, [focusOnOpen, servers === null]);
+
+  const setError = (serverName, error) =>
+    setErrors((current) => ({ ...current, [serverName]: error }));
+
+  const startEditing = (serverName) => {
+    setEditing(serverName);
+    setValue("");
+    setError(serverName, null);
+  };
+
+  const save = async (serverName) => {
+    if (!value.trim())
+      return setError(serverName, t("tool_credentials.required"));
+    setBusy(true);
+    const { configured, error } = await McpCredentials.set(serverName, value);
+    setBusy(false);
+    if (!configured)
+      return setError(
+        serverName,
+        t("tool_credentials.save_failed", { error: error || "" })
+      );
+    setEditing(null);
+    setValue("");
+    await refresh();
+  };
+
+  const remove = async (serverName) => {
+    if (
+      !window.confirm(
+        t("tool_credentials.remove_confirm", { server: serverName })
+      )
+    )
+      return;
+    setBusy(true);
+    const { configured, error } = await McpCredentials.remove(serverName);
+    setBusy(false);
+    if (configured !== false)
+      return setError(
+        serverName,
+        t("tool_credentials.remove_failed", { error: error || "" })
+      );
+    setError(serverName, null);
+    await refresh();
+  };
+
+  return (
+    <section
+      id="tool-credentials"
+      className="flex flex-col gap-y-2"
+      aria-labelledby="tool-credentials-title"
+    >
+      <h3
+        id="tool-credentials-title"
+        ref={titleRef}
+        tabIndex={-1}
+        className="text-sm font-medium text-zinc-50 light:text-slate-700 outline-none"
+      >
+        {t("tool_credentials.title")}
+      </h3>
+      <ModalHint>{t("tool_credentials.description")}</ModalHint>
+      {failed && (
+        <p role="alert" className="text-xs text-red-400 light:text-red-600">
+          {t("tool_credentials.load_failed")}
+        </p>
+      )}
+      {servers?.length === 0 && !failed && (
+        <p className="text-xs text-zinc-400 light:text-slate-500">
+          {t("tool_credentials.empty")}
+        </p>
+      )}
+      {servers?.length > 0 && (
+        <ul className="flex flex-col divide-y divide-zinc-800 light:divide-slate-200 border border-zinc-800 light:border-slate-300 rounded-lg">
+          {servers.map(({ serverName, configured }) => (
+            <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
+              <div className="flex items-center justify-between gap-x-4 text-xs">
+                <div className="flex items-center gap-x-2 min-w-0">
+                  <span className="text-zinc-100 light:text-slate-900 truncate">
+                    {serverName}
+                  </span>
+                  <span
+                    className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
+                      configured
+                        ? "bg-green-500/20 text-green-300 light:text-green-700"
+                        : "bg-amber-500/20 text-amber-300 light:text-amber-700"
+                    }`}
+                  >
+                    {configured
+                      ? t("tool_credentials.configured")
+                      : t("tool_credentials.not_configured")}
+                  </span>
+                </div>
+                {editing !== serverName && (
+                  <div className="flex items-center gap-x-4 whitespace-nowrap">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => startEditing(serverName)}
+                      className="text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
+                    >
+                      {configured
+                        ? t("tool_credentials.replace")
+                        : t("tool_credentials.set")}
+                    </button>
+                    {configured && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => remove(serverName)}
+                        className="text-red-300 light:text-red-600 hover:underline disabled:opacity-50"
+                      >
+                        {t("tool_credentials.remove")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {editing === serverName && (
+                <div className="flex items-center gap-x-2">
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    autoFocus
+                    aria-label={t("tool_credentials.input_label", {
+                      server: serverName,
+                    })}
+                    placeholder={t("tool_credentials.placeholder")}
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      save(serverName);
+                    }}
+                    className="flex-1 border-none bg-zinc-800 light:bg-slate-100 text-xs text-white light:text-slate-900 placeholder:text-zinc-500 rounded-lg px-3 py-2 outline-none focus:outline-primary-button"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => save(serverName)}
+                    className="text-xs font-medium text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
+                  >
+                    {t("tool_credentials.save")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(null)}
+                    className="text-xs text-zinc-400 light:text-slate-500 hover:underline"
+                  >
+                    {t("tool_credentials.cancel")}
+                  </button>
+                </div>
+              )}
+              {errors[serverName] && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-400 light:text-red-600"
+                >
+                  {errors[serverName]}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -26,6 +26,10 @@ export default {
   login: (noTry = false) => {
     return `/login${noTry ? "?nt=1" : ""}`;
   },
+  /** The signed-in user's own MCP tool calls. */
+  toolCallLogs: () => {
+    return "/tool-call-logs";
+  },
   sso: {
     login: () => {
       return "/sso/simple";
@@ -168,6 +172,10 @@ export default {
     systemPromptVariables: () => "/settings/system-prompt-variables",
     logs: () => {
       return "/settings/event-logs";
+    },
+    /** Everyone's MCP tool calls (administrators). */
+    toolCallLogs: () => {
+      return "/settings/tool-call-logs";
     },
     privacy: () => {
       return "/settings/privacy";

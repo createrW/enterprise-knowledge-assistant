@@ -1,5 +1,6 @@
 const { reqBody } = require("../utils/http");
 const MCPCompatibilityLayer = require("../utils/MCP");
+const { redactServers } = require("../utils/MCP/redact");
 const {
   flexUserRoleValid,
   ROLES,
@@ -40,7 +41,7 @@ function mcpServersEndpoints(app) {
         const servers = await new MCPCompatibilityLayer().servers();
         return response.status(200).json({
           success: true,
-          servers,
+          servers: redactServers(servers),
         });
       } catch (error) {
         console.error("Error listing MCP servers:", error);

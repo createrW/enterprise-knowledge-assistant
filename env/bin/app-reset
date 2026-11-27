@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 清空应用存储卷（数据库、向量库、上传文件），重新启动并播种演示数据。
+# env/app.env 中的密钥保持不变。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+"$CKB_ENV_DIR/bin/app-down"
+docker volume rm -f ckb_app_storage >/dev/null
+"$CKB_ENV_DIR/bin/app-up" "$@"
+"$CKB_ENV_DIR/bin/seed"

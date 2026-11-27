@@ -1,0 +1,43 @@
+# 端到端测试
+
+e2e 测试运行在 ckb 隔离环境的 devbox 容器中，经 `ckb-net` 访问真实的应用栈：AnythingLLM、两个 mock 模型端点和 mock MCP 工单服务。
+所有断言都基于真实的 HTTP、SSE、WebSocket 响应，mock 服务记录的请求，以及官方 CLI 的进程输出，不 mock 被测系统。
+测试只用 Node 标准库（`node:test`），没有额外依赖。
+
+## 运行
+
+```bash
+env/bin/e2e                         # 重置环境（清空、构建、启动、播种）后运行全部测试
+env/bin/e2e --no-reset tests/e2e/61-mcp-approval-audit.test.mjs   # 在当前环境上只跑一个文件
+tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重启容器（需要应用栈已启动）
+```
+
+- 测试共享同一套播种数据，部分用例会修改数据，所以按文件名顺序串行执行（`--test-concurrency=1`）。
+- 需要的口令与令牌来自 `env/ckb.env`，由 `env/bin/e2e` 传入 devbox，不要直接用 `node --test` 运行。
+- 一次完整运行约 4 分钟。其中 `61` 的确认超时用例要真实等待 120 秒。
+
+## 文件与覆盖范围
+
+| 文件 | 覆盖 |
+|---|---|
+| `00-smoke` | 栈在线、多用户登录、部门可见性、端点 A 回答且 prompt 不含财务部内容 |
+| `10-v1-leak-baseline` | U3 复现的上游缺口：员工的 key 不能列出或读取他部门（修复前为红，修复后为绿） |
+| `12-api-key-binding`、`13-self-service-keys` | API key 绑定用户、代发与自助签发、停用、吊销、级联删除 |
+| `20-v1-access` | `/v1` 全路由访问分级：成员 404、管理与写操作 403、冒名无效、OpenAI 兼容接口、公开豁免 |
+| `21-cli-parity` | 官方 CLI 与 Web 的权限与 sources 一致（AE3） |
+| `30-indexing` | 后台索引任务、失败重试与手动重试、成员看不到错误详情（AE6） |
+| `31-update-delete` | 替换、移除、删除的一致性，以及历史引用墓碑（AE2） |
+| `32-source-locations`、`40-citations` | 引用的页码与偏移、内容窗口与高亮、原件下载与响应头、跨部门 docId 404（AE5、AE1） |
+| `50-models` | 两个模型端点与工作区模型白名单（AE7） |
+| `60-mcp-credentials` | MCP 每用户凭证、并发隔离、缺少凭证、部门授权（AE4） |
+| `61-mcp-approval-audit` | 写操作确认、`/v1` 与 CLI 拒绝、调用审计与可见范围、WebSocket 握手、确认超时（AE8） |
+| `90-acceptance-matrix` | 在演示数据上的 AE1、AE3、AE4、AE5、AE7，以及计划附录 A 权限回归矩阵的 27 行（每行一个具名测试） |
+| `restart-recovery.sh` | 嵌入进行中重启服务，任务继续完成且没有重复 chunk（AE6） |
+
+AE 与矩阵每一行对应的测试和最近一次的运行结果，见 [docs/validation/acceptance-report.md](../../docs/validation/acceptance-report.md)。
+
+## 辅助库
+
+- `lib/client.mjs`：HTTP 与 SSE 客户端、登录、签发 key、官方 CLI、mock 模型与 mock MCP 的检查和故障注入接口、agent WebSocket 会话。
+- `lib/pdf.mjs`：在测试中生成可控的多页 PDF（页长、跨页 chunk）。
+- `lib/restart-phase.mjs`：`restart-recovery.sh` 在重启前后两个阶段的检查。

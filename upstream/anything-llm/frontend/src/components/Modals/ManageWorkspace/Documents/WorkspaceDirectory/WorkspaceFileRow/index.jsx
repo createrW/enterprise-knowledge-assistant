@@ -6,8 +6,10 @@ import {
 } from "@/utils/directories";
 import { ArrowUUpLeft, Eye, File, PushPin } from "@phosphor-icons/react";
 import Workspace from "@/models/workspace";
+import { useTranslation } from "react-i18next";
 import usePinDocument from "../../hooks/usePinDocument";
 import useWatchDocument from "../../hooks/useWatchDocument";
+import { IndexJobStatus, ReplaceDocumentButton } from "../IndexJobs";
 
 export default function WorkspaceFileRow({
   item,
@@ -22,7 +24,10 @@ export default function WorkspaceFileRow({
   toggleSelection,
   disableSelection,
   setSelectedItems,
+  replaceJob = null,
+  onJobsChange = null,
 }) {
+  const { t } = useTranslation();
   const onRemoveClick = async (e) => {
     e.stopPropagation();
     setLoading(true);
@@ -56,7 +61,7 @@ export default function WorkspaceFileRow({
   const isMovedItem = movedItems?.some((movedItem) => movedItem.id === item.id);
   return (
     <div
-      className={`text-theme-text-primary text-xs grid grid-cols-12 py-2 pl-3.5 pr-8 h-[34px] items-center file-row ${
+      className={`relative text-theme-text-primary text-xs grid grid-cols-12 py-2 pl-3.5 pr-8 h-[34px] items-center file-row ${
         !disableSelection
           ? "hover:bg-theme-file-picker-hover cursor-pointer"
           : ""
@@ -94,14 +99,33 @@ export default function WorkspaceFileRow({
           weight="fill"
         />
         <p className="whitespace-nowrap overflow-hidden text-ellipsis max-w-[400px]">
-          {middleTruncate(item.title, 50)}
+          {middleTruncate(item.title, replaceJob ? 24 : 50)}
         </p>
+        {replaceJob && (
+          // The current version stays active while its replacement is indexed.
+          <span className="ml-2 flex items-center gap-x-1.5">
+            <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full text-[11px] bg-green-500/20 text-green-300 light:text-green-700">
+              {t("connectors.index.active")}
+            </span>
+            <IndexJobStatus
+              job={replaceJob}
+              workspace={workspace}
+              onChange={onJobsChange}
+              prefix={t("connectors.index.new_version")}
+            />
+          </span>
+        )}
       </div>
       <div className="col-span-2 flex justify-end items-center">
         {hasChanges ? (
           <div className="w-4 h-4 ml-2 flex-shrink-0" />
         ) : (
           <div className="flex gap-x-2 items-center">
+            <ReplaceDocumentButton
+              workspace={workspace}
+              docPath={`${folderName}/${item.name}`}
+              onReplaced={onJobsChange}
+            />
             <WatchForChanges
               workspace={workspace}
               docPath={`${folderName}/${item.name}`}

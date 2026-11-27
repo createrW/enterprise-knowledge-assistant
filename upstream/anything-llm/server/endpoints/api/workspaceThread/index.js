@@ -1,4 +1,5 @@
 const { v4: uuidv4 } = require("uuid");
+const { pickModelOrReject } = require("../../../utils/helpers/modelSelection");
 const { WorkspaceThread } = require("../../../models/workspaceThread");
 const {
   apiAccess,
@@ -335,7 +336,7 @@ function apiWorkspaceThreadEndpoints(app) {
           type: 'string'
       }
       #swagger.requestBody = {
-        description: 'Send a prompt to the workspace thread and the type of conversation (query or chat).',
+        description: 'Send a prompt to the workspace thread and the type of conversation (query or chat).<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.',
         required: true,
         content: {
           "application/json": {
@@ -350,7 +351,8 @@ function apiWorkspaceThreadEndpoints(app) {
                  contentString: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                }
               ],
-              reset: false
+              reset: false,
+              model: { provider: "litellm", model: "my-model" }
             }
           }
         }
@@ -391,6 +393,7 @@ function apiWorkspaceThreadEndpoints(app) {
           userId,
           attachments = [],
           reset = false,
+          model = null,
         } = reqBody(request);
         const { workspace, thread } = response.locals;
 
@@ -415,6 +418,8 @@ function apiWorkspaceThreadEndpoints(app) {
         // The chat is recorded for the API key's user; a `userId` in the body is
         // only honored for administrators.
         const user = await actingApiUser(response, userId);
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
         const result = await ApiChatHandler.chatSync({
           workspace,
           message,
@@ -423,6 +428,8 @@ function apiWorkspaceThreadEndpoints(app) {
           thread,
           attachments,
           reset,
+          modelChoice: picked.choice,
+          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
         });
         await WorkspaceThread.autoRenameThread({
           thread,
@@ -478,7 +485,7 @@ function apiWorkspaceThreadEndpoints(app) {
           type: 'string'
       }
       #swagger.requestBody = {
-        description: 'Send a prompt to the workspace thread and the type of conversation (query or chat).',
+        description: 'Send a prompt to the workspace thread and the type of conversation (query or chat).<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.',
         required: true,
         content: {
           "application/json": {
@@ -498,7 +505,8 @@ function apiWorkspaceThreadEndpoints(app) {
                  contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                }
               ],
-              reset: false
+              reset: false,
+              model: { provider: "litellm", model: "my-model" }
             }
           }
         }
@@ -560,6 +568,7 @@ function apiWorkspaceThreadEndpoints(app) {
           userId,
           attachments = [],
           reset = false,
+          model = null,
         } = reqBody(request);
         const { workspace, thread } = response.locals;
 
@@ -584,6 +593,8 @@ function apiWorkspaceThreadEndpoints(app) {
         // only honored for administrators.
         const user = await actingApiUser(response, userId);
 
+        const picked = pickModelOrReject(response, workspace, model);
+        if (!picked) return;
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");
         response.setHeader("Access-Control-Allow-Origin", "*");
@@ -599,6 +610,8 @@ function apiWorkspaceThreadEndpoints(app) {
           thread,
           attachments,
           reset,
+          modelChoice: picked.choice,
+          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
         });
         // If thread was renamed emit event to the client via special `action` response.
         await WorkspaceThread.autoRenameThread({

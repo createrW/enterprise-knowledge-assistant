@@ -5,6 +5,7 @@ const {
   createdDate,
   trashFile,
   writeToServerDocuments,
+  retainOriginal,
 } = require("../../utils/files");
 const { default: slugify } = require("slugify");
 
@@ -32,9 +33,16 @@ async function asTxt({
   }
 
   console.log(`-- Working ${filename} --`);
+  const id = v4();
+  // Uploaded library documents (not chat attachments) keep their original file.
+  const originalPath =
+    !options.parseOnly && !options.absolutePath
+      ? retainOriginal(fullFilePath, id)
+      : null;
   const data = {
-    id: v4(),
-    url: "file://" + fullFilePath,
+    id,
+    // The upload is removed after parsing; never record the server path.
+    url: "file://" + filename,
     title: metadata.title || filename,
     docAuthor: metadata.docAuthor || "Unknown",
     description: metadata.description || "Unknown",
@@ -44,6 +52,7 @@ async function asTxt({
     wordCount: content.split(" ").length,
     pageContent: content,
     token_count_estimate: tokenizeString(content),
+    ...(originalPath ? { originalPath } : {}),
   };
 
   const document = writeToServerDocuments({

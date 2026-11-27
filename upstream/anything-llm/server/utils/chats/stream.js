@@ -1,4 +1,5 @@
 const { v4: uuidv4 } = require("uuid");
+const { withModelChoice } = require("../helpers/modelSelection");
 const { DocumentManager } = require("../DocumentManager");
 const { WorkspaceChats } = require("../../models/workspaceChats");
 const { WorkspaceParsedFiles } = require("../../models/workspaceParsedFiles");
@@ -29,7 +30,8 @@ async function streamChatWithWorkspace(
   user = null,
   thread = null,
   attachments = [],
-  sessionReasoningEffort = null
+  sessionReasoningEffort = null,
+  modelChoice = null
 ) {
   const uuid = uuidv4();
   // Routed workspaces show no reasoning controls, so a stored effort is
@@ -70,7 +72,8 @@ async function streamChatWithWorkspace(
     prefetchedContext,
     error: routerError,
   } = await resolveLLMConnector({
-    workspace,
+    // A model picked from the workspace allowlist applies to this request only.
+    workspace: withModelChoice(workspace, modelChoice),
     message: updatedMessage,
     user,
     thread,
@@ -222,11 +225,14 @@ async function streamChatWithWorkspace(
   }
 
   const { fillSourceWindow } = require("../helpers/chat");
+
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
+    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
   });
 
   // Why does contextTexts get all the info, but sources only get current search?

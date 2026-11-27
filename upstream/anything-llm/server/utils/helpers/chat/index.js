@@ -435,6 +435,9 @@ function cannonball({
  * @param {object} config.searchResults = vector `similarityResponse` results for .sources
  * @param {object[]} config.history - rawHistory of chat containing sources
  * @param {string[]} config.filterIdentifiers - Pinned document identifiers to prevent duplicate context
+ * @param {Set<string>|null} config.activeDocIds - docIds of the workspace's active documents. When given,
+ *   only chunks of those documents are backfilled: never tombstones, chunks of removed or replaced
+ *   documents, or chunks that cannot be attributed to a document.
  * @returns {{
  *   contextTexts: string[],
  *   sources: object[],
@@ -445,6 +448,7 @@ function fillSourceWindow({
   searchResults = [], // Sources from similarity search
   history = [], // Raw history
   filterIdentifiers = [], // pinned document sources
+  activeDocIds = null, // active documents of the workspace
 } = {}) {
   const sources = [...searchResults];
 
@@ -482,6 +486,8 @@ function fillSourceWindow({
 
     const validSources = chatSources.filter((source) => {
       return (
+        !source.deleted && // never a tombstone of a removed document
+        (activeDocIds === null || activeDocIds.has(source.docId)) && // document is still active
         filterIdentifiers.includes(sourceIdentifier(source)) == false && // source cannot be in current pins
         source.hasOwnProperty("score") && // source cannot have come from a pinned document that was previously pinned
         source.hasOwnProperty("text") && // source has a valid text property we can use

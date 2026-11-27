@@ -3,11 +3,14 @@ const {
   createdDate,
   trashFile,
   writeToServerDocuments,
+  retainOriginal,
 } = require("../../../utils/files");
 const { tokenizeString } = require("../../../utils/tokenizer");
 const { default: slugify } = require("slugify");
 const PDFLoader = require("./PDFLoader");
 const OCRLoader = require("../../../utils/OCRLoader");
+
+const PAGE_SEPARATOR = "\n\n";
 
 /**
  * Best-effort author from a PDF's Info dictionary. Author names the person who
@@ -32,6 +35,9 @@ async function asPdf({
 
   console.log(`-- Working ${filename} --`);
   const pageContent = [];
+  // Where each page starts in the joined text, so chunks can be mapped to pages.
+  const pageOffsets = [];
+  let offset = 0;
   let docs = await pdfLoader.load();
 
   // A scan can carry a text layer with no text in it, which gives empty pages.
@@ -51,7 +57,12 @@ async function asPdf({
       } --`
     );
     if (!doc.pageContent || !doc.pageContent.length) continue;
+    pageOffsets.push({
+      page: doc.metadata?.loc?.pageNumber || pageOffsets.length + 1,
+      start: offset,
+    });
     pageContent.push(doc.pageContent);
+    offset += doc.pageContent.length + PAGE_SEPARATOR.length;
   }
 
   if (!pageContent.length) {
@@ -64,10 +75,19 @@ async function asPdf({
     };
   }
 
-  const content = pageContent.join("\n\n");
+  const content = pageContent.join(PAGE_SEPARATOR);
+  const id = v4();
+  // Library documents (not chat attachments) keep a page map, and uploads also
+  // keep their original file.
+  const isLibraryDocument = !options.parseOnly;
+  const originalPath =
+    isLibraryDocument && !options.absolutePath
+      ? retainOriginal(fullFilePath, id)
+      : null;
   const data = {
-    id: v4(),
-    url: "file://" + fullFilePath,
+    id,
+    // The upload is removed after parsing; never record the server path.
+    url: "file://" + filename,
     title: metadata.title || filename,
     docAuthor:
       metadata.docAuthor ||
@@ -83,6 +103,8 @@ async function asPdf({
     wordCount: content.split(" ").length,
     pageContent: content,
     token_count_estimate: tokenizeString(content),
+    ...(isLibraryDocument ? { pageOffsets } : {}),
+    ...(originalPath ? { originalPath } : {}),
   };
 
   const document = writeToServerDocuments({

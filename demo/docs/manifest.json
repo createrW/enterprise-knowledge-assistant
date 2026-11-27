@@ -1,0 +1,65 @@
+{
+  "documents": [
+    {
+      "id": "rd-oncall",
+      "department": "rd",
+      "file": "rd-oncall-handbook.pdf",
+      "title": "研发部值班手册.pdf",
+      "kind": "pdf",
+      "seed": true,
+      "pages": 3,
+      "markers": {
+        "RD-7731": 2,
+        "RD-7733": 3
+      }
+    },
+    {
+      "id": "rd-api-v1",
+      "department": "rd",
+      "file": "rd-api-spec-v1.txt",
+      "title": "接口规范.txt",
+      "kind": "txt",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "RDV1-1001": null
+      }
+    },
+    {
+      "id": "rd-api-v2",
+      "department": "rd",
+      "file": "rd-api-spec-v2.txt",
+      "title": "接口规范.txt",
+      "kind": "txt",
+      "seed": false,
+      "pages": null,
+      "markers": {
+        "RDV2-2002": null
+      }
+    },
+    {
+      "id": "fin-reimburse",
+      "department": "finance",
+      "file": "fin-reimbursement-policy.pdf",
+      "title": "财务报销制度.pdf",
+      "kind": "pdf",
+      "seed": true,
+      "pages": 2,
+      "markers": {
+        "FIN-4402": 2
+      }
+    },
+    {
+      "id": "fin-budget",
+      "department": "finance",
+      "file": "fin-budget-guide.txt",
+      "title": "预算编制说明.txt",
+      "kind": "txt",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "FIN-5503": null
+      }
+    }
+  ]
+}

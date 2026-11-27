@@ -1,0 +1,64 @@
+# 应用栈：与 compose.yml 合并使用（同一 compose 项目 ckb、同一网络 ckb-net）。
+# 只有 anythingllm 向主机发布端口，且只绑定 127.0.0.1:13001；mock 服务只在内网可达。
+# 用法见 env/bin/app-up；变量插值来自 env/ckb.env（--env-file）。
+services:
+  anythingllm:
+    build:
+      context: ../upstream/anything-llm
+      dockerfile: ./docker/Dockerfile
+      args:
+        # 与主机 uid 对齐，避免可写挂载的 app.env 出现权限问题
+        ARG_UID: "501"
+        ARG_GID: "501"
+    image: ckb/anythingllm:local
+    container_name: ckb-anythingllm
+    user: "501:501"
+    environment:
+      STORAGE_DIR: /app/server/storage
+    volumes:
+      # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
+      - ./app.env:/app/server/.env
+      - app_storage:/app/server/storage
+    ports:
+      - "127.0.0.1:13001:3001"
+    depends_on:
+      - mock-llm-a
+      - mock-llm-b
+    networks: [ckb-net]
+
+  mock-llm-a:
+    build: ../services/mock-llm
+    image: ckb/mock-llm:local
+    container_name: ckb-mock-llm-a
+    environment:
+      MOCK_INSTANCE: alpha
+      MOCK_MODELS: ckb-alpha
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    networks: [ckb-net]
+
+  mock-llm-b:
+    build: ../services/mock-llm
+    image: ckb/mock-llm:local
+    container_name: ckb-mock-llm-b
+    environment:
+      MOCK_INSTANCE: beta
+      MOCK_MODELS: ckb-beta
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    networks: [ckb-net]
+
+  mock-mcp:
+    build: ../services/mock-mcp
+    image: ckb/mock-mcp:local
+    container_name: ckb-mock-mcp
+    environment:
+      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+      # 演示用户在工单系统中的凭证（各用户在个人设置里填写自己的那一个）
+      MOCK_MCP_CREDENTIALS: '{"${CKB_MCP_TOKEN_ALICE:?先运行 env/bin/app-init}":"alice","${CKB_MCP_TOKEN_BOB:?先运行 env/bin/app-init}":"bob"}'
+      # 非只读的 ticket_comment 只在测试与演示环境启用，用于验证写操作确认
+      MOCK_MCP_ENABLE_WRITE: ${CKB_MCP_ENABLE_WRITE:-1}
+    networks: [ckb-net]
+
+volumes:
+  app_storage:

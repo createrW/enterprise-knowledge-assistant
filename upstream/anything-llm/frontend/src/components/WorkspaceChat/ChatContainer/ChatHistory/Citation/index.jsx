@@ -6,6 +6,7 @@ import {
   FileText,
   Info,
   ArrowSquareOut,
+  MagnifyingGlass,
   GithubLogo,
   YoutubeLogo,
   LinkSimple,
@@ -18,6 +19,7 @@ import OutlookLogo from "@/pages/Admin/Agents/OutlookSkillPanel/outlook.png";
 import { toPercentString } from "@/utils/numbers";
 import { useTranslation } from "react-i18next";
 import { useSourcesSidebar } from "../../ChatSidebar";
+import DocumentViewerModal, { UnavailableNotice } from "./DocumentViewerModal";
 
 const CIRCLE_ICONS = {
   file: FileText,
@@ -108,22 +110,59 @@ export function SourceTypeCircle({
   );
 }
 
+/**
+ * Group citations by document: by docId, or by title for citations recorded
+ * before they carried one. A group is a tombstone (`deleted`) when its document
+ * was removed or is no longer accessible.
+ */
 export function combineLikeSources(sources) {
   const combined = {};
   sources.forEach((source) => {
-    const { id, title, text, chunkSource = "", score = null } = source;
-    if (combined.hasOwnProperty(title)) {
-      combined[title].chunks.push({ id, text, chunkSource, score });
-      combined[title].references += 1;
+    const {
+      id,
+      title,
+      text,
+      chunkSource = "",
+      score = null,
+      docId = null,
+      deleted = false,
+      page = null,
+      chunkStart = null,
+      chunkEnd = null,
+    } = source;
+    const key = docId ? `doc:${docId}` : `title:${title}`;
+    const chunk = { id, text, chunkSource, score, page, chunkStart, chunkEnd };
+    if (combined.hasOwnProperty(key)) {
+      combined[key].chunks.push(chunk);
+      combined[key].references += 1;
+      combined[key].deleted = combined[key].deleted || deleted;
     } else {
-      combined[title] = {
+      combined[key] = {
         title,
-        chunks: [{ id, text, chunkSource, score }],
+        docId,
+        deleted,
+        chunks: [chunk],
         references: 1,
       };
     }
   });
   return Object.values(combined);
+}
+
+/** "Pages 1, 3" (localized list) for a group's cited pages. */
+export function pagesLabel(t, pages = []) {
+  return t("chat_window.citation.pages_list", {
+    pages: pages.join(t("chat_window.citation.list_separator")),
+  });
+}
+
+/** Distinct pages cited in a group of chunks, in order. */
+export function citedPages(chunks = []) {
+  return [
+    ...new Set(
+      chunks.map((chunk) => chunk.page).filter((page) => Number.isInteger(page))
+    ),
+  ].sort((a, b) => a - b);
 }
 
 export default function Citations({ sources = [] }) {
@@ -166,7 +205,7 @@ export default function Citations({ sources = [] }) {
           const customImage = CIRCLE_IMAGES[info.icon];
           return (
             <div
-              key={source.title || idx}
+              key={source.docId || source.title || idx}
               className={`absolute top-0 size-[22px] rounded-full ${customImage ? "border-none" : "border-2 border-zinc-800 light:border-white"}`}
               style={{ left: `${idx * 17}px`, zIndex: 3 - idx }}
             >
@@ -190,15 +229,25 @@ export default function Citations({ sources = [] }) {
   );
 }
 
-export function omitChunkHeader(text) {
+export function omitChunkHeader(text = "") {
   if (!text.includes("<document_metadata>")) return text;
   return text.split("</document_metadata>")[1].trim();
 }
 
 export function CitationDetailModal({ source, onClose }) {
-  const { references, title, chunks } = source;
+  const { references, title, chunks, docId = null, deleted = false } = source;
   const { isUrl, text: webpageUrl, href: linkTo } = parseChunkSource(source);
   const { t } = useTranslation();
+  const [viewing, setViewing] = useState(null);
+  const pages = citedPages(chunks);
+  const subtitle = [
+    references > 1
+      ? t("chat_window.source_count", { count: references })
+      : null,
+    !deleted && pages.length ? pagesLabel(t, pages) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <Modal isOpen={!!source} onClose={onClose} size="lg">
@@ -220,43 +269,70 @@ export function CitationDetailModal({ source, onClose }) {
             truncate(title, 45)
           )
         }
-        subtitle={
-          references > 1 ? `Referenced ${references} times.` : undefined
-        }
+        subtitle={subtitle || undefined}
         onClose={onClose}
       />
       <ModalBody>
-        {chunks.map(({ text, score }, idx) => (
-          <Fragment key={idx}>
-            <div className="text-zinc-100 light:text-slate-900">
-              <div className="flex flex-col w-full justify-start gap-y-1">
-                <p className="text-zinc-100 light:text-slate-900 whitespace-pre-line">
-                  {HTMLDecode(omitChunkHeader(text))}
-                </p>
+        {deleted && <UnavailableNotice />}
+        {!deleted &&
+          chunks.map(({ text, score, page, chunkStart, chunkEnd }, idx) => (
+            <Fragment key={idx}>
+              <div className="text-zinc-100 light:text-slate-900">
+                <div className="flex flex-col w-full justify-start gap-y-1">
+                  <p className="text-zinc-100 light:text-slate-900 whitespace-pre-line">
+                    {HTMLDecode(omitChunkHeader(text))}
+                  </p>
 
-                {!!score && (
-                  <div className="w-full flex items-center text-xs text-zinc-400 light:text-slate-500 gap-x-2 cursor-default">
-                    <div
-                      data-tooltip-id="similarity-score"
-                      data-tooltip-content={`This is the semantic similarity score of this chunk of text compared to your query calculated by the vector database.`}
-                      className="flex items-center gap-x-1"
-                    >
-                      <Info size={14} />
-                      <p>
-                        {toPercentString(score)}{" "}
-                        {t("chat_window.similarity_match")}
-                      </p>
-                    </div>
+                  <div className="w-full flex items-center text-xs text-zinc-400 light:text-slate-500 gap-x-3">
+                    {Number.isInteger(page) && (
+                      <span>{t("chat_window.citation.page", { page })}</span>
+                    )}
+                    {!!score && (
+                      <div
+                        data-tooltip-id="similarity-score"
+                        data-tooltip-content={`This is the semantic similarity score of this chunk of text compared to your query calculated by the vector database.`}
+                        className="flex items-center gap-x-1 cursor-default"
+                      >
+                        <Info size={14} />
+                        <p>
+                          {toPercentString(score)}{" "}
+                          {t("chat_window.similarity_match")}
+                        </p>
+                      </div>
+                    )}
+                    {docId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setViewing({
+                            docId,
+                            title,
+                            chunkStart,
+                            chunkEnd,
+                            page,
+                          })
+                        }
+                        className="ml-auto flex items-center gap-x-1 border-none bg-transparent text-blue-300 light:text-blue-600 hover:underline"
+                      >
+                        <MagnifyingGlass size={14} />
+                        {t("chat_window.citation.locate")}
+                      </button>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
-            </div>
-            {idx !== chunks.length - 1 && (
-              <hr className="border-zinc-800 light:border-slate-200" />
-            )}
-          </Fragment>
-        ))}
+              {idx !== chunks.length - 1 && (
+                <hr className="border-zinc-800 light:border-slate-200" />
+              )}
+            </Fragment>
+          ))}
       </ModalBody>
+      {viewing && (
+        <DocumentViewerModal
+          citation={viewing}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </Modal>
   );
 }

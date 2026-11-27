@@ -1,4 +1,5 @@
 import { ABORT_STREAM_EVENT } from "@/utils/chat";
+import { modelRefusalMessage } from "@/utils/chat/modelChoice";
 import { API_BASE } from "@/utils/constants";
 import { baseHeaders, safeJsonParse } from "@/utils/request";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
@@ -92,7 +93,8 @@ const WorkspaceThread = {
     message,
     handleChat,
     attachments = [],
-    reasoningEffort = null
+    reasoningEffort = null,
+    model = null
   ) {
     const ctrl = new AbortController();
 
@@ -111,7 +113,12 @@ const WorkspaceThread = {
         `${API_BASE}/workspace/${workspaceSlug}/thread/${threadSlug}/stream-chat`,
         {
           method: "POST",
-          body: JSON.stringify({ message, attachments, reasoningEffort }),
+          body: JSON.stringify({
+            message,
+            attachments,
+            reasoningEffort,
+            ...(model ? { model } : {}),
+          }),
           headers: baseHeaders(),
           signal: ctrl.signal,
           openWhenHidden: true,
@@ -123,13 +130,19 @@ const WorkspaceThread = {
               response.status < 500 &&
               response.status !== 429
             ) {
+              const refusedModel = await modelRefusalMessage(
+                response,
+                workspaceSlug
+              );
               handleChat({
                 id: v4(),
                 type: "abort",
                 textResponse: null,
                 sources: [],
                 close: true,
-                error: `An error occurred while streaming response. Code ${response.status}`,
+                error:
+                  refusedModel ??
+                  `An error occurred while streaming response. Code ${response.status}`,
               });
               ctrl.abort();
               throw new Error("Invalid Status code response.");

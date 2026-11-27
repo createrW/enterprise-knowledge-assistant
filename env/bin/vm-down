@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# 停止本项目专属的 Colima VM。加 --delete 彻底删除该 VM（含其中所有镜像、卷与 docker context）。
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+if [ "${1:-}" = "--delete" ]; then
+  colima delete --profile "$CKB_COLIMA_PROFILE" --force
+else
+  colima stop --profile "$CKB_COLIMA_PROFILE"
+fi

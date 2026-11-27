@@ -484,6 +484,7 @@ describe("websocket plugin requestToolApproval", () => {
       approved: true,
       message: "User approved the tool execution.",
       payload: { to: "b@example.com", cc: "" },
+      reason: "approved",
     });
     expect(socket.handleToolApproval).toBeUndefined();
   });
@@ -534,6 +535,7 @@ describe("websocket plugin requestToolApproval", () => {
     await expect(pending).resolves.toEqual({
       approved: false,
       message: "Tool call was rejected by the user.",
+      reason: "rejected",
     });
   });
 
@@ -566,6 +568,7 @@ describe("websocket plugin requestToolApproval", () => {
     await expect(pending).resolves.toEqual({
       approved: false,
       message: "Tool approval request timed out. User did not respond in time.",
+      reason: "timeout",
     });
   });
 
@@ -607,8 +610,43 @@ describe("websocket plugin requestToolApproval", () => {
     await expect(pending).resolves.toEqual({
       approved: false,
       message: "Tool approval request timed out. User did not respond in time.",
+      reason: "timeout",
     });
     expect(socket.handleToolApproval).toBeUndefined();
+  });
+
+  it("asks every time for explicit approvals, without auto-approval or an always-allow option", async () => {
+    const {
+      AgentSkillWhitelist,
+    } = require("../../../../../models/agentSkillWhitelist");
+    // Both shortcuts would approve this skill if they were consulted.
+    AgentSkillWhitelist.isWhitelisted.mockClear();
+    AgentSkillWhitelist.isWhitelisted.mockResolvedValue(true);
+    process.env.AGENT_AUTO_APPROVED_SKILLS = "tickets:ticket_comment";
+    try {
+      const { socket, aibitat } = setupPlugin();
+      const pending = aibitat.requestToolApproval({
+        skillName: "tickets:ticket_comment",
+        payload: { ticketId: "TKT-RD-1042" },
+        requireExplicitApproval: true,
+      });
+      await flushPromises();
+      const sent = JSON.parse(socket.send.mock.calls[0][0]);
+      expect(sent).toMatchObject({
+        type: "toolApprovalRequest",
+        skillName: "tickets:ticket_comment",
+        allowAlwaysAllow: false,
+      });
+      expect(AgentSkillWhitelist.isWhitelisted).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(TOOL_APPROVAL_TIMEOUT_MS);
+      await expect(pending).resolves.toMatchObject({
+        approved: false,
+        reason: "timeout",
+      });
+    } finally {
+      AgentSkillWhitelist.isWhitelisted.mockResolvedValue(false);
+      delete process.env.AGENT_AUTO_APPROVED_SKILLS;
+    }
   });
 
   it("never shortens a configured approval timeout longer than the edit ceiling", async () => {

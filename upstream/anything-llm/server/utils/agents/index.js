@@ -25,9 +25,11 @@ const {
   usesModelRouter,
 } = require("../helpers/reasoningEffort");
 const { DocumentManager } = require("../DocumentManager");
+const { socketMayJoin } = require("./socketAuth");
 
 class AgentHandler {
   #invocationUUID;
+  #upgradeRequest = null;
   #funcsToLoad = [];
   // Startup args (socket, etc.) retained so tools toggled on mid-session can be
   // loaded with the same options used at session start.
@@ -38,9 +40,19 @@ class AgentHandler {
   provider = null;
   model = null;
   attachments = [];
+  /** The socket that asked for this session may not join it (KTD15). */
+  socketRefused = false;
 
-  constructor({ uuid }) {
+  /**
+   * @param {Object} params
+   * @param {string} params.uuid - the agent invocation
+   * @param {import("http").IncomingMessage|null} [params.upgradeRequest] - the
+   *   WebSocket upgrade request; when given, only the invocation's own user may
+   *   join (see socketRefused)
+   */
+  constructor({ uuid, upgradeRequest = null }) {
     this.#invocationUUID = uuid;
+    this.#upgradeRequest = upgradeRequest;
   }
 
   log(text, ...args) {
@@ -802,6 +814,16 @@ class AgentHandler {
 
   async init() {
     await this.#validInvocation();
+    // Before anything is consumed (the invocation's cached attachments and
+    // reasoning effort), so a refused socket leaves the session to its owner.
+    if (
+      this.#upgradeRequest &&
+      this.invocation &&
+      !(await socketMayJoin(this.#upgradeRequest, this.invocation))
+    ) {
+      this.socketRefused = true;
+      return this;
+    }
     await this.#providerSetupAndCheck();
     this.log(`Start ${this.#invocationUUID}::${this.provider}:${this.model}`);
 
@@ -926,6 +948,8 @@ class AgentHandler {
       chats: await this.#chatHistory(20),
       handlerProps: {
         invocation: this.invocation,
+        // Interactive session: tools that change data are confirmed by the user.
+        channel: "web",
         log: this.log,
         routingMetadata: this.routingMetadata || null,
       },

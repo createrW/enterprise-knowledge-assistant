@@ -28,6 +28,8 @@ const {
 class EphemeralAgentHandler extends AgentHandler {
   /** @type {string|null} the unique identifier for the agent invocation */
   #invocationUUID = null;
+  /** @type {string|null} prefix of the API key that started the session (for the audit log) */
+  #apiKeyPrefix = null;
   /** @type {import("@prisma/client").workspaces|null} the workspace to use for the agent */
   #workspace = null;
   /** @type {import("@prisma/client").users["id"]|null} the user id to use for the agent */
@@ -75,8 +77,10 @@ class EphemeralAgentHandler extends AgentHandler {
     sessionId = null,
     attachments = [],
     parsedDocuments = [],
+    apiKeyPrefix = null,
   }) {
     super({ uuid });
+    this.#apiKeyPrefix = apiKeyPrefix;
     this.#invocationUUID = uuid;
     this.#workspace = workspace;
     this.#prompt = prompt;
@@ -562,6 +566,9 @@ class EphemeralAgentHandler extends AgentHandler {
           workspace_id: this.#workspace?.id ?? null,
           user_id: this.#userId || null,
         },
+        // Developer API / CLI: nobody can confirm a tool call that changes data.
+        channel: "api",
+        apiKeyPrefix: this.#apiKeyPrefix,
         log: this.log,
         routingMetadata: this.routingMetadata || null,
       },

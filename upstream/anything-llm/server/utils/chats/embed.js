@@ -144,11 +144,14 @@ async function streamChatWithForEmbed(
   }
 
   const { fillSourceWindow } = require("../helpers/chat");
+
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: embed.workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
+    activeDocIds: await activeDocIdsForWorkspace(embed.workspace.id),
   });
 
   // Why does contextTexts get all the info, but sources only get current search?

@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { CaretDown, Check, X, Hammer } from "@phosphor-icons/react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { CaretDown, Check, X, Hammer, Hourglass } from "@phosphor-icons/react";
+import { PROMPT_INPUT_ID } from "../../PromptInput";
 import AgentSkillWhitelist from "@/models/agentSkillWhitelist";
 import { useTranslation } from "react-i18next";
 import useTimeoutProgress from "@/hooks/useTimeoutProgress";
@@ -10,14 +11,32 @@ export default function ToolApprovalRequest({
   payload = {},
   description = null,
   timeoutMs = null,
+  // False for calls that change data elsewhere: they are confirmed every time.
+  allowAlwaysAllow = true,
   websocket,
   onResponse,
 }) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  // Explicit confirmations show what will be sent right away.
+  const [isExpanded, setIsExpanded] = useState(!allowAlwaysAllow);
   const [responded, setResponded] = useState(false);
   const [approved, setApproved] = useState(null);
+  const [timedOut, setTimedOut] = useState(false);
   const [alwaysAllow, setAlwaysAllow] = useState(false);
   const hasPayload = payload && Object.keys(payload).length > 0;
+  const titleId = useId();
+  const descriptionId = useId();
+  const rejectRef = useRef(null);
+
+  // Focus "reject" when the card appears, so a user who is typing cannot
+  // approve by accident; hand focus back to the chat input once it is settled.
+  // Deferred: the chat input refocuses itself in the same commit, when the
+  // agent stops streaming to wait for this answer.
+  useEffect(() => {
+    const timer = setTimeout(() => rejectRef.current?.focus(), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  const returnFocus = () =>
+    setTimeout(() => document.getElementById(PROMPT_INPUT_ID)?.focus(), 0);
 
   const progressPercent = useTimeoutProgress(timeoutMs, {
     active: !responded,
@@ -29,6 +48,8 @@ export default function ToolApprovalRequest({
     if (responded) return;
     setResponded(true);
     setApproved(false);
+    setTimedOut(true);
+    returnFocus();
     onResponse?.(false);
   }
 
@@ -38,8 +59,10 @@ export default function ToolApprovalRequest({
     setResponded(true);
     setApproved(isApproved);
 
+    returnFocus();
+
     // If user approved and checked "Always allow", add to whitelist
-    if (isApproved && alwaysAllow) {
+    if (isApproved && alwaysAllow && allowAlwaysAllow) {
       await AgentSkillWhitelist.addToWhitelist(skillName);
     }
 
@@ -61,6 +84,9 @@ export default function ToolApprovalRequest({
       <div className="w-full flex flex-col">
         <div className="w-full">
           <div
+            role="alertdialog"
+            aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined}
             style={{
               transition: "all 0.1s ease-in-out",
               borderRadius: "16px",
@@ -68,6 +94,7 @@ export default function ToolApprovalRequest({
             className="relative bg-zinc-800 light:bg-slate-100 p-4 pb-2 flex flex-col gap-y-1 overflow-hidden"
           >
             <ToolApprovalHeader
+              titleId={titleId}
               skillName={skillName}
               hasPayload={hasPayload}
               isExpanded={isExpanded}
@@ -75,7 +102,10 @@ export default function ToolApprovalRequest({
             />
             <div className="flex flex-col gap-y-1">
               {description && (
-                <span className="text-white/60 light:text-slate-700 font-medium font-mono text-xs">
+                <span
+                  id={descriptionId}
+                  className="text-white/60 light:text-slate-700 font-medium font-mono text-xs"
+                >
                   {description}
                 </span>
               )}
@@ -85,10 +115,15 @@ export default function ToolApprovalRequest({
                 skillName={skillName}
                 alwaysAllow={alwaysAllow}
                 setAlwaysAllow={setAlwaysAllow}
+                allowAlwaysAllow={allowAlwaysAllow}
+                rejectRef={rejectRef}
                 onApprove={() => handleResponse(true)}
                 onReject={() => handleResponse(false)}
               />
-              <ToolApprovalResponseMessage approved={approved} />
+              <ToolApprovalResponseMessage
+                approved={approved}
+                timedOut={timedOut}
+              />
             </div>
             {timeoutMs && !responded && (
               <div className="absolute bottom-0 left-0 right-0 h-1 bg-zinc-700 light:bg-slate-300">
@@ -106,6 +141,7 @@ export default function ToolApprovalRequest({
 }
 
 function ToolApprovalHeader({
+  titleId,
   skillName,
   hasPayload,
   isExpanded,
@@ -116,7 +152,10 @@ function ToolApprovalHeader({
     <div className="flex w-full items-center justify-between">
       <div className="flex items-center gap-2">
         <Hammer size={16} />
-        <div className="text-white/80 light:text-slate-900 font-medium text-sm flex gap-x-1">
+        <div
+          id={titleId}
+          className="text-white/80 light:text-slate-900 font-medium text-sm flex gap-x-1"
+        >
           {t("chat_window.agent_invocation.model_wants_to_call")}
           <span className="font-semibold text-sky-400 light:text-sky-600">
             {skillName}
@@ -127,7 +166,11 @@ function ToolApprovalHeader({
         <button
           onClick={() => setIsExpanded(!isExpanded)}
           className="absolute top-4 right-4 border-none"
-          aria-label={isExpanded ? "Hide details" : "Show details"}
+          aria-label={
+            isExpanded
+              ? t("chat_window.agent_invocation.hide_details")
+              : t("chat_window.agent_invocation.show_details")
+          }
         >
           <CaretDown
             className={`w-4 h-4 transform transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
@@ -165,6 +208,8 @@ function ToolApprovalResponseOption({
   skillName,
   alwaysAllow,
   setAlwaysAllow,
+  allowAlwaysAllow = true,
+  rejectRef = null,
   onApprove,
   onReject,
 }) {
@@ -182,32 +227,46 @@ function ToolApprovalResponseOption({
           {t("chat_window.agent_invocation.approve")}
         </button>
         <button
+          ref={rejectRef}
           type="button"
           onClick={onReject}
-          className="border-none text-white light:text-slate-900 text-sm font-medium w-[70px] h-9 rounded-lg hover:bg-white/5 light:hover:bg-slate-300"
+          className="border-none text-white light:text-slate-900 text-sm font-medium w-[70px] h-9 rounded-lg hover:bg-white/5 light:hover:bg-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
         >
           {t("chat_window.agent_invocation.reject")}
         </button>
       </div>
-      <label className="flex items-center gap-2 cursor-pointer text-white/60 light:text-slate-600 text-xs hover:text-white/80 light:hover:text-slate-800 transition-colors">
-        <input
-          type="checkbox"
-          checked={alwaysAllow}
-          onChange={(e) => setAlwaysAllow(e.target.checked)}
-          className="w-3.5 h-3.5 rounded border-white/20 bg-transparent cursor-pointer"
-        />
-        <span>
-          {t("chat_window.agent_invocation.always_allow", { skillName })}
-        </span>
-      </label>
+      {allowAlwaysAllow && (
+        <label className="flex items-center gap-2 cursor-pointer text-white/60 light:text-slate-600 text-xs hover:text-white/80 light:hover:text-slate-800 transition-colors">
+          <input
+            type="checkbox"
+            checked={alwaysAllow}
+            onChange={(e) => setAlwaysAllow(e.target.checked)}
+            className="w-3.5 h-3.5 rounded border-white/20 bg-transparent cursor-pointer"
+          />
+          <span>
+            {t("chat_window.agent_invocation.always_allow", { skillName })}
+          </span>
+        </label>
+      )}
     </div>
   );
 }
 
-function ToolApprovalResponseMessage({ approved }) {
+function ToolApprovalResponseMessage({ approved, timedOut = false }) {
   const { t } = useTranslation();
 
   if (approved === null) return null;
+  if (timedOut) {
+    return (
+      <div
+        role="status"
+        className="flex items-center gap-1 text-sm font-medium text-amber-300 light:text-amber-700"
+      >
+        <Hourglass size={16} weight="bold" />
+        <span>{t("chat_window.agent_invocation.approval_timed_out")}</span>
+      </div>
+    );
+  }
   if (approved === false) {
     return (
       <div className="flex items-center gap-1 text-sm font-medium text-red-400 light:text-red-500">

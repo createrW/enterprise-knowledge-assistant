@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require("uuid");
 const { DocumentManager } = require("../DocumentManager");
 const { WorkspaceChats } = require("../../models/workspaceChats");
 const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
+const { withModelChoice } = require("../helpers/modelSelection");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
 const { writeResponseChunk } = require("../helpers/chat/responses");
 const { abortConnectorOnClientDisconnect } = require("../helpers/abortSignals");
@@ -150,6 +151,8 @@ async function chatSync({
   sessionId = null,
   attachments = [],
   reset = false,
+  modelChoice = null,
+  apiKeyPrefix = null,
 }) {
   const uuid = uuidv4();
   const chatMode = mode ?? workspace?.chatMode ?? "automatic";
@@ -208,6 +211,7 @@ async function chatSync({
       sessionId,
       attachments,
       parsedDocuments,
+      apiKeyPrefix,
     });
 
     // Establish event listener that emulates websocket calls
@@ -261,7 +265,8 @@ async function chatSync({
 
   const { connector: LLMConnector, routingMetadata } =
     await resolveProviderConnector({
-      workspace,
+      // A model picked from the workspace allowlist applies to this request only.
+      workspace: withModelChoice(workspace, modelChoice),
       prompt: message,
       user,
       thread,
@@ -384,11 +389,14 @@ async function chatSync({
   }
 
   const { fillSourceWindow } = require("../helpers/chat");
+
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
+    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
   });
 
   // Why does contextTexts get all the info, but sources only get current search?
@@ -535,6 +543,8 @@ async function streamChat({
   onAgentReady = null,
   userSlashCommands = false,
   reset = false,
+  modelChoice = null,
+  apiKeyPrefix = null,
 }) {
   const uuid = uuidv4();
   const chatMode = mode ?? workspace?.chatMode ?? "automatic";
@@ -597,6 +607,7 @@ async function streamChat({
       sessionId,
       attachments,
       parsedDocuments,
+      apiKeyPrefix,
     });
 
     // Establish event listener that emulates websocket calls
@@ -651,7 +662,8 @@ async function streamChat({
 
   const { connector: LLMConnector, routingMetadata } =
     await resolveProviderConnector({
-      workspace,
+      // A model picked from the workspace allowlist applies to this request only.
+      workspace: withModelChoice(workspace, modelChoice),
       prompt: message,
       user,
       thread,
@@ -787,11 +799,14 @@ async function streamChat({
   }
 
   const { fillSourceWindow } = require("../helpers/chat");
+
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
+    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
   });
 
   // Why does contextTexts get all the info, but sources only get current search?
