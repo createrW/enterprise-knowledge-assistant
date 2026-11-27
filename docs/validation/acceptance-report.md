@@ -48,9 +48,20 @@ U16 时还执行过以下检查，本次没有重复：
 e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。比上一轮多出的 2 项是 `/v1` 的索引任务重试与模型发现。
 最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-close-20261127132102/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后的提交只改文档和计划状态，代码与补丁没有变化。
 
+## 落地状态
+
+2026-11-27 按用户的要求把这个版本落地到本地仓库：`main` 从基线提交快进到功能分支的最新提交，并打上标签 `v0.1.0`；基线提交保留为标签 `upstream-baseline-b0144700`。仓库没有配置远端，所以没有推送，也没有 PR。
+
+落地的内容是上面验证过的代码（`97a91e7`），加上之后只改文档和计划状态的提交。代码与补丁没有变化，因此没有重新运行完整验证。落地前把演示环境重置并重新播种，在重置后的环境上做了两项确认：
+
+- `tests/e2e/00-smoke.test.mjs` 4/4 通过：服务在线，三个账号都能登录，部门可见范围正确，alice 在研发部提问并得到来自研发部文档的引用。
+- 官方 CLI 使用 alice 的演示 key：访问研发部得到回答；访问财务部被拒绝，服务端返回 404，CLI 以退出码 1 结束。
+
+这两项确认在 alice 的研发部工作区留下了两条问答记录，其余演示数据是刚播种的状态。
+
 ## 独立代码审查
 
-在用户授权本地提交后，仓库建立了两条线：`main` 上的基线提交（spec-first 初始化，加上原样导入的 AnythingLLM `b0144700`，与上游 `git ls-files` 逐条一致），以及功能分支 `feat/enterprise-knowledge-assistant-mvp` 上的补丁 0001 与 MVP 其余改动。以 `main` 为基线运行了 spec-code-review（mode:agent，运行 id `cr-20261127114041`，315 个文件）。
+在用户授权本地提交后，仓库建立了两条线：基线提交 `b766993`（spec-first 初始化，加上原样导入的 AnythingLLM `b0144700`，与上游 `git ls-files` 逐条一致；当时是 `main` 的头，落地后保留为标签 `upstream-baseline-b0144700`），以及功能分支 `feat/enterprise-knowledge-assistant-mvp` 上的补丁 0001 与 MVP 其余改动。以这个基线提交为基准运行了 spec-code-review（mode:agent，运行 id `cr-20261127114041`，315 个文件）。
 
 - 评审角色 15 个：correctness、testing、maintainability、project-standards、agent-native、learnings（常设），以及按改动内容加派的 security、performance、api-contract、frontend-quality、data-migration、reliability、adversarial、julik-frontend-races、deployment-verification。跨模型对抗评审没有运行：spec-first 标记该路径处于休眠状态，也没有代码外发授权。
 - 结果：13 项发现，全部确认（11 项由独立验证者确认，2 项由机械核对确认），没有 P0/P1；审查前后源码哈希一致，评审没有改动任何文件。结论为“修复后可合并”。
