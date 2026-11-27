@@ -9,6 +9,7 @@ const { apiUserManagementEndpoints } = require("./userManagement");
 const { apiOpenAICompatibleEndpoints } = require("./openai");
 const { apiEmbedEndpoints } = require("./embed");
 const { apiMCPServerEndpoints } = require("./mcpServers");
+const { apiToolCallLogEndpoints } = require("./toolCallLogs");
 
 // All endpoints must be documented and pass through the validApiKey Middleware.
 // How to JSDoc an endpoint
@@ -26,6 +27,7 @@ function developerEndpoints(app, router) {
   apiOpenAICompatibleEndpoints(router);
   apiEmbedEndpoints(router);
   apiMCPServerEndpoints(router);
+  apiToolCallLogEndpoints(router);
 }
 
 module.exports = { developerEndpoints };

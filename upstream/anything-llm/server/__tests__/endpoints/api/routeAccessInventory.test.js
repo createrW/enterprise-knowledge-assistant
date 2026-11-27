@@ -4,8 +4,12 @@
 // 这样任何路由都不会在没有明确决定谁可以调用的情况下上线。
 
 // 部分 endpoint 模块在加载时解析存储路径。
-process.env.STORAGE_DIR = require("fs").mkdtempSync(
+const STORAGE_DIR = require("fs").mkdtempSync(
   require("path").join(require("os").tmpdir(), "route-inventory-")
+);
+process.env.STORAGE_DIR = STORAGE_DIR;
+afterAll(() =>
+  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 );
 
 // pkce-challenge（MCP SDK 的 OAuth 支持所用）仅提供 ESM，
@@ -31,6 +35,9 @@ const {
 } = require("../../../endpoints/api/openai");
 const { apiEmbedEndpoints } = require("../../../endpoints/api/embed");
 const { apiMCPServerEndpoints } = require("../../../endpoints/api/mcpServers");
+const {
+  apiToolCallLogEndpoints,
+} = require("../../../endpoints/api/toolCallLogs");
 
 const EXPECTED_ACCESS = {
   "GET /v1/auth": "authenticated",
@@ -117,6 +124,8 @@ const EXPECTED_ACCESS = {
   "GET /v1/workspace/:slug/thread/:threadSlug/chats": "self",
   "POST /v1/workspace/:slug/thread/:threadSlug/chat": "self",
   "POST /v1/workspace/:slug/thread/:threadSlug/stream-chat": "self",
+
+  "GET /v1/tool-call-logs": "self",
 };
 
 // 有意完全不需要 API key 的路由（见该路由上的注释）。
@@ -150,6 +159,7 @@ function recordRoutes() {
     apiOpenAICompatibleEndpoints,
     apiEmbedEndpoints,
     apiMCPServerEndpoints,
+    apiToolCallLogEndpoints,
   ].forEach((register) => register(router));
   return routes.filter((route) => route.key.split(" ")[1].startsWith("/v1"));
 }

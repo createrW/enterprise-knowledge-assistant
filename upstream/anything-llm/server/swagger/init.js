@@ -56,6 +56,7 @@ const endpointsFiles = [
   "../endpoints/api/openai/index.js",
   "../endpoints/api/embed/index.js",
   "../endpoints/api/mcpServers/index.js",
+  "../endpoints/api/toolCallLogs/index.js",
 ];
 
 swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {

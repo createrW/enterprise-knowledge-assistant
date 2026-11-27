@@ -6133,6 +6133,119 @@
           }
         }
       }
+    },
+    "/v1/tool-call-logs": {
+      "get": {
+        "tags": [
+          "Tool Call Logs"
+        ],
+        "description": "Audit records of MCP tool calls, newest first, 50 per page. The API key of a regular user only returns the records of that user, and the userId and scope parameters cannot widen that. The API key of an administrator returns the records of every user with usernames, can filter by user, and can pass scope=mine to see only its own records. Arguments and result previews are stored redacted.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number, starting at 1.",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only records with this status, one of the values listed in the statuses field of the response. Unknown values are ignored.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "description": "Administrators only. Only records of this user. Ignored for other callers.",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Administrators only. Pass mine to limit the result to the records of the caller.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "logs": [
+                      {
+                        "id": 12,
+                        "userId": 2,
+                        "workspaceId": 1,
+                        "channel": "api",
+                        "serverName": "tickets",
+                        "toolName": "ticket_comment",
+                        "status": "approval_required",
+                        "approved": false,
+                        "arguments": "{\"ticketId\":\"TKT-RD-1042\",\"comment\":\"...\"}",
+                        "resultPreview": null,
+                        "error": null,
+                        "durationMs": null,
+                        "apiKeyPrefix": "a1b2c3d4",
+                        "createdAt": "2026-11-27T08:36:48.230Z"
+                      }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "pageSize": 50,
+                    "scope": "mine",
+                    "statuses": [
+                      "succeeded",
+                      "failed",
+                      "denied",
+                      "credential_missing",
+                      "approval_required",
+                      "approval_rejected",
+                      "approval_timeout",
+                      "timeout"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not tied to an active user."
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
     }
   },
   "components": {

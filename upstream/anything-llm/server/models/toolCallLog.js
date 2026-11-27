@@ -1,5 +1,7 @@
 const prisma = require("../utils/prisma");
 const { toBoundedInt } = require("../utils/http");
+const { ROLES } = require("../utils/middleware/multiUserProtected");
+const { User } = require("./user");
 
 /**
  * MCP 工具调用的调用记录，调用方为 agent（KTD10）。每次调用最终恰好处于
@@ -190,10 +192,15 @@ const ToolCallLog = {
     page = 1,
   }) {
     const where = {};
-    if (user && !isAdmin) where.userId = user.id;
-    else if (userId) where.userId = Number(userId);
-    if (status && TOOL_CALL_STATUSES.includes(status)) where.status = status;
     const current = toBoundedInt(page, 1, { min: 1 });
+    if (user && !isAdmin) where.userId = user.id;
+    else if (userId) {
+      // 不是整数的用户 id 不会匹配任何记录：直接返回空页，不把 NaN 交给 Prisma。
+      if (!Number.isInteger(Number(userId)))
+        return { logs: [], total: 0, page: current, pageSize: PAGE_SIZE };
+      where.userId = Number(userId);
+    }
+    if (status && TOOL_CALL_STATUSES.includes(status)) where.status = status;
     const [total, rows] = await Promise.all([
       prisma.tool_call_logs.count({ where }),
       prisma.tool_call_logs.findMany({
@@ -204,6 +211,52 @@ const ToolCallLog = {
       }),
     ]);
     return { logs: rows, total, page: current, pageSize: PAGE_SIZE };
+  },
+
+  /**
+   * 按调用方的身份返回一页日志。Web 端点与 `/v1` 端点共用这一条可见性规则：
+   * 普通用户只能看到本人的记录，查询里的 `userId` 被忽略；管理员看到所有人的
+   * 记录（附带用户名），可以按用户过滤，也可以用 `scope=mine` 只看本人的。
+   * 单用户模式下没有调用方，返回全部记录。
+   * @param {Object} params
+   * @param {object|null} params.user - 调用方；单用户模式下为 null
+   * @param {boolean} params.multiUser
+   * @param {{page?: any, status?: string, userId?: any, scope?: string}} [params.query]
+   * @returns {Promise<{logs: object[], total: number, page: number, pageSize: number, scope: "all"|"mine", statuses: string[]}>}
+   */
+  listVisibleTo: async function ({ user = null, multiUser = false, query }) {
+    const {
+      page = 1,
+      status = null,
+      userId = null,
+      scope = null,
+    } = query || {};
+    const seesAll =
+      (!multiUser || user?.role === ROLES.admin) && scope !== "mine";
+    const result = await this.list({
+      user: multiUser ? user : null,
+      isAdmin: seesAll,
+      userId: seesAll ? userId : null,
+      status,
+      page,
+    });
+
+    let logs = result.logs;
+    if (seesAll && multiUser) {
+      const ids = [...new Set(logs.map((log) => log.userId).filter(Boolean))];
+      const users = ids.length ? await User.where({ id: { in: ids } }) : [];
+      const usernames = new Map(users.map((u) => [u.id, u.username]));
+      logs = logs.map((log) => ({
+        ...log,
+        username: usernames.get(log.userId) ?? null,
+      }));
+    }
+    return {
+      ...result,
+      logs,
+      scope: seesAll ? "all" : "mine",
+      statuses: TOOL_CALL_STATUSES,
+    };
   },
 };
 

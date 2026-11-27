@@ -28,6 +28,7 @@ import {
   agentReplies,
   isToolStatus,
   toolCallLogs,
+  v1ToolCallLogs,
 } from "./lib/client.mjs";
 
 const SERVER = "tickets";
@@ -316,6 +317,45 @@ test("调用记录接口：alice 只看到自己的，bob 读不到 alice 的，
   assert.ok(adminOwn.data.logs.every((l) => l.userId === ids.admin));
 
   assert.equal((await toolCallLogs(null)).status, 401);
+});
+
+test("/v1 调用记录：员工的 key 只读到本人的记录，管理员的 key 读到全部并可筛选，与 Web 端看到的一致", async () => {
+  const alice = await v1ToolCallLogs(keys.alice.secret);
+  assert.equal(alice.status, 200, alice.text);
+  assert.equal(alice.data.scope, "mine");
+  assert.ok(alice.data.total > 0);
+  assert.ok(alice.data.logs.every((l) => l.userId === ids.alice));
+  assert.ok(alice.data.logs.every((l) => !("username" in l)), "员工视图不带用户名");
+  const web = await toolCallLogs(tokens.alice);
+  assert.deepEqual(
+    alice.data.logs.map((l) => l.id),
+    web.data.logs.map((l) => l.id),
+    "同一个用户经 /v1 与 Web 读到同一批记录"
+  );
+  const aliceAsksForBob = await v1ToolCallLogs(keys.alice.secret, { userId: ids.bob, scope: "all" });
+  assert.equal(aliceAsksForBob.data.scope, "mine");
+  assert.ok(aliceAsksForBob.data.logs.every((l) => l.userId === ids.alice));
+
+  const bob = await v1ToolCallLogs(keys.bob.secret, { userId: ids.alice });
+  assert.ok(bob.data.logs.length > 0 && bob.data.logs.every((l) => l.userId === ids.bob));
+
+  const admin = await v1ToolCallLogs(adminKey.secret);
+  assert.equal(admin.data.scope, "all");
+  const seen = new Set(admin.data.logs.map((l) => l.userId));
+  assert.ok(seen.has(ids.alice) && seen.has(ids.bob));
+  assert.ok(admin.data.logs.some((l) => l.userId === ids.alice && l.username === "alice"));
+  const required = await v1ToolCallLogs(adminKey.secret, { userId: ids.alice, status: "approval_required" });
+  assert.ok(required.data.logs.length > 0);
+  assert.ok(required.data.logs.every((l) => l.userId === ids.alice && l.status === "approval_required" && l.apiKeyPrefix));
+  const adminOwn = await v1ToolCallLogs(adminKey.secret, { scope: "mine" });
+  assert.equal(adminOwn.data.scope, "mine");
+  assert.ok(adminOwn.data.logs.every((l) => l.userId === ids.admin));
+  const garbage = await v1ToolCallLogs(adminKey.secret, { userId: "abc" });
+  assert.equal(garbage.status, 200);
+  assert.equal(garbage.data.total, 0);
+
+  assert.equal((await v1ToolCallLogs("not-a-key")).status, 403);
+  assert.equal((await api("GET", "/v1/tool-call-logs")).status, 403);
 });
 
 test("确认超时：记为 approval_timeout 且不执行；员工重新发起后确认即可执行", { timeout: 300_000 }, async () => {

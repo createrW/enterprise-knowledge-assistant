@@ -10,7 +10,7 @@ const { ROLES } = require("./multiUserProtected");
  * `validApiKey` 已经解析出调用方（`response.locals.user`）：
  * - `authenticated`：绑定到活跃用户的任意有效 key。
  * - `member`：数据限定在调用方所属的工作区内。
- * - `self`：调用方在此类工作区内拥有的资源（对话线程）。
+ * - `self`：调用方本人拥有的资源（对话线程、工具调用记录）。
  * - `admin`：实例管理；仅限管理员。
  *
  * 单用户模式下没有按用户区分的身份，只要 key 本身有效，所有级别都放行
@@ -79,6 +79,17 @@ const apiMemberScoped = withLevel(
       return;
     }
     next();
+  }
+);
+
+/**
+ * 由路由处理函数把结果限定为调用方本人的记录（管理员可以看到全部）。
+ * 前置条件与 `apiMemberScoped` 相同：多用户模式下 key 必须解析出用户。
+ */
+const apiSelfScoped = withLevel(
+  API_ACCESS_LEVELS.self,
+  function apiSelfScoped(request, response, next) {
+    return apiMemberScoped(request, response, next);
   }
 );
 
@@ -190,6 +201,8 @@ const apiAccess = {
   workspaceBy: (getSlug) => [validApiKey, apiWorkspaceMember(getSlug)],
   /** `:slug/thread/:threadSlug` 必须是调用方自己的线程。 */
   ownThread: [validApiKey, apiThreadOwner],
+  /** 由处理函数把结果限定为调用方本人记录的列表。 */
+  ownRecords: [validApiKey, apiSelfScoped],
 };
 
 module.exports = {
@@ -198,6 +211,7 @@ module.exports = {
   apiAuthenticated,
   apiAdminOnly,
   apiMemberScoped,
+  apiSelfScoped,
   apiWorkspaceMember,
   apiThreadOwner,
   actingApiUser,

@@ -90,7 +90,7 @@ flowchart TB
 | Agent 会话 | 握手 JWT 必须属于 invocation 的用户，否则在挂接任何监听之前以 4401 关闭 | 不经 WebSocket（`/v1` 使用临时 agent） | `utils/agents/socketAuth.js`，由 `AgentHandler.init()` 调用 |
 | MCP 工具 | 部门白名单过滤工具；每次调用复核成员关系与白名单；注入调用者本人的凭证；非只读工具必须经确认 | 同左；非只读工具一律拒绝（`approval_required`） | `utils/MCP/index.js`、`utils/MCP/access.js`、`utils/MCP/toolCall.js` |
 | 工具凭证 | 只写不回显；管理员只能看到"是否已配置" | 不开放 | `endpoints/mcpCredentials.js`、`models/userMcpCredential.js`（EncryptionManager 加密） |
-| 调用记录 | 员工只能看本人的记录，管理员看全部 | 不开放 | `endpoints/toolCallLogs.js`、`models/toolCallLog.js` |
+| 调用记录 | 员工只能看本人的记录，管理员看全部 | 同左（`GET /v1/tool-call-logs`）；查询里的 `userId` 对非管理员无效 | 可见性规则在 `models/toolCallLog.js` 的 `listVisibleTo`，Web 与 `/v1` 共用；`endpoints/toolCallLogs.js`、`endpoints/api/toolCallLogs/index.js` |
 
 ## 文档生命周期
 
@@ -174,7 +174,7 @@ sequenceDiagram
 | 文档内容与原件接口、索引任务与替换接口 | `server/utils/documentAccess.js`、`server/endpoints/workspaceDocuments.js`（Web）、`server/endpoints/api/workspace/documents.js`（`/v1`）；前端 `ChatHistory/Citation/DocumentViewerModal.jsx` |
 | 模型白名单 | `server/utils/helpers/modelSelection.js`、`server/endpoints/api/workspace/models.js`（`/v1` 的模型发现）、迁移 `20261127140000_workspace_allowed_models`；前端 `WorkspaceModelPicker`、`ChatSettings/AllowedModelsSelection` |
 | MCP 授权与凭证 | `server/utils/MCP/access.js`、`server/models/userMcpCredential.js`、`server/endpoints/mcpCredentials.js`、迁移 `20261127150000_mcp_credentials_and_workspace_tools` |
-| 工具调用、确认与审计 | `server/utils/MCP/toolCall.js`、`server/models/toolCallLog.js`、`server/endpoints/toolCallLogs.js`、迁移 `20261127160000_tool_call_logs`；前端 `ChatHistory/ToolCallStatus`、`ChatHistory/ToolApprovalRequest`、`pages/ToolCallLogs` |
+| 工具调用、确认与审计 | `server/utils/MCP/toolCall.js`、`server/models/toolCallLog.js`、`server/endpoints/toolCallLogs.js`、`server/endpoints/api/toolCallLogs/index.js`（`/v1` 读取）、迁移 `20261127160000_tool_call_logs`；前端 `ChatHistory/ToolCallStatus`、`ChatHistory/ToolApprovalRequest`、`pages/ToolCallLogs` |
 | WebSocket 握手 | `server/utils/agents/socketAuth.js`、`server/utils/agents/index.js`、`server/endpoints/agentWebsocket.js`；前端 `utils/chat/agent.js` |
 
 项目自有的组件位于上游树之外：`services/mock-llm`、`services/mock-mcp`（mock 服务），`env/`（隔离环境与应用编排），`demo/`（演示数据），`tests/e2e`（端到端测试），`cli/`（官方 CLI 的构建与包装）。

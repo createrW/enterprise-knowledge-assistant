@@ -33,6 +33,17 @@ jest.mock("../../utils/prisma", () => {
   };
 });
 
+jest.mock("../../models/user", () => ({
+  User: {
+    where: jest.fn(async ({ id }) =>
+      [
+        { id: 2, username: "alice" },
+        { id: 3, username: "bob" },
+      ].filter((user) => id.in.includes(user.id))
+    ),
+  },
+}));
+
 const prisma = require("../../utils/prisma");
 const { ToolCallLog } = require("../../models/toolCallLog");
 
@@ -262,5 +273,76 @@ describe("reading", () => {
       second.page,
       first.pageSize,
     ]).toEqual([50, 10, 60, 2, 50]);
+  });
+
+  it("answers a non-numeric user filter with an empty page without querying", async () => {
+    prisma.tool_call_logs.count.mockClear();
+    const page = await ToolCallLog.list({
+      user: { id: 1 },
+      isAdmin: true,
+      userId: "abc",
+      page: "2",
+    });
+    expect(page).toEqual({ logs: [], total: 0, page: 2, pageSize: 50 });
+    expect(prisma.tool_call_logs.count).not.toHaveBeenCalled();
+  });
+
+  describe("as a caller", () => {
+    const admin = { id: 1, username: "admin", role: "admin" };
+    const alice = { id: 2, username: "alice", role: "default" };
+
+    it("limits a regular user to their own records whatever the query asks for", async () => {
+      const view = await ToolCallLog.listVisibleTo({
+        user: alice,
+        multiUser: true,
+        query: { userId: "3", scope: "all" },
+      });
+      expect(view.scope).toBe("mine");
+      expect(view.logs.map((l) => l.userId)).toEqual([2, 2]);
+      expect(view.logs.every((l) => !("username" in l))).toBe(true);
+      expect(view.statuses).toBe(ToolCallLog.statuses);
+      expect(view.total).toBe(2);
+    });
+
+    it("shows administrators everyone's records with usernames, a user filter, and only their own on request", async () => {
+      const all = await ToolCallLog.listVisibleTo({
+        user: admin,
+        multiUser: true,
+      });
+      expect(all.scope).toBe("all");
+      expect(all.logs.map((l) => [l.userId, l.username])).toEqual([
+        [3, "bob"],
+        [2, "alice"],
+        [3, "bob"],
+        [2, "alice"],
+      ]);
+
+      const bob = await ToolCallLog.listVisibleTo({
+        user: admin,
+        multiUser: true,
+        query: { userId: "3", status: "failed" },
+      });
+      expect(bob.logs.map((l) => [l.userId, l.status])).toEqual([
+        [3, "failed"],
+      ]);
+
+      const own = await ToolCallLog.listVisibleTo({
+        user: admin,
+        multiUser: true,
+        query: { scope: "mine" },
+      });
+      expect(own.scope).toBe("mine");
+      expect(own.total).toBe(0);
+    });
+
+    it("shows everything without usernames in single-user mode, where there is no caller", async () => {
+      const view = await ToolCallLog.listVisibleTo({
+        user: null,
+        multiUser: false,
+      });
+      expect(view.scope).toBe("all");
+      expect(view.total).toBe(4);
+      expect(view.logs.every((l) => !("username" in l))).toBe(true);
+    });
   });
 });

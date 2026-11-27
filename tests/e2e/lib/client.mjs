@@ -416,12 +416,22 @@ export function connectAgentSocket(url, protocols, uuid = null) {
 export const isToolStatus = (tool, status) => (m) =>
   m?.type === "toolCallStatus" && m.content?.tool === tool && (!status || m.content.status === status);
 
-/** 读取工具调用记录（GET /tool-call-logs），query 为 { page, status, userId, scope }。 */
-export async function toolCallLogs(token, query = {}) {
+/** 把 query 对象拼成查询串，跳过空值；没有参数时返回空字符串。 */
+function queryString(query) {
   const params = new URLSearchParams(
     Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== "")
   );
-  return api("GET", `/tool-call-logs${params.size ? `?${params}` : ""}`, { token });
+  return params.size ? `?${params}` : "";
+}
+
+/** 读取工具调用记录（GET /tool-call-logs），query 为 { page, status, userId, scope }。 */
+export async function toolCallLogs(token, query = {}) {
+  return api("GET", `/tool-call-logs${queryString(query)}`, { token });
+}
+
+/** 经开发者 API 读取工具调用记录（GET /v1/tool-call-logs），query 同上。 */
+export async function v1ToolCallLogs(apiKey, query = {}) {
+  return api("GET", `/v1/tool-call-logs${queryString(query)}`, { apiKey });
 }
 
 /** agent 消息中由 @agent 发给 USER 的文本（工具结果会被 mock 模型总结进去）。 */
