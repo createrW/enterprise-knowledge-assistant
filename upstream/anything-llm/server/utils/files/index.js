@@ -24,7 +24,7 @@ const generatedImagesPath =
   process.env.NODE_ENV === "development"
     ? path.resolve(__dirname, `../../storage/generated-images`)
     : path.resolve(process.env.STORAGE_DIR, `generated-images`);
-// Original uploads kept by the collector (`originalPath` in a document file).
+// collector 保留的原始上传文件（文档文件中的 `originalPath`）。
 const originalsPath =
   process.env.NODE_ENV === "development"
     ? path.resolve(__dirname, `../../storage/originals`)
@@ -324,10 +324,10 @@ async function purgeSourceDocument(filename = null) {
 }
 
 /**
- * Absolute path of a document's original upload, from the `originalPath` its
- * document file records (`originals/<file>`).
+ * 文档原始上传文件的绝对路径，取自其文档文件记录的 `originalPath`
+ * （`originals/<file>`）。
  * @param {string|null} originalPath
- * @returns {string|null} null when unset or not inside the originals folder
+ * @returns {string|null} 未设置或不在 originals 文件夹内时为 null
  */
 function originalFilePath(originalPath = null) {
   if (typeof originalPath !== "string" || !originalPath) return null;
@@ -336,8 +336,8 @@ function originalFilePath(originalPath = null) {
 }
 
 /**
- * Delete the original upload kept for a document file, if it has one.
- * @param {string} documentFilePath - absolute path of the document JSON file
+ * 删除为某个文档文件保留的原始上传文件（如果有）。
+ * @param {string} documentFilePath - 文档 JSON 文件的绝对路径
  */
 function purgeOriginal(documentFilePath) {
   try {

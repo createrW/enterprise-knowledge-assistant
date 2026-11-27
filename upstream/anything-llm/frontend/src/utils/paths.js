@@ -26,7 +26,7 @@ export default {
   login: (noTry = false) => {
     return `/login${noTry ? "?nt=1" : ""}`;
   },
-  /** The signed-in user's own MCP tool calls. */
+  /** 当前登录用户自己的 MCP 工具调用。 */
   toolCallLogs: () => {
     return "/tool-call-logs";
   },
@@ -173,7 +173,7 @@ export default {
     logs: () => {
       return "/settings/event-logs";
     },
-    /** Everyone's MCP tool calls (administrators). */
+    /** 所有人的 MCP 工具调用（管理员）。 */
     toolCallLogs: () => {
       return "/settings/tool-call-logs";
     },

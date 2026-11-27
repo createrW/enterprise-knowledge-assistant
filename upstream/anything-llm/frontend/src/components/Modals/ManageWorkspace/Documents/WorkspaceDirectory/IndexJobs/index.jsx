@@ -16,12 +16,12 @@ const VISIBLE_STATUSES = ["queued", "processing", "failed"];
 const POLL_MS = 5_000;
 
 /**
- * Persistent indexing jobs of a workspace. Loaded on open, refreshed whenever the
- * live progress stream reports something, and polled every few seconds while the
- * panel is open (the stream is only a live view of jobs started from this page;
- * the job table is the source of truth and survives reloads and restarts).
+ * 工作区的持久化索引任务。打开时加载，实时进度流有任何上报时刷新，
+ * 面板打开期间每隔几秒轮询一次（进度流只是本页面所启动任务的
+ * 实时视图；任务表才是事实来源，
+ * 刷新页面和重启后依然保留）。
  * @param {{slug: string}} workspace
- * @param {object|null} liveProgress - this workspace's entry of the embedding progress context
+ * @param {object|null} liveProgress - 嵌入进度 context 中该工作区的条目
  */
 export function useIndexJobs(workspace, liveProgress = null) {
   const [jobs, setJobs] = useState([]);
@@ -33,7 +33,7 @@ export function useIndexJobs(workspace, liveProgress = null) {
     if (found !== null) setJobs(found);
   }, [workspace.slug]);
 
-  // Refetch when a file's status changes, not on every chunk progress event.
+  // 文件状态变化时重新获取，不在每个 chunk 进度事件上获取。
   const liveStatuses = liveProgress
     ? Object.entries(liveProgress)
         .map(([file, info]) => `${file}:${info.status}:${info.retryAttempt}`)
@@ -43,8 +43,8 @@ export function useIndexJobs(workspace, liveProgress = null) {
     refresh();
   }, [refresh, liveStatuses]);
 
-  // Jobs can also be started elsewhere (API, other admins): keep polling while
-  // the panel is open, not only while a known job is active.
+  // 任务也可能从别处启动（API、其他管理员）：面板打开期间持续轮询，
+  // 而不只是在已知任务活动时轮询。
   useEffect(() => {
     const timer = setInterval(refresh, POLL_MS);
     return () => clearInterval(timer);
@@ -53,7 +53,7 @@ export function useIndexJobs(workspace, liveProgress = null) {
   return { jobs, refresh, loadFailed };
 }
 
-/** Newest job per docpath, without finished, cancelled or internal (purge) jobs. */
+/** 每个 docpath 的最新任务，排除已完成、已取消或内部（purge）任务。 */
 export function visibleJobs(jobs = [], operation) {
   const seen = new Set();
   const visible = [];
@@ -67,7 +67,7 @@ export function visibleJobs(jobs = [], operation) {
   return visible;
 }
 
-/** Human readable status of a job, used for the badge and screen reader announcements. */
+/** 任务的可读状态，用于徽标和屏幕阅读器播报。 */
 export function jobStatusLabel(t, job) {
   const attempt = { current: job.attempts, max: job.maxAttempts };
   if (job.status === "failed") return t("connectors.index.status.failed");
@@ -83,14 +83,14 @@ export function jobStatusLabel(t, job) {
   return t("connectors.index.status.queued");
 }
 
-/** Last segment of a provider error ("X failed: 500 upstream down" -> "500 upstream down"). */
+/** 提供方错误的最后一段（"X failed: 500 upstream down" -> "500 upstream down"）。 */
 function shortReason(error = "") {
   return error.split(": ").pop().trim() || error;
 }
 
 /**
- * Status of one job: a text label (never colour alone), the failure reason with a
- * keyboard-operable details toggle, and a retry button for failed jobs.
+ * 单个任务的状态：文字标签（不只依靠颜色）、带键盘可操作详情开关的失败原因，
+ * 以及失败任务的重试按钮。
  */
 export function IndexJobStatus({
   job,
@@ -189,7 +189,7 @@ export function IndexJobStatus({
   );
 }
 
-/** A document that has a job but no workspace record yet (queued, embedding or failed). */
+/** 已有任务但尚无工作区记录的文档（排队中、嵌入中或失败）。 */
 export function IndexJobRow({ job, workspace, onChange }) {
   const name = job.title || job.docpath.split("/").pop();
   return (
@@ -216,7 +216,7 @@ export function IndexJobRow({ job, workspace, onChange }) {
   );
 }
 
-/** Pick a file and queue it as the new version of an active document. */
+/** 选择文件，并将其排队为活动文档的新版本。 */
 export function ReplaceDocumentButton({ workspace, docPath, onReplaced }) {
   const { t } = useTranslation();
   const inputRef = useRef(null);

@@ -1,7 +1,7 @@
 /* eslint-env jest */
-// Chat history reads keep upstream's fallback: when citations cannot be checked
-// against the workspace's active documents, the read returns no history
-// instead of failing (and never returns unchecked citation text).
+// 聊天历史读取沿用上游的回退行为：当无法对照工作区的活动文档
+// 校验引用时，读取返回空历史，
+// 而不是失败（并且绝不返回未经校验的引用文本）。
 jest.mock("../../utils/prisma", () => ({
   workspace_chats: {
     findMany: jest.fn(async () => [

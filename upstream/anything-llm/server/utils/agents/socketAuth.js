@@ -4,16 +4,16 @@ const { decodeJWT } = require("../http");
 const { singleUserTokenValid } = require("../middleware/validatedRequest");
 
 /**
- * Subprotocol the web app offers first when it opens an agent socket; the
- * session JWT follows it as a second subprotocol (KTD15). Browsers cannot set
- * headers on a WebSocket and the token must not go in the URL. The server only
- * ever echoes this name back, never the token.
+ * web 应用打开 agent socket 时首先提供的 subprotocol；
+ * 会话 JWT 作为第二个 subprotocol 紧随其后（KTD15）。浏览器无法为
+ * WebSocket 设置 header，而 token 又不能放进 URL。服务端只会
+ * 回传这个名称，绝不回传 token。
  */
 const AGENT_SOCKET_PROTOCOL = "anythingllm.jwt";
 
 /**
- * The session JWT offered after AGENT_SOCKET_PROTOCOL, if any.
- * @param {import("http").IncomingMessage} request - the upgrade request
+ * AGENT_SOCKET_PROTOCOL 之后提供的会话 JWT（若有）。
+ * @param {import("http").IncomingMessage} request - 升级请求
  * @returns {string|null}
  */
 function offeredSessionToken(request) {
@@ -26,17 +26,17 @@ function offeredSessionToken(request) {
 }
 
 /**
- * An agent invocation's socket may only be opened by the user who started it
- * (KTD15): the one-time UUID alone is not enough, since its holder could read
- * the session and answer its confirmation requests.
- * @param {import("http").IncomingMessage} request - the upgrade request
+ * agent invocation 的 socket 只能由发起它的用户打开（KTD15）：
+ * 仅凭一次性 UUID 不够，因为持有者否则可以读取会话
+ * 并回应其中的确认请求。
+ * @param {import("http").IncomingMessage} request - 升级请求
  * @param {{user_id: number|null}} invocation
  * @returns {Promise<boolean>}
  */
 async function socketMayJoin(request, invocation) {
   const token = offeredSessionToken(request);
   if (!(await SystemSettings.isMultiUserMode())) {
-    // Same as validatedRequest: no password (or development) means no session.
+    // 与 validatedRequest 一致：没有密码（或处于 development）则没有会话。
     if (
       process.env.NODE_ENV === "development" ||
       !process.env.AUTH_TOKEN ||

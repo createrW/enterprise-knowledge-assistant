@@ -13,14 +13,14 @@ const PROVIDER_NAMES = {
 const providerName = (id) => PROVIDER_NAMES[id] ?? id;
 
 /**
- * Administrators choose which models members may pick in this workspace's
- * chats. Candidates are the models of every configured provider (from their
- * model lists). No selection allows only the default model, and a selection
- * must include the default model; the server refuses anything else and the
- * reason is shown here (`error`).
+ * 管理员选择成员可以在此工作区的对话中选用哪些模型。
+ * 候选项是所有已配置提供方的模型（来自其模型列表）。
+ * 未选择时只允许默认模型，选择时
+ * 必须包含默认模型；服务端会拒绝其他任何值，
+ * 原因显示在此处（`error`）。
  * @param {Object} props
  * @param {{slug: string}} props.workspace
- * @param {string|null} props.error - why the last save was refused
+ * @param {string|null} props.error - 上次保存被拒绝的原因
  */
 export default function AllowedModelsSelection({ workspace, error = null }) {
   const { t } = useTranslation();
@@ -114,7 +114,7 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
                       checked={selected.some((entry) =>
                         sameModel(entry, choice)
                       )}
-                      // The hidden field carries the list; keep these out of the form.
+                      // 隐藏字段携带该列表；不让这些控件进入表单。
                       onChange={(e) => {
                         e.stopPropagation();
                         toggle(choice);

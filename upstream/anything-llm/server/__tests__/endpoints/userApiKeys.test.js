@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Self-service and admin key management over real HTTP, with the real ApiKey model
-// backed by an in-memory prisma stand-in.
+// 通过真实 HTTP 验证自助与管理员的 key 管理，使用真实的 ApiKey model，
+// 底层由内存中的 prisma 替身支撑。
 const express = require("express");
 const bodyParser = require("body-parser");
 

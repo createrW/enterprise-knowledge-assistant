@@ -111,9 +111,9 @@ export function SourceTypeCircle({
 }
 
 /**
- * Group citations by document: by docId, or by title for citations recorded
- * before they carried one. A group is a tombstone (`deleted`) when its document
- * was removed or is no longer accessible.
+ * 按文档对引用分组：按 docId，对于记录时尚未带 docId 的引用则按标题。
+ * 当分组的文档已被删除或
+ * 不再可访问时，该分组为墓碑（`deleted`）。
  */
 export function combineLikeSources(sources) {
   const combined = {};
@@ -149,14 +149,14 @@ export function combineLikeSources(sources) {
   return Object.values(combined);
 }
 
-/** "Pages 1, 3" (localized list) for a group's cited pages. */
+/** 分组所引用页码的显示（本地化列表），如 "Pages 1, 3"。 */
 export function pagesLabel(t, pages = []) {
   return t("chat_window.citation.pages_list", {
     pages: pages.join(t("chat_window.citation.list_separator")),
   });
 }
 
-/** Distinct pages cited in a group of chunks, in order. */
+/** 一组 chunk 中被引用的不重复页码，按顺序排列。 */
 export function citedPages(chunks = []) {
   return [
     ...new Set(

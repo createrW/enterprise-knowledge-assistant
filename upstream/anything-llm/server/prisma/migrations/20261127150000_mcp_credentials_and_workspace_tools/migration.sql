@@ -1,4 +1,4 @@
--- Per-user MCP credentials (encrypted) and the MCP servers each workspace may use.
+-- 用户各自的 MCP 凭证（已加密），以及每个工作区可使用的 MCP 服务器。
 -- AlterTable
 ALTER TABLE "workspaces" ADD COLUMN "allowedMcpServers" TEXT;
 

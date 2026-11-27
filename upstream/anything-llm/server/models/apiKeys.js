@@ -3,8 +3,8 @@ const prisma = require("../utils/prisma");
 const { ROLES } = require("../utils/middleware/multiUserProtected");
 
 /**
- * Columns that are safe to return to clients. The secret is only ever shown once,
- * in the response that creates the key; afterwards only its prefix is visible.
+ * 可安全返回给客户端的列。密钥只会在创建它的响应中显示一次，
+ * 之后只能看到其前缀。
  */
 const PUBLIC_FIELDS = {
   id: true,
@@ -33,19 +33,19 @@ const ApiKey = {
   },
 
   /**
-   * Developer API keys are high-entropy random secrets, so a single SHA-256 is enough
-   * to store them safely while keeping the lookup an indexed equality match.
+   * 开发者 API key 是高熵随机密钥，因此单次 SHA-256 足以安全存储，
+   * 同时让查找保持为带索引的等值匹配。
    * @param {string} secret
-   * @returns {string} hex digest
+   * @returns {string} 十六进制摘要
    */
   hashSecret: (secret) =>
     crypto.createHash("sha256").update(String(secret)).digest("hex"),
 
-  /** Non-secret leading characters used to recognise a key in listings. */
+  /** 用于在列表中识别 key 的非机密开头字符。 */
   secretPrefix: (secret) => String(secret).slice(0, PREFIX_LENGTH),
 
   /**
-   * Remove secret material from an api_keys record before it leaves the server.
+   * 在 api_keys 记录离开服务器之前，移除其中的机密内容。
    * @param {object|null} apiKey
    * @returns {object|null}
    */
@@ -61,9 +61,9 @@ const ApiKey = {
   },
 
   /**
-   * Create a key owned by `userId`. In multi-user mode every key must be owned by a
-   * user; in single-user mode keys are created without an owner.
-   * The plaintext secret is returned in this response only and is never persisted.
+   * 创建归属于 `userId` 的 key。多用户模式下每个 key 必须有所属用户；
+   * 单用户模式下创建的 key 没有所属用户。
+   * 明文密钥只在本次响应中返回，绝不持久化。
    * @param {{name?: string|null, userId?: number|null, createdBy?: number|null}} params
    * @returns {Promise<{apiKey: object|null, error: string|null}>}
    */
@@ -95,10 +95,10 @@ const ApiKey = {
   },
 
   /**
-   * Resolve the key presented by a client. Only the hash of the secret is compared;
-   * the owning user (if any) is included so callers can check its status.
+   * 解析客户端出示的 key。只比较密钥的哈希；
+   * 若有所属用户则一并返回，便于调用方检查其状态。
    * @param {string} secret
-   * @returns {Promise<object|null>} api_keys record with `user`, or null
+   * @returns {Promise<object|null>} 带 `user` 的 api_keys 记录，或 null
    */
   findBySecret: async function (secret) {
     if (typeof secret !== "string" || secret.length === 0) return null;
@@ -114,10 +114,10 @@ const ApiKey = {
   },
 
   /**
-   * Record that a key was used, at most once per minute per key so that busy API
-   * clients do not turn every request into a write.
+   * 记录 key 被使用过，每个 key 每分钟最多写一次，
+   * 避免繁忙的 API 客户端把每个请求都变成一次写入。
    * @param {{id: number, lastUsedAt?: Date|null}} apiKey
-   * @returns {Promise<boolean>} true when the timestamp was written
+   * @returns {Promise<boolean>} 写入了时间戳时为 true
    */
   touchLastUsed: async function (apiKey = null, now = new Date()) {
     if (!apiKey?.id) return false;
@@ -136,7 +136,7 @@ const ApiKey = {
   },
 
   /**
-   * Keys owned by a user, newest first, without secret material.
+   * 用户名下的 key，按时间倒序，不含机密内容。
    * @param {number} userId
    * @returns {Promise<object[]>}
    */
@@ -155,10 +155,10 @@ const ApiKey = {
   },
 
   /**
-   * Revoke (delete) a key. Administrators may revoke any key; everyone else may only
-   * revoke keys they own. Keys the actor may not touch are reported as not found.
+   * 撤销（删除）key。管理员可撤销任意 key；其他人只能撤销自己的 key。
+   * 操作者无权触碰的 key 按未找到处理。
    * @param {number} id
-   * @param {{id: number, role: string}|null} actor - null in single-user mode
+   * @param {{id: number, role: string}|null} actor - 单用户模式下为 null
    * @returns {Promise<{success: boolean, error: string|null}>}
    */
   revoke: async function (id, actor = null) {
@@ -175,10 +175,10 @@ const ApiKey = {
   },
 
   /**
-   * Assign the owner of a key and re-enable it. Used by administrators to confirm
-   * (or reassign) the owner of a key created before keys were bound to users.
+   * 指定 key 的所属用户并重新启用它。供管理员确认
+   * （或重新指派）在 key 绑定用户之前创建的 key 的所属用户。
    * @param {number} id
-   * @param {number} userId - the confirmed owner
+   * @param {number} userId - 确认后的所属用户
    * @returns {Promise<{apiKey: object|null, error: string|null}>}
    */
   assignOwner: async function (id, userId) {
@@ -248,7 +248,7 @@ const ApiKey = {
   },
 
   /**
-   * Keys with their owner (`user`) and creator (`createdBy`) resolved for admin listings.
+   * 管理员列表用：解析出所属用户（`user`）和创建者（`createdBy`）的 key。
    * @param {object} clause
    * @param {number} [limit]
    * @returns {Promise<object[]>}

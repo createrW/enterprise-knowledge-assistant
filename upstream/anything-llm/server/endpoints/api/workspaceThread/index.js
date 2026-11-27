@@ -81,9 +81,8 @@ function apiWorkspaceThreadEndpoints(app) {
         const { userId = null, name = null, slug = null } = reqBody(request);
         const workspace = response.locals.workspace;
 
-        // In multi-user mode the thread belongs to the API key's user. Only
-        // administrators may create a thread on behalf of another user.
-        // In single-user mode there are no users, so threads have no owner.
+        // 多用户模式下，线程归属于 API key 的用户。只有管理员可以代表其他用户创建线程。
+        // 单用户模式下没有用户，因此线程没有所有者。
         const owner = await actingApiUser(response, userId);
         if (response.locals.multiUserMode && !owner) {
           response
@@ -415,8 +414,7 @@ function apiWorkspaceThreadEndpoints(app) {
           return;
         }
 
-        // The chat is recorded for the API key's user; a `userId` in the body is
-        // only honored for administrators.
+        // 对话记录归属于 API key 的用户；请求体中的 `userId` 仅对管理员生效。
         const user = await actingApiUser(response, userId);
         const picked = pickModelOrReject(response, workspace, model);
         if (!picked) return;
@@ -589,8 +587,7 @@ function apiWorkspaceThreadEndpoints(app) {
           });
         }
 
-        // The chat is recorded for the API key's user; a `userId` in the body is
-        // only honored for administrators.
+        // 对话记录归属于 API key 的用户；请求体中的 `userId` 仅对管理员生效。
         const user = await actingApiUser(response, userId);
 
         const picked = pickModelOrReject(response, workspace, model);

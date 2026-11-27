@@ -1,7 +1,7 @@
 /* eslint-env jest */
-// The citation viewer's document access: one rule for Web and /v1 (workspace
-// member + document active in it, every failure alike), the cited window of text,
-// and originals sent as downloads that are never rendered.
+// 引用查看器的文档访问：Web 与 /v1 共用一条规则（工作区
+// 成员 + 文档在其中处于活动状态，所有失败情形表现一致）、被引用的文本窗口，
+// 以及作为下载发送且绝不渲染的原件。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -70,7 +70,7 @@ describe("canAccessDocument", () => {
     ).toBeNull();
 
     Workspace.getWithUser.mockResolvedValueOnce(workspace);
-    Document.get.mockResolvedValueOnce(null); // finance docId asked through R&D
+    Document.get.mockResolvedValueOnce(null); // 通过 R&D 请求 finance 的 docId
     expect(
       await canAccessDocument({
         user: alice,

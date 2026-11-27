@@ -1,7 +1,7 @@
-/** Opens the account settings at a section, e.g. from a "credential missing" card. */
+/** 在某个分区打开账号设置，例如从“缺少凭证”卡片进入。 */
 export const OPEN_ACCOUNT_SETTINGS_EVENT = "open-account-settings";
 
-/** Show the user's tool credentials (account settings, "Tool credentials"). */
+/** 显示用户的工具凭证（账号设置，“Tool credentials”）。 */
 export function openToolCredentials() {
   window.dispatchEvent(
     new CustomEvent(OPEN_ACCOUNT_SETTINGS_EVENT, {

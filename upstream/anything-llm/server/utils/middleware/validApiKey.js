@@ -3,13 +3,13 @@ const { SystemSettings } = require("../../models/systemSettings");
 const { User } = require("../../models/user");
 
 /**
- * Authenticates developer API requests by their bearer API key.
+ * 通过 bearer API key 认证开发者 API 请求。
  *
- * In multi-user mode a key is a credential for exactly one user: the request runs as
- * that user (`response.locals.user`) and is rejected with 401 when the key has no
- * owner, the owner is suspended, or the key is a legacy key whose owner has not been
- * confirmed by an administrator. Unknown or revoked keys keep returning 403.
- * Single-user mode behaves as before: any valid key is accepted.
+ * 多用户模式下，一个 key 只对应一个用户的凭证：请求以该用户
+ * （`response.locals.user`）身份运行；当 key 没有所属用户、所属用户已被停用，
+ * 或该 key 是所属用户尚未经管理员确认的旧 key 时，返回 401 拒绝。
+ * 未知或已撤销的 key 仍返回 403。
+ * 单用户模式行为不变：任何有效 key 都被接受。
  */
 async function validApiKey(request, response, next) {
   const multiUserMode = await SystemSettings.isMultiUserMode();

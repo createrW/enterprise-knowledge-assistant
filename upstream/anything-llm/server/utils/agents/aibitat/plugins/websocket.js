@@ -261,8 +261,8 @@ const websocket = {
           skillName,
           payload = {},
           description = null,
-          // Calls that change data elsewhere (non-read-only MCP tools) are always
-          // asked for: no auto-approval, no "always allow" whitelist or option.
+          // 会改动外部数据的调用（非只读的 MCP 工具）一律需要确认：
+          // 不自动确认，也没有“始终允许”的白名单或选项。
           requireExplicitApproval = false,
         }) {
           if (!requireExplicitApproval && skillIsAutoApproved({ skillName })) {

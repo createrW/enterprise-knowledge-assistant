@@ -11,12 +11,12 @@ export default function ToolApprovalRequest({
   payload = {},
   description = null,
   timeoutMs = null,
-  // False for calls that change data elsewhere: they are confirmed every time.
+  // 对于在别处更改数据的调用为 false：每次都需要确认。
   allowAlwaysAllow = true,
   websocket,
   onResponse,
 }) {
-  // Explicit confirmations show what will be sent right away.
+  // 显式确认会立即显示将要发送的内容。
   const [isExpanded, setIsExpanded] = useState(!allowAlwaysAllow);
   const [responded, setResponded] = useState(false);
   const [approved, setApproved] = useState(null);
@@ -27,10 +27,10 @@ export default function ToolApprovalRequest({
   const descriptionId = useId();
   const rejectRef = useRef(null);
 
-  // Focus "reject" when the card appears, so a user who is typing cannot
-  // approve by accident; hand focus back to the chat input once it is settled.
-  // Deferred: the chat input refocuses itself in the same commit, when the
-  // agent stops streaming to wait for this answer.
+  // 卡片出现时聚焦“拒绝”，避免正在输入的用户误点
+  // 批准；处理完成后再把焦点交回聊天输入框。
+  // 延迟执行：agent 停止流式输出等待此回答时，聊天输入框
+  // 会在同一次提交中自行重新聚焦。
   useEffect(() => {
     const timer = setTimeout(() => rejectRef.current?.focus(), 0);
     return () => clearTimeout(timer);

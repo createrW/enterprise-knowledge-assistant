@@ -4,14 +4,14 @@ const { EncryptionManager } = require("../utils/EncryptionManager");
 const MAX_CREDENTIAL_LENGTH = 4096;
 
 /**
- * A user's own credential for an MCP server in `per_user` credential mode
- * (KTD10). Stored encrypted; the only way to read it back in plain text is
- * `secretFor`, used when a tool call of that user is sent to that server.
- * Everything else reports whether a credential is configured, never its value.
+ * 用户自己在 `per_user` 凭证模式下对某个 MCP server 的凭证
+ * （KTD10）。加密存储；以明文读回的唯一途径是
+ * `secretFor`，用于把该用户的工具调用发给该 server 时。
+ * 其余方法只报告是否已配置凭证，绝不返回其值。
  */
 const UserMcpCredential = {
   /**
-   * Save (or replace) a user's credential for a server.
+   * 保存（或替换）用户对某个 server 的凭证。
    * @param {number} userId
    * @param {string} serverName
    * @param {string} credential
@@ -47,7 +47,7 @@ const UserMcpCredential = {
     }
   },
 
-  /** @returns {Promise<boolean>} true when a credential was deleted */
+  /** @returns {Promise<boolean>} 删除了凭证时为 true */
   remove: async function (userId, serverName) {
     const { count } = await prisma.user_mcp_credentials.deleteMany({
       where: { userId: Number(userId), serverName: String(serverName) },
@@ -56,8 +56,8 @@ const UserMcpCredential = {
   },
 
   /**
-   * The plain credential, for injecting into this user's own tool call.
-   * @returns {Promise<string|null>} null when none is configured or it cannot be decrypted
+   * 明文凭证，用于注入该用户自己的工具调用。
+   * @returns {Promise<string|null>} 未配置或无法解密时为 null
    */
   secretFor: async function (userId, serverName) {
     if (!userId || !serverName) return null;
@@ -74,7 +74,7 @@ const UserMcpCredential = {
   },
 
   /**
-   * Which of the given servers the user has a credential for.
+   * 用户已为其配置凭证的 server（在给定列表中）。
    * @param {number} userId
    * @param {string[]} serverNames
    * @returns {Promise<{serverName: string, configured: boolean, updatedAt: Date|null}[]>}
@@ -93,7 +93,7 @@ const UserMcpCredential = {
   },
 
   /**
-   * For administrators: who has configured a credential for which server.
+   * 供管理员使用：谁为哪个 server 配置了凭证。
    * @returns {Promise<{userId: number, serverName: string, updatedAt: Date}[]>}
    */
   configuredAll: async function () {

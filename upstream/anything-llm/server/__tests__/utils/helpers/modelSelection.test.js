@@ -1,7 +1,7 @@
 /* eslint-env jest */
-// Workspace model allowlist: what a chat may pick (default model only when the
-// list is empty), how a pick is validated, and the rules for saving the list or
-// changing the default model.
+// 工作区模型白名单：聊天可以选哪些（仅当列表为空时才用默认模型）、
+// 如何校验所选模型，以及保存列表
+// 或更改默认模型的规则。
 jest.mock("../../../utils/helpers", () => ({
   getLLMProvider: jest.fn(({ provider, model }) => ({
     model: model ?? { "generic-openai": "ckb-alpha", litellm: "ckb-beta" }[provider],
@@ -112,10 +112,10 @@ describe("saving the allowlist and the default model", () => {
       code: "allowlist_admin_only",
       error: "Only administrators can change the allowed models.",
     });
-    // Other settings (and the default model with an empty list) are not affected.
+    // 其他设置（以及列表为空时的默认模型）不受影响。
     expect(checkModelSettingsUpdate(workspace(), { openAiTemp: 0.2 }, { isAdmin: false })).toBeNull();
     expect(checkModelSettingsUpdate(workspace(), { chatProvider: "litellm" }, { isAdmin: false })).toBeNull();
-    // Forms resend every field: the unchanged stored list is not an edit.
+    // 表单会重新提交每个字段：未变化的已存储列表不算编辑。
     expect(
       checkModelSettingsUpdate(workspace([A, B]), { allowedModels: [A, B], openAiTemp: 0.5 }, { isAdmin: false })
     ).toBeNull();
@@ -152,7 +152,7 @@ describe("saving the allowlist and the default model", () => {
         "The workspace default model (generic-openai / ckb-alpha) must be one of the allowed models.",
     });
     expect(checkModelSettingsUpdate(workspace(), { allowedModels: [A, B, A] }, admin)).toBeNull();
-    // Saving the list together with a new default that is on it.
+    // 同时保存列表和位于该列表中的新默认模型。
     expect(
       checkModelSettingsUpdate(workspace(), { allowedModels: [B], chatProvider: "litellm", chatModel: "ckb-beta" }, admin)
     ).toBeNull();
@@ -166,9 +166,9 @@ describe("saving the allowlist and the default model", () => {
     expect(
       checkModelSettingsUpdate(ws, { chatProvider: "litellm", chatModel: "ckb-gamma" }, admin)
     ).toMatchObject({ status: 400 });
-    // Resetting to the system default (generic-openai / ckb-alpha) is fine while A is listed...
+    // 重置为系统默认值（generic-openai / ckb-alpha）：只要 A 在列表中就可以...
     expect(checkModelSettingsUpdate(ws, { chatProvider: "default" }, admin)).toBeNull();
-    // ...and refused when it is not.
+    // ...不在列表中则被拒绝。
     expect(
       checkModelSettingsUpdate(workspace([B], { chatProvider: "litellm" }), { chatProvider: "default" }, admin)
     ).toMatchObject({ status: 400 });

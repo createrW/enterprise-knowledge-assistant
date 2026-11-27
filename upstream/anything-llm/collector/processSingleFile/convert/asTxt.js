@@ -34,14 +34,14 @@ async function asTxt({
 
   console.log(`-- Working ${filename} --`);
   const id = v4();
-  // Uploaded library documents (not chat attachments) keep their original file.
+  // 上传到文档库的文档（非聊天附件）保留其原件。
   const originalPath =
     !options.parseOnly && !options.absolutePath
       ? retainOriginal(fullFilePath, id)
       : null;
   const data = {
     id,
-    // The upload is removed after parsing; never record the server path.
+    // 解析后会删除上传文件；绝不记录服务器路径。
     url: "file://" + filename,
     title: metadata.title || filename,
     docAuthor: metadata.docAuthor || "Unknown",

@@ -1,8 +1,8 @@
 /* eslint-env jest */
 const crypto = require("crypto");
 
-// Minimal in-memory stand-in for the prisma models used by ApiKey, so the tests
-// exercise the real model logic (hashing, ownership, field filtering).
+// ApiKey 所用 prisma model 的最小内存替身，使测试
+// 能执行真实的 model 逻辑（哈希、归属、字段过滤）。
 jest.mock("../../utils/prisma", () => {
   const mockDb = { api_keys: [], users: [], nextId: 1 };
   const matches = (row, where = {}) =>

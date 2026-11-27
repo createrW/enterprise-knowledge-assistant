@@ -1,7 +1,7 @@
 import { API_BASE } from "@/utils/constants";
 import { baseHeaders } from "@/utils/request";
 
-/** Audit log of the agents' MCP tool calls (own records, or everyone's for administrators). */
+/** agent 的 MCP 工具调用记录（自己的记录，管理员可查看所有人的）。 */
 const ToolCallLogs = {
   /**
    * @param {{page?: number, status?: string, userId?: string|number, scope?: "mine"|null}} filters

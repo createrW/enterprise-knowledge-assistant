@@ -1,11 +1,11 @@
 /* eslint-env jest */
-// Per-user MCP credentials and department authorization (KTD10), against an
-// in-process streamable MCP server and the real shared MCP client:
-// - every call carries the caller's own credential, also when the calls of two
-//   users interleave on the one shared client;
-// - a missing credential fails closed: the server is never contacted;
-// - a workspace only gets the tools of servers it allows, and every call checks
-//   membership and the allowlist again.
+// 按用户的 MCP 凭证与部门授权（KTD10），基于进程内的
+// streamable MCP 服务器和真实的共享 MCP client：
+// - 每次调用都携带调用者自己的凭证，即使两个用户的调用
+//   在同一个共享 client 上交错；
+// - 缺少凭证时按失败关闭处理：绝不联系服务器；
+// - 工作区只能获得其允许的服务器的工具，且每次调用都会
+//   再次检查成员资格和白名单。
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -73,7 +73,7 @@ const { checkMcpSettingsUpdate, authorizeToolCall } = require("../../../utils/MC
 const fingerprint = (value) =>
   value ? crypto.createHash("sha256").update(value).digest("hex").slice(0, 8) : null;
 
-/** Stateless MCP server whose `whoami` tool echoes which credential called it. */
+/** 无状态 MCP 服务器，其 `whoami` 工具会回显是哪个凭证发起的调用。 */
 function startServer() {
   const received = [];
   const httpServer = http.createServer(async (req, res) => {
@@ -91,7 +91,7 @@ function startServer() {
     mcpServer.setRequestHandler(CallToolRequestSchema, async (r, extra) => {
       const auth = authOf(extra);
       received.push({ method: "tools/call", auth, args: r.params.arguments });
-      // Overlap concurrent calls on the shared client.
+      // 让并发调用在共享 client 上重叠。
       await new Promise((resolve) => setTimeout(resolve, 25));
       return { content: [{ type: "text", text: `caller=${fingerprint(auth)}` }] };
     });
@@ -209,7 +209,7 @@ describe("per-user MCP credentials and department authorization", () => {
         [4, "Bearer bob-secret-credential"],
       ])
     );
-    // Tool lists were fetched with each user's own credential too.
+    // 工具列表同样使用各用户自己的凭证获取。
     const lists = server.received.filter((r) => r.method === "tools/list");
     expect(lists.map((r) => r.auth)).toEqual([
       "Bearer alice-secret-credential",
@@ -218,7 +218,7 @@ describe("per-user MCP credentials and department authorization", () => {
   });
 
   it("fails closed without a credential: the server never sees the call", async () => {
-    const fns = await loadTools(layer, fakeAibitat(4)); // member without a credential
+    const fns = await loadTools(layer, fakeAibitat(4)); // 没有凭证的成员
     const text = await fns["tickets-whoami"].handler({});
     expect(text).toMatch(/needs the user's own credential for tickets/);
     expect(calls()).toEqual([]);

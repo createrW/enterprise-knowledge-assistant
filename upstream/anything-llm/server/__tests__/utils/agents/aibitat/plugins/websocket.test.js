@@ -619,7 +619,7 @@ describe("websocket plugin requestToolApproval", () => {
     const {
       AgentSkillWhitelist,
     } = require("../../../../../models/agentSkillWhitelist");
-    // Both shortcuts would approve this skill if they were consulted.
+    // 如果查询这两个快捷路径，它们都会批准该技能。
     AgentSkillWhitelist.isWhitelisted.mockClear();
     AgentSkillWhitelist.isWhitelisted.mockResolvedValue(true);
     process.env.AGENT_AUTO_APPROVED_SKILLS = "tickets:ticket_comment";

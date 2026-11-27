@@ -7,7 +7,7 @@ import { ABORT_STREAM_EVENT } from "@/utils/chat";
 import { modelRefusalMessage } from "@/utils/chat/modelChoice";
 
 /**
- * File name from a Content-Disposition header (RFC 6266, UTF-8 `filename*` first).
+ * Content-Disposition 头中的文件名（RFC 6266，优先取 UTF-8 的 `filename*`）。
  * @param {string|null} header
  * @returns {string|null}
  */
@@ -18,7 +18,7 @@ function filenameFromDisposition(header = null) {
     try {
       return decodeURIComponent(encoded[1]);
     } catch {
-      // fall through to the plain filename
+      // 回落到普通 filename
     }
   }
   return header.match(/filename="([^"]+)"/i)?.[1] || null;
@@ -58,7 +58,7 @@ const Workspace = {
         return { workspace: null, message: e.message };
       });
 
-    // `code` (with `params`) identifies refusals the UI can explain in its language.
+    // `code`（带 `params`）标识 UI 可用其语言解释的拒绝原因。
     return { workspace, message, code, params };
   },
   modifyEmbeddings: async function (slug, changes = {}) {
@@ -78,9 +78,9 @@ const Workspace = {
     return { workspace, message };
   },
   /**
-   * Persistent indexing jobs of a workspace, newest first. Survives reloads and
-   * server restarts (the live progress stream does not).
-   * @returns {Promise<object[]|null>} null when the request failed (not an empty list)
+   * 工作区的持久化索引任务，最新的在前。刷新页面和
+   * 服务器重启后依然保留（实时进度流则不会）。
+   * @returns {Promise<object[]|null>} 请求失败时为 null（而不是空列表）
    */
   indexJobs: async function (slug) {
     return fetch(`${API_BASE}/workspace/${slug}/index-jobs`, {
@@ -102,10 +102,10 @@ const Workspace = {
       .catch((e) => ({ job: null, error: e.message }));
   },
   /**
-   * Upload a new version of an active document. The current version keeps
-   * answering until the new one is indexed; then they are swapped.
+   * 上传活动文档的新版本。当前版本继续
+   * 作答，直到新版本完成索引，然后两者互换。
    * @param {string} slug
-   * @param {string} replaces - docpath of the current version
+   * @param {string} replaces - 当前版本的 docpath
    * @param {File} file
    */
   replaceDocument: async function (slug, replaces, file) {
@@ -121,8 +121,8 @@ const Workspace = {
       .catch((e) => ({ success: false, error: e.message }));
   },
   /**
-   * Models members may pick for this workspace's chats (`models`, with the
-   * default marked), plus the allowlist and configured providers for editing it.
+   * 成员可为此工作区聊天选择的模型（`models`，
+   * 已标出默认模型），以及用于编辑的白名单和已配置的提供方。
    * @param {string} slug
    * @returns {Promise<{default: object|null, models: object[], allowlist: object[], providers: string[]}|null>}
    */
@@ -134,12 +134,12 @@ const Workspace = {
       .catch(() => null);
   },
   /**
-   * The part of an active document a citation points to: its page(s), or a
-   * window of text, with the cited chunk's position (`window.highlight`).
+   * 引用所指向的活动文档部分：其页面，或一段
+   * 文本，并带有被引用 chunk 的位置（`window.highlight`）。
    * @param {string} slug
    * @param {string} docId
    * @param {{chunkStart?: number, chunkEnd?: number, page?: number}} cite
-   * @returns {Promise<{status: number, content: object|null}>} status 0 when the request failed
+   * @returns {Promise<{status: number, content: object|null}>} 请求失败时 status 为 0
    */
   documentContent: async function (slug, docId, cite = {}) {
     const query = new URLSearchParams(
@@ -158,10 +158,10 @@ const Workspace = {
       .catch(() => ({ status: 0, content: null }));
   },
   /**
-   * The original uploaded file of an active document.
+   * 活动文档的原始上传文件。
    * @param {string} slug
    * @param {string} docId
-   * @returns {Promise<{status: number, blob: Blob|null, filename: string|null}>} status 0 when the request failed
+   * @returns {Promise<{status: number, blob: Blob|null, filename: string|null}>} 请求失败时 status 为 0
    */
   documentOriginal: async function (slug, docId) {
     return fetch(

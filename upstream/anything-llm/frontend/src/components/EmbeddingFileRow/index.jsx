@@ -80,8 +80,8 @@ export default function EmbeddingFileRow({
     retryAttempt = null,
     maxAttempts = 3,
   } = fileStatus;
-  // Docpaths drop non-ASCII characters (a Chinese file name becomes ".txt"),
-  // so prefer the document title when the caller knows it.
+  // docpath 会丢掉非 ASCII 字符（中文文件名会变成 ".txt"），
+  // 因此调用方知道文档标题时优先使用标题。
   const displayName = title || getDisplayName(filename);
   const isEmbedding = status === "embedding";
   const pct =

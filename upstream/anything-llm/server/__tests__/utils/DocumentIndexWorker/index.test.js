@@ -1,7 +1,7 @@
 /* eslint-env jest */
-// DocumentIndexWorker with the real job model (in-memory prisma) and a stubbed
-// embedding step, covering success, retry with backoff, the attempt cap,
-// non-retryable failures, attempt timeouts, cancellation mid-run and restart recovery.
+// DocumentIndexWorker 使用真实的任务 model（内存 prisma）和桩化的嵌入步骤，
+// 覆盖成功、带退避的重试、尝试次数上限、
+// 不可重试的失败、尝试超时、运行中取消和重启恢复。
 
 jest.mock("../../../utils/prisma", () => {
   const mockDb = { jobs: [], docs: [], nextId: 1 };
@@ -128,7 +128,7 @@ const { emitProgress } = require("../../../utils/EmbeddingWorkerManager");
 const { DocumentIndexJob } = require("../../../models/documentIndexJob");
 const { DocumentIndexWorker } = require("../../../utils/DocumentIndexWorker");
 
-/** Make every queued job due now, so retries can be driven without waiting. */
+/** 使所有排队任务立即到期，无需等待即可驱动重试。 */
 function makeDue() {
   for (const job of prisma.__db.jobs)
     if (job.status === "queued") job.nextRunAt = new Date(0);
@@ -142,7 +142,7 @@ async function runNext(worker) {
   return prisma.__db.jobs.find((j) => j.id === job.id);
 }
 
-/** Default stub: a successful embed that records the document via the worker's hook. */
+/** 默认桩：成功的嵌入，并通过 worker 的钩子记录该文档。 */
 function embedSucceeds() {
   Document.embedDocument.mockImplementation(
     async (workspace, docpath, { docId, persist }) => {
@@ -224,7 +224,7 @@ it("retries retryable failures with backoff and succeeds on the third attempt (A
     lastError: "502 from embedder",
   });
   expect(job.nextRunAt.getTime()).toBeGreaterThan(Date.now());
-  expect(await DocumentIndexJob.claimNext()).toBeNull(); // not due before the backoff
+  expect(await DocumentIndexJob.claimNext()).toBeNull(); // 退避结束前未到期
 
   job = await runNext(worker);
   expect(job).toMatchObject({ status: "queued", attempts: 2 });
@@ -234,7 +234,7 @@ it("retries retryable failures with backoff and succeeds on the third attempt (A
     attempts: 3,
     lastError: null,
   });
-  // Every attempt starts by removing what the previous one may have written.
+  // 每次尝试都先删除上一次尝试可能写入的内容。
   expect(Document.removeVectors).toHaveBeenCalledTimes(3);
 });
 
@@ -271,7 +271,7 @@ it("removes what an embed wrote once it fails for good", async () => {
   Document.removeVectors.mockClear();
   const job = await runNext(worker);
   expect(job.status).toBe("failed");
-  // Once before the last attempt, once after it failed for good.
+  // 最后一次尝试之前一次，彻底失败之后一次。
   expect(Document.removeVectors).toHaveBeenCalledTimes(2);
   expect(Document.removeVectors).toHaveBeenLastCalledWith(
     { id: 7, slug: "rd" },
@@ -282,10 +282,10 @@ it("removes what an embed wrote once it fails for good", async () => {
 it("removes what an attempt wrote when its last try times out", async () => {
   Document.embedDocument.mockImplementationOnce(() => new Promise(() => {}));
   const queued = await enqueue();
-  prisma.__db.jobs[0].attempts = 2; // this claim is the last attempt
+  prisma.__db.jobs[0].attempts = 2; // 这次领取是最后一次尝试
   const job = await runNext(worker);
   expect(job).toMatchObject({ status: "failed", attempts: 3 });
-  // Once before the attempt, once after it timed out for good.
+  // 尝试之前一次，彻底超时之后一次。
   expect(Document.removeVectors).toHaveBeenCalledTimes(2);
   expect(Document.removeVectors).toHaveBeenLastCalledWith(
     { id: 7, slug: "rd" },
@@ -375,7 +375,7 @@ it("abandons an attempt that exceeds the timeout, treats it as retryable and mov
   Document.embedDocument.mockImplementationOnce(
     (workspace, docpath, { signal }) =>
       new Promise(() => {
-        attemptSignal = signal; // never resolves: a hung embedder call
+        attemptSignal = signal; // 永不 resolve：模拟卡住的嵌入调用
       })
   );
   await enqueue("slow.json");
@@ -387,7 +387,7 @@ it("abandons an attempt that exceeds the timeout, treats it as retryable and mov
   expect(slow.nextRunAt.getTime()).toBeGreaterThan(Date.now());
   expect(attemptSignal.aborted).toBe(true);
 
-  // The timed-out job waits for its backoff; the rest of the queue is not blocked.
+  // 超时的任务等待其退避，队列中的其余任务不受阻塞。
   const nextJob = await DocumentIndexJob.claimNext();
   expect(nextJob.docpath).toBe("next.json");
   await worker.runJob(nextJob);
@@ -399,7 +399,7 @@ it("abandons an attempt that exceeds the timeout, treats it as retryable and mov
 it("gives up on a document removed while it was being embedded", async () => {
   Document.embedDocument.mockImplementationOnce(
     async (workspace, docpath, { docId, persist }) => {
-      // The document is removed from the workspace while the embedder is busy.
+      // 嵌入器忙碌期间，该文档被从工作区移除。
       await DocumentIndexJob.cancelActiveFor(workspace.id, docpath);
       const record = await persist({
         docId,
@@ -548,7 +548,7 @@ describe("replace", () => {
 
 it("requeues interrupted jobs on start and finishes them", async () => {
   await enqueue();
-  await DocumentIndexJob.claimNext(); // was running when the server stopped
+  await DocumentIndexJob.claimNext(); // 服务器停止时它正在运行
   expect(prisma.__db.jobs[0].status).toBe("processing");
 
   await worker.start();

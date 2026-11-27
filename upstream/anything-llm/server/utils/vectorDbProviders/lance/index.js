@@ -12,8 +12,8 @@ const {
 } = require("../../DocumentIndexWorker/namespaceLock");
 const path = require("path");
 
-/** Throw if the caller gave up on this write (e.g. an index attempt timed out). */
-/** Chunk columns added after LanceDB tables were first created, with their SQL type. */
+/** 调用方已放弃本次写入时（例如索引尝试超时）抛出错误。 */
+/** LanceDB 表首次创建之后新增的 chunk 列，及其 SQL 类型。 */
 const CHUNK_COLUMNS = {
   docId: "string",
   page: "double",
@@ -113,15 +113,15 @@ class LanceDb extends VectorDatabase {
    * @returns
    */
   /**
-   * Restrict a search to the workspace's active documents (its workspace_documents
-   * records). Chunks of removed or replaced documents may stay in the table until
-   * their purge job has run; they are never returned.
-   * Tables whose chunks all carry a docId are prefiltered inside the vector search.
-   * Tables that still hold chunks written before chunks carried a docId fall back
-   * to filtering results through the document_vectors mapping (over-fetching to
-   * keep up to topN results).
+   * 将搜索限制在工作区的活动文档内（其 workspace_documents 记录）。
+   * 已移除或已被替换文档的 chunk 在清理任务运行之前可能仍留在表中；
+   * 它们绝不会被返回。
+   * 所有 chunk 都带 docId 的表，在向量搜索内部做预过滤。
+   * 仍含有 chunk 尚未携带 docId 时写入的 chunk 的表，回退为
+   * 通过 document_vectors 映射过滤结果（多取一些结果，
+   * 以保证最多返回 topN 条）。
    * @param {import('@lancedb/lancedb').Table} collection
-   * @param {string} namespace - workspace slug
+   * @param {string} namespace - 工作区 slug
    * @returns {Promise<{empty: boolean, where?: string|null, keep?: (item: object) => boolean, overfetch?: number}>}
    */
   async activeDocumentFilter(collection, namespace) {
@@ -339,8 +339,8 @@ class LanceDb extends VectorDatabase {
         return true;
       }
 
-      // Column types are inferred from the first rows, and a column without any
-      // value cannot be inferred: absent chunk columns are added afterwards.
+      // 列类型由最前面的若干行推断，而没有任何值的列无法推断：
+      // 缺失的 chunk 列随后再补加。
       const collection = await client.createTable(namespace, data);
       await this.ensureChunkColumns(collection);
       return true;
@@ -348,9 +348,9 @@ class LanceDb extends VectorDatabase {
   }
 
   /**
-   * Give a table every chunk column (docId, page, chunkStart, chunkEnd) it does
-   * not have yet: tables written before a column existed, or whose first rows had
-   * no value for it. Existing rows get NULL.
+   * 为表补齐所有 chunk 列（docId、page、chunkStart、chunkEnd）中
+   * 尚不存在的列：即列出现之前写入的表，或最前面的若干行没有该列的值的表。
+   * 已有的行取值为 NULL。
    * @param {import('@lancedb/lancedb').Table} collection
    */
   async ensureChunkColumns(collection) {
@@ -424,8 +424,8 @@ class LanceDb extends VectorDatabase {
         await table.delete(
           `id IN (${vectorIds.map((v) => `'${v}'`).join(",")})`
         );
-      // Also catches chunks written by an interrupted embed that never got as far
-      // as recording their document_vectors rows.
+      // 同时也能捕获被中断的嵌入所写入的 chunk，
+      // 这些嵌入尚未来得及记录其 document_vectors 行。
       if (await this.hasDocIdColumn(table))
         await table.delete(`docId = '${String(docId).replace(/'/g, "''")}'`);
       return true;
@@ -441,8 +441,8 @@ class LanceDb extends VectorDatabase {
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
-      // The page map and the original's path describe the whole document; they
-      // are not chunk columns.
+      // 页码映射和原件路径描述的是整个文档，
+      // 它们不是 chunk 列。
       const {
         pageContent,
         docId,

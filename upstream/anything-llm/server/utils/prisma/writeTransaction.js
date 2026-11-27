@@ -1,14 +1,14 @@
 const prisma = require(".");
 
 /**
- * Run a read-then-write interactive transaction holding SQLite's write lock from
- * its first statement, like `BEGIN IMMEDIATE`.
+ * 运行先读后写的交互式事务，从第一条语句起就持有 SQLite 的写锁，
+ * 类似 `BEGIN IMMEDIATE`。
  *
- * Prisma opens SQLite transactions as DEFERRED: the first read takes a shared lock
- * and the first write later tries to upgrade it. If another connection is
- * committing a write at that moment, each waits for the other until the query
- * times out. Taking the write lock first (a no-op UPDATE) means the transaction
- * never holds a shared lock while waiting, so concurrent writers simply queue up.
+ * Prisma 以 DEFERRED 方式开启 SQLite 事务：第一次读取获得共享锁，
+ * 之后第一次写入再尝试升级。若此时另一个连接正在提交写入，
+ * 双方会互相等待，直到查询超时。先获取写锁（一条空操作的 UPDATE）
+ * 可使事务在等待期间不持有共享锁，
+ * 因此并发写入者只会排队等待。
  * @template T
  * @param {(tx: import("@prisma/client").Prisma.TransactionClient) => Promise<T>} fn
  * @param {{maxWait?: number, timeout?: number}} [options]

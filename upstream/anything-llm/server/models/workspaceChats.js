@@ -2,9 +2,9 @@ const prisma = require("../utils/prisma");
 const { safeJSONStringify } = require("../utils/helpers/chat/responses");
 
 /**
- * Every chat read goes through here: citations of documents that are no longer
- * active in the workspace come back as tombstones (title only, no text), so
- * history, exports and prompt construction never surface removed content.
+ * 所有聊天读取都经过这里：引用了已不在工作区中活动的文档时，
+ * 返回的是墓碑（只有标题，没有正文），
+ * 因此历史记录、导出和提示词构造都不会暴露已移除的内容。
  */
 function withTombstonedSources(chats) {
   return require("../utils/helpers/chat/sources").withTombstonedSources(chats);
@@ -66,9 +66,9 @@ const WorkspaceChats = {
   },
 
   /**
-   * Chats of a developer API session. In multi-user mode API chats belong to the
-   * user the API key is bound to, so pass that user's id; single-user API chats
-   * have no user.
+   * 开发者 API 会话的聊天。多用户模式下 API 聊天属于
+   * 该 API key 所绑定的用户，因此要传入该用户的 id；
+   * 单用户 API 聊天没有用户。
    */
   forWorkspaceByApiSessionId: async function (
     workspaceId = null,

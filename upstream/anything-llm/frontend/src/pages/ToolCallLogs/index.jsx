@@ -8,7 +8,7 @@ import Sidebar, { SidebarMobileHeader } from "@/components/Sidebar";
 import ToolCallLogsModel from "@/models/toolCallLogs";
 import Admin from "@/models/admin";
 
-/** Statuses a stored tool call can end in (the server's KTD10 list). */
+/** 已存储的工具调用可能处于的状态（服务端的 KTD10 列表）。 */
 const STATUSES = [
   "succeeded",
   "failed",
@@ -33,8 +33,8 @@ const STATUS_TONES = {
 };
 
 /**
- * The signed-in user's own MCP tool calls, opened from the user menu. Even
- * administrators only see their own calls here.
+ * 当前登录用户自己的 MCP 工具调用，从用户菜单打开。即使是
+ * 管理员，在此也只能看到自己的调用。
  */
 export default function ToolCallLogs() {
   return (
@@ -45,7 +45,7 @@ export default function ToolCallLogs() {
   );
 }
 
-/** Everyone's MCP tool calls with user and status filters (administrators, settings). */
+/** 所有人的 MCP 工具调用，带用户与状态筛选（管理员，设置页）。 */
 export function AdminToolCallLogs() {
   return (
     <div className="w-screen h-screen overflow-hidden bg-zinc-950 light:bg-slate-50 flex">
@@ -78,7 +78,7 @@ function ToolCallLogsPanel({ admin }) {
       userId: admin ? userId : "",
       scope: admin ? null : "mine",
     }).then((data) => {
-      // Ignore answers to filters that have changed since.
+      // 忽略筛选条件已变化后才返回的响应。
       if (request === latest.current) setState({ loading: false, data });
     });
   }, [admin, page, status, userId, attempt]);
@@ -371,7 +371,7 @@ function LogRow({ log, admin, columns, open, onToggle }) {
   );
 }
 
-/** Statuses whose stored error adds detail; the others are explained by their status. */
+/** 已存储的错误能补充细节的状态；其余状态由状态本身即可说明。 */
 const ERROR_DETAIL_STATUSES = ["failed", "timeout", "denied"];
 
 function LogDetails({ log }) {
@@ -380,7 +380,7 @@ function LogDetails({ log }) {
   try {
     args = JSON.stringify(JSON.parse(args), null, 2);
   } catch {
-    // Shown as stored.
+    // 按存储的原样显示。
   }
   return (
     <div className="grid gap-y-3 text-xs text-theme-text-primary">

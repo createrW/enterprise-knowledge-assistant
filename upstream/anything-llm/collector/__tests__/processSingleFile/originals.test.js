@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Uploaded files are kept as originals/<document id><extension> so citations can
-// link back to them; nothing can be written outside that folder.
+// 上传的文件以 originals/<文档 id><扩展名> 保存为原件，便于引用链接回它们；
+// 任何内容都不能写到该文件夹之外。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -83,7 +83,7 @@ describe("asTxt keeps uploaded originals", () => {
     const [data] = mockWritten;
     expect(data.url).toBe("file://值班手册.txt");
     expect(data.originalPath).toBe(`originals/${data.id}.txt`);
-    expect(fs.existsSync(fullFilePath)).toBe(false); // the upload itself is trashed
+    expect(fs.existsSync(fullFilePath)).toBe(false); // 上传文件本身已被移入回收
     expect(
       fs.readFileSync(path.join(STORAGE_DIR, data.originalPath), "utf8")
     ).toBe("On-call handbook. Marker TXT-4242.");
@@ -107,6 +107,6 @@ describe("asTxt keeps uploaded originals", () => {
       expect(data.originalPath).toBeUndefined();
       expect(fs.existsSync(path.join(ORIGINALS, `${data.id}.txt`))).toBe(false);
     }
-    expect(fs.existsSync(localFile)).toBe(true); // user files are never trashed
+    expect(fs.existsSync(localFile)).toBe(true); // 用户文件绝不会被移入回收
   });
 });

@@ -2,8 +2,8 @@ import { API_BASE } from "@/utils/constants";
 import { baseHeaders } from "@/utils/request";
 
 /**
- * The signed-in user's own developer API keys (multi-user mode only).
- * A key always acts as the user that owns it.
+ * 已登录用户自己的开发者 API key（仅多用户模式）。
+ * key 始终以拥有它的用户的身份执行。
  */
 const ApiKeys = {
   mine: async function () {
@@ -22,7 +22,7 @@ const ApiKeys = {
   },
   /**
    * @param {{name?: string}} data
-   * @returns {Promise<{apiKey: object|null, error: string|null}>} the secret is only in this response
+   * @returns {Promise<{apiKey: object|null, error: string|null}>} 密钥只出现在此响应中
    */
   create: async function (data = {}) {
     return fetch(`${API_BASE}/user/api-keys/new`, {

@@ -65,7 +65,7 @@ class DocumentManager {
           continue;
         }
 
-        // Pinned documents are cited whole: carry the docId, not storage details.
+        // 置顶文档整篇引用：携带 docId，而不是存储细节。
         pinnedDocs.push(presentSource({ ...data, docId }));
         tokens += data.token_count_estimate || 0;
       } catch {}

@@ -6,13 +6,13 @@ import { SavedIndicator, useAutosaveForm } from "@/components/AutosaveForm";
 import { safeJsonParse } from "@/utils/request";
 
 /**
- * Administrators choose the MCP tool services this workspace (department) may
- * use in agent sessions; with none, its agents get no MCP tools. Options are
- * the MCP servers configured on this instance. The server refuses anything
- * else and the reason is shown here (`error`).
+ * 管理员选择此工作区（部门）在 agent 会话中可使用的 MCP 工具服务；
+ * 未选择时，其 agent 没有任何 MCP 工具。可选项是
+ * 本实例已配置的 MCP 服务。服务端会拒绝其他任何值，
+ * 原因显示在此处（`error`）。
  * @param {Object} props
  * @param {{allowedMcpServers?: string|null}} props.workspace
- * @param {string|null} props.error - why the last save was refused
+ * @param {string|null} props.error - 上次保存被拒绝的原因
  */
 export default function AllowedMcpServers({ workspace, error = null }) {
   const { t } = useTranslation();
@@ -73,7 +73,7 @@ export default function AllowedMcpServers({ workspace, error = null }) {
               <input
                 type="checkbox"
                 checked={selected.includes(name)}
-                // The hidden field carries the list; keep these out of the form.
+                // 隐藏字段携带该列表；不让这些控件进入表单。
                 onChange={(e) => {
                   e.stopPropagation();
                   toggle(name);

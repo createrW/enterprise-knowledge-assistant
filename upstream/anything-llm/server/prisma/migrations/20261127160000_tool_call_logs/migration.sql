@@ -1,4 +1,4 @@
--- Audit log of MCP tool calls made by agents.
+-- agent 发起的 MCP 工具调用的调用记录。
 -- CreateTable
 CREATE TABLE "tool_call_logs" (
     "id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,

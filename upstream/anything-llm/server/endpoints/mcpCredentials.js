@@ -10,15 +10,14 @@ const {
 const { credentialServersFor } = require("../utils/MCP/access");
 
 /**
- * Each user's own credentials for `per_user` MCP servers (KTD10). Credentials
- * can be set, replaced and deleted but are never sent back: every response only
- * says whether one is configured. Administrators see who has configured one.
+ * 每个用户为 `per_user` MCP 服务器配置的自有凭证（KTD10）。凭证可以设置、替换和删除，
+ * 但绝不返回：所有响应只说明是否已配置。管理员可以看到谁已配置。
  */
 function mcpCredentialEndpoints(app) {
   if (!app) return;
 
-  // The servers the user can hold a credential for (per_user servers allowed in
-  // one of the user's workspaces), and whether one is configured.
+  // 用户可以为其持有凭证的服务器（在用户某个工作区中被允许的 per_user 服务器），
+  // 以及是否已配置凭证。
   app.get(
     "/mcp-credentials",
     [validatedRequest, flexUserRoleValid([ROLES.all])],
@@ -94,7 +93,7 @@ function mcpCredentialEndpoints(app) {
     }
   );
 
-  // Administrators: who has configured a credential for which server (never the value).
+  // 管理员：查看谁为哪个服务器配置了凭证（绝不返回凭证值）。
   app.get(
     "/admin/mcp-credentials",
     [validatedRequest, flexUserRoleValid([ROLES.admin])],

@@ -2,12 +2,12 @@ import { API_BASE } from "@/utils/constants";
 import { baseHeaders } from "@/utils/request";
 
 /**
- * The current user's own credentials for tool services (MCP servers that take a
- * per-user credential). Credentials are write-only: the server only ever says
- * whether one is configured.
+ * 当前用户自己的工具服务凭证（需要每个用户各自凭证的 MCP
+ * 服务器）。凭证只可写入：服务器只会告知
+ * 是否已配置。
  */
 const McpCredentials = {
-  /** @returns {Promise<{serverName: string, configured: boolean, updatedAt: string|null}[]|null>} null when the list could not be loaded */
+  /** @returns {Promise<{serverName: string, configured: boolean, updatedAt: string|null}[]|null>} 无法加载列表时为 null */
   list: async function () {
     return fetch(`${API_BASE}/mcp-credentials`, { headers: baseHeaders() })
       .then((res) => (res.ok ? res.json() : null))

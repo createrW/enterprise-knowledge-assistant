@@ -7,13 +7,13 @@ const {
   ROLES,
 } = require("../utils/middleware/multiUserProtected");
 
-// Every role may manage its own keys, but only in multi-user mode.
+// 每种角色都可以管理自己的密钥，但仅限多用户模式。
 const ANY_SIGNED_IN_USER = [ROLES.admin, ROLES.manager, ROLES.default];
 
 /**
- * Self-service developer API keys. In multi-user mode any signed-in user can list,
- * create and revoke their own keys; a key always acts as the user that owns it, so
- * the developer API and tools like the CLI get exactly that user's permissions.
+ * 自助开发者 API key。多用户模式下，任何已登录用户都可以列出、创建和撤销自己的密钥；
+ * 密钥始终以其所有者的身份运行，
+ * 因此开发者 API 和 CLI 等工具获得的正是该用户的权限。
  */
 function userApiKeyEndpoints(app) {
   if (!app) return;
@@ -58,7 +58,7 @@ function userApiKeyEndpoints(app) {
             user.id
           );
         }
-        // The secret is part of this response only; it is never shown again.
+        // 密钥明文仅出现在本次响应中，之后不再显示。
         response.status(apiKey ? 200 : 500).json({ apiKey, error });
       } catch (e) {
         console.error(e);
@@ -78,8 +78,8 @@ function userApiKeyEndpoints(app) {
         if (!id || isNaN(Number(id))) return response.sendStatus(400).end();
 
         const user = await userFromSession(request, response);
-        // Acting as the key's owner: even administrators only revoke their own keys
-        // here and use the admin endpoint for everyone else's.
+        // 以密钥所有者的身份操作：即使是管理员，在此也只能撤销自己的密钥，
+        // 撤销其他人的密钥须使用管理端点。
         const { success, error } = await ApiKey.revoke(Number(id), {
           id: user.id,
         });

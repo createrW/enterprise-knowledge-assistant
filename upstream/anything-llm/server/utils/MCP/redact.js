@@ -1,7 +1,7 @@
 /**
- * MCP server list as shown to administrators: env and header values (tokens,
- * API keys, credentials) are masked, their names kept.
- * @param {object[]} servers - from MCPCompatibilityLayer.servers()
+ * 展示给管理员的 MCP server 列表：env 和 header 的值（token、
+ * API key、凭证）会被遮蔽，名称保留。
+ * @param {object[]} servers - 来自 MCPCompatibilityLayer.servers()
  * @returns {object[]}
  */
 function redactServers(servers = []) {

@@ -126,7 +126,7 @@ export function EmbeddingProgressProvider({ children }) {
           });
           break;
 
-        // A failed attempt that the background index worker will retry.
+        // 失败的尝试，后台索引 worker 会重试。
         case "doc_retrying":
           updateFileStatus(slug, data.filename, {
             status: "embedding",

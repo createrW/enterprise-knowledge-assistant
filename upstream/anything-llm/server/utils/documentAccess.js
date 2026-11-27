@@ -5,13 +5,13 @@ const { Document } = require("../models/documents");
 const { fileData, originalFilePath } = require("./files");
 const { TextSplitter } = require("./TextSplitter");
 
-/** The one body for every refused document request (missing, removed or not visible). */
+/** 所有被拒绝的文档请求（不存在、已移除或不可见）共用的同一个响应体。 */
 const DOCUMENT_NOT_FOUND = { error: "Document not found." };
 
-/** Characters shown before and after a cited chunk of a document without pages. */
+/** 无分页文档中，被引用 chunk 前后各显示的字符数。 */
 const CONTEXT_CHARS = 600;
 
-/** The collector joins PDF pages with "\n\n". */
+/** collector 用 "\n\n" 拼接 PDF 的各页。 */
 const PAGE_SEPARATOR_LENGTH = 2;
 
 const ORIGINAL_CONTENT_TYPES = {
@@ -20,16 +20,14 @@ const ORIGINAL_CONTENT_TYPES = {
 };
 
 /**
- * The single access rule for a document's content and original file, shared by
- * the Web and /v1 endpoints: the caller can open the workspace (membership is
- * resolved like every workspace route) and the document is active in it.
- * Every failure is the same `null`, so a document of another workspace cannot be
- * told apart from one that does not exist.
+ * 文档内容与原件的唯一访问规则，Web 与 /v1 接口共用：调用方能打开该工作区
+ * （成员关系的判定与所有工作区路由一致），且该文档在其中是活动文档。
+ * 任何失败都返回同样的 `null`，因此无法区分其他工作区的文档与不存在的文档。
  * @param {Object} params
- * @param {object|null} params.user - session or API key user (null in single-user mode)
+ * @param {object|null} params.user - 会话用户或 API key 对应的用户（单用户模式下为 null）
  * @param {boolean} params.multiUser
- * @param {string} params.slug - workspace slug from the request
- * @param {string} params.docId - document id from the request
+ * @param {string} params.slug - 请求中的工作区 slug
+ * @param {string} params.docId - 请求中的文档 id
  * @returns {Promise<{workspace: object, document: object}|null>}
  */
 async function canAccessDocument({
@@ -60,11 +58,10 @@ function integerOrNull(value) {
 }
 
 /**
- * The part of a document a citation points to: the page(s) the chunk spans for
- * paged documents (a chunk crossing pages covers every page it touches), a
- * window of characters around the chunk otherwise. `highlight` is relative to
- * `text`; `start`/`end` are offsets in the whole document text.
- * @param {{pageContent?: string, pageOffsets?: {page: number, start: number}[]}} data - the document file
+ * 引用所指向的文档部分：分页文档取 chunk 跨越的页（跨页 chunk 覆盖其触及的
+ * 每一页），否则取 chunk 周围的一段字符窗口。`highlight` 相对于 `text`；
+ * `start`/`end` 是在整篇文档文本中的偏移。
+ * @param {{pageContent?: string, pageOffsets?: {page: number, start: number}[]}} data - 文档文件
  * @param {{chunkStart?: number|string, chunkEnd?: number|string, page?: number|string}} cite
  */
 function contentWindow(data = {}, cite = {}) {
@@ -132,8 +129,8 @@ function contentWindow(data = {}, cite = {}) {
 }
 
 /**
- * The original upload kept for a document file, if any.
- * @param {object} data - the document file
+ * 文档文件保留的原件（如有）。
+ * @param {object} data - 文档文件
  * @returns {{filePath: string, extension: string, filename: string, contentType: string}|null}
  */
 function originalOf(data = {}) {
@@ -152,7 +149,7 @@ function originalOf(data = {}) {
   };
 }
 
-/** @returns {Promise<object|null>} the document file, or null when it cannot be read */
+/** @returns {Promise<object|null>} 文档文件，无法读取时为 null */
 async function readDocumentFile(document) {
   try {
     return await fileData(document.docpath);
@@ -162,10 +159,10 @@ async function readDocumentFile(document) {
 }
 
 /**
- * Content endpoint payload for an accessible document.
- * @param {{docId: string, docpath: string}} document - active workspace document
- * @param {object} cite - query parameters (chunkStart, chunkEnd, page)
- * @returns {Promise<object|null>} null when the document file is gone
+ * 可访问文档的内容接口响应体。
+ * @param {{docId: string, docpath: string}} document - 工作区的活动文档
+ * @param {object} cite - 查询参数（chunkStart、chunkEnd、page）
+ * @returns {Promise<object|null>} 文档文件已不存在时为 null
  */
 async function documentContent(document, cite = {}) {
   const data = await readDocumentFile(document);
@@ -182,8 +179,8 @@ async function documentContent(document, cite = {}) {
 }
 
 /**
- * The original file of an accessible document.
- * @param {{docpath: string}} document - active workspace document
+ * 可访问文档的原件。
+ * @param {{docpath: string}} document - 工作区的活动文档
  * @returns {Promise<ReturnType<typeof originalOf>>}
  */
 async function documentOriginal(document) {
@@ -192,13 +189,13 @@ async function documentOriginal(document) {
 }
 
 /**
- * Send an original as a download that browsers never render or sniff.
+ * 以下载方式发送原件，浏览器不会渲染或嗅探其内容。
  * @param {import("express").Response} response
  * @param {{filePath: string, filename: string, contentType: string}} original
  */
 function sendOriginal(response, original) {
-  // Relative to its folder, so `dotfiles` judges only the file name, not a
-  // storage directory that happens to sit under a hidden folder.
+  // 使用相对其所在目录的路径，使 `dotfiles` 只判断文件名，而不会因存储目录
+  // 恰好位于隐藏目录下而误判。
   response.download(path.basename(original.filePath), original.filename, {
     root: path.dirname(original.filePath),
     headers: {

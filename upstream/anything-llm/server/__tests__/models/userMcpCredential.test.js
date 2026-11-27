@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// A user's MCP credentials are stored encrypted and only ever read back in plain
-// text for that user's own tool calls; status queries never carry them.
+// 用户的 MCP 凭证加密存储，且仅在该用户自己的工具调用中以明文
+// 读回；状态查询从不携带凭证。
 process.env.SIG_KEY = "test-signing-key-for-mcp-credentials";
 process.env.SIG_SALT = "test-signing-salt-for-mcp-credentials";
 

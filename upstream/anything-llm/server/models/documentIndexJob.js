@@ -2,7 +2,7 @@ const { v4: uuidv4 } = require("uuid");
 const prisma = require("../utils/prisma");
 const { writeTransaction } = require("../utils/prisma/writeTransaction");
 
-/** docpath -> title of the parsed document (parsed files are immutable). */
+/** docpath 到已解析文档标题的映射（已解析的文件不可变）。 */
 const titleCache = new Map();
 
 function positiveIntFromEnv(name, fallback) {
@@ -11,13 +11,13 @@ function positiveIntFromEnv(name, fallback) {
 }
 
 /**
- * Persistent queue of document indexing work, executed by the single in-process
- * DocumentIndexWorker. Every status change is a conditional update, so a job can
- * only move along the state machine:
+ * 持久化的文档索引工作队列，由进程内唯一的
+ * DocumentIndexWorker 执行。每次状态变更都是条件更新，因此任务只能
+ * 沿状态机前进：
  *
  *   queued -> processing -> succeeded | failed | cancelled
- *              processing -> queued (retryable failure, or recovery after a restart)
- *   failed -> queued (manual retry by an administrator)
+ *              processing -> queued（可重试的失败，或重启后的恢复）
+ *   failed -> queued（管理员手动重试）
  */
 const DocumentIndexJob = {
   operations: Object.freeze({
@@ -33,10 +33,10 @@ const DocumentIndexJob = {
     cancelled: "cancelled",
   }),
   activeStatuses: ["queued", "processing"],
-  // Purges make removed documents disappear physically; they run before new work.
+  // 清理任务让已移除的文档在物理上消失；它们先于新任务运行。
   priorities: Object.freeze({ normal: 0, purge: 10 }),
 
-  /** Delay before retry number `attempt` (1-based): 10s, 20s, 40s, then capped at 60s. */
+  /** 第 `attempt` 次重试前的延迟（从 1 起算）：10s、20s、40s，之后封顶 60s。 */
   backoffMs: function (attempt = 1) {
     const base = positiveIntFromEnv("DOCUMENT_INDEX_RETRY_BASE_MS", 10_000);
     const max = positiveIntFromEnv("DOCUMENT_INDEX_RETRY_MAX_MS", 60_000);
@@ -44,10 +44,10 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Queue an embed (or replace) of a document into a workspace. Only one such job
-   * may be active per workspace document: if one exists it is returned instead.
-   * The document id the job will write is fixed now, so retries and restarts
-   * always clean up and rewrite the same document.
+   * 把一个文档嵌入（或替换）到工作区的任务入队。每个工作区文档
+   * 同一时间只能有一个这样的活动任务：已存在时直接返回它。
+   * 任务将写入的文档 id 在此刻就固定下来，因此重试和重启
+   * 总是清理并重写同一个文档。
    * @param {{workspaceId: number, docpath: string, operation?: "embed"|"replace", replacesDocId?: string|null, createdBy?: number|null, maxAttempts?: number}} params
    * @returns {Promise<{job: object, created: boolean}>}
    */
@@ -88,9 +88,9 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Queue the physical removal of a document's vectors from a workspace.
+   * 把物理删除某工作区文档向量的任务入队。
    * @param {{workspaceId: number, docpath: string, targetDocId: string, createdBy?: number|null}} params
-   * @param {object} [tx] - prisma transaction client
+   * @param {object} [tx] - prisma 事务客户端
    */
   enqueuePurge: async function (
     { workspaceId, docpath, targetDocId, createdBy = null },
@@ -110,10 +110,10 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Take the next runnable job: highest priority, then oldest due. The status
-   * change is conditional, so a job is never handed out twice.
+   * 取下一个可运行的任务：优先级最高，其次是到期最早的。状态
+   * 变更是条件更新，因此同一任务不会被分发两次。
    * @param {Date} [now]
-   * @returns {Promise<object|null>} the job, now `processing` with `attempts` incremented
+   * @returns {Promise<object|null>} 该任务，此时为 `processing` 且 `attempts` 已加一
    */
   claimNext: async function (now = new Date()) {
     const candidate = await prisma.document_index_jobs.findFirst({
@@ -138,8 +138,8 @@ const DocumentIndexJob = {
   },
 
   /**
-   * @returns {Promise<boolean>} false when the job is no longer running or its
-   *   document was removed meanwhile (the caller then records it as cancelled)
+   * @returns {Promise<boolean>} 任务不再运行，或其
+   *   文档在此期间被移除时为 false（调用方随后将其记为已取消）
    */
   markSucceeded: async function (id, now = new Date()) {
     const { count } = await prisma.document_index_jobs.updateMany({
@@ -155,12 +155,12 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Record a failed attempt. Retryable failures go back to the queue with backoff
-   * until `maxAttempts` is reached; everything else fails the job immediately.
+   * 记录一次失败的尝试。可重试的失败带退避回到队列，
+   * 直到达到 `maxAttempts`；其余情况直接让任务失败。
    * @param {{id: number, attempts: number, maxAttempts: number}} job
    * @param {string} error
    * @param {{retryable?: boolean, now?: Date}} [options]
-   * @returns {Promise<"queued"|"failed"|null>} the new status, or null if the job was not processing
+   * @returns {Promise<"queued"|"failed"|null>} 新状态；任务不在 processing 时为 null
    */
   markAttemptFailed: async function (
     job,
@@ -203,12 +203,12 @@ const DocumentIndexJob = {
   },
 
   /**
-   * The document behind active embed/replace jobs was removed: cancel queued jobs
-   * and flag running ones so the worker gives up before recording the document.
-   * Call inside the transaction that deletes the workspace document.
+   * 活动的 embed/replace 任务所对应的文档已被移除：取消排队中的任务，
+   * 并标记运行中的任务，让 worker 在记录文档之前放弃。
+   * 须在删除工作区文档的事务内调用。
    * @param {number} workspaceId
    * @param {string} docpath
-   * @param {object} [tx] - prisma transaction client
+   * @param {object} [tx] - prisma 事务客户端
    * @returns {Promise<{cancelled: number, flagged: number}>}
    */
   cancelActiveFor: async function (
@@ -217,7 +217,7 @@ const DocumentIndexJob = {
     tx = prisma,
     docId = null
   ) {
-    // Jobs writing this document path, and replacements of the removed document.
+    // 写入该文档路径的任务，以及对被移除文档的替换任务。
     const where = {
       workspaceId: Number(workspaceId),
       operation: { in: [this.operations.embed, this.operations.replace] },
@@ -243,7 +243,7 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Cancel an embed that is still waiting in the queue (it has not started yet).
+   * 取消仍在队列中等待的嵌入任务（尚未开始）。
    * @returns {Promise<{cancelled: number}>}
    */
   cancelQueued: async function (workspaceId, docpath) {
@@ -264,12 +264,12 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Record the document for a finished embed unless the job was cancelled in the
-   * meantime. Runs in one transaction with the cancellation check, so it cannot
-   * interleave with `removeDocuments`.
+   * 嵌入完成后记录该文档，除非任务期间已被取消。
+   * 与取消检查在同一个事务中运行，因此不会
+   * 与 `removeDocuments` 交错。
    * @param {number} jobId
-   * @param {object} documentRecord - workspace_documents create data
-   * @returns {Promise<object|null>} the created record, or null when cancelled
+   * @param {object} documentRecord - workspace_documents 的创建数据
+   * @returns {Promise<object|null>} 创建的记录；已取消时为 null
    */
   persistUnlessCancelled: async function (jobId, documentRecord) {
     return writeTransaction(async (tx) => {
@@ -288,13 +288,13 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Finish a replace: the new version becomes the active document and the old one
-   * stops being active, in one transaction, then the old version's vectors are
-   * queued for purging. Nothing changes if the job was cancelled or the document
-   * it replaces was removed meanwhile (the old version keeps serving until then).
+   * 完成替换：新版本成为活动文档，旧版本
+   * 不再活动，二者在同一个事务中完成，随后旧版本的向量
+   * 排入清理。若任务已取消，或其替换的文档
+   * 在此期间被移除，则不做任何变更（旧版本在此之前继续提供服务）。
    * @param {{id: number, workspaceId: number, replacesDocId: string, createdBy?: number|null}} job
-   * @param {object} documentRecord - workspace_documents create data for the new version
-   * @returns {Promise<object|null>} the new record, or null when nothing was swapped
+   * @param {object} documentRecord - 新版本的 workspace_documents 创建数据
+   * @returns {Promise<object|null>} 新记录；未发生替换时为 null
    */
   swapUnlessCancelled: async function (job, documentRecord) {
     return writeTransaction(async (tx) => {
@@ -331,7 +331,7 @@ const DocumentIndexJob = {
     });
   },
 
-  /** Whether an embed or replace is still writing this workspace document path. */
+  /** 嵌入或替换是否仍在写入该工作区文档路径。 */
   docpathInUse: async function (docpath) {
     const [documents, jobs] = await Promise.all([
       prisma.workspace_documents.count({ where: { docpath: String(docpath) } }),
@@ -347,9 +347,9 @@ const DocumentIndexJob = {
   },
 
   /**
-   * After a restart nothing is running: put interrupted jobs back in the queue.
-   * The interrupted attempt is not counted against the job.
-   * @returns {Promise<number>} jobs requeued
+   * 重启后没有任何任务在运行：把被中断的任务放回队列。
+   * 被中断的那次尝试不计入该任务的尝试次数。
+   * @returns {Promise<number>} 重新入队的任务数
    */
   requeueInterrupted: async function (now = new Date()) {
     const { count } = await prisma.document_index_jobs.updateMany({
@@ -366,8 +366,8 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Manually retry a failed job (administrators). Refused while another embed or
-   * replace of the same document is active.
+   * 手动重试失败的任务（管理员）。同一文档的另一个嵌入或
+   * 替换任务仍处于活动时拒绝。
    * @returns {Promise<{job: object|null, error: string|null}>}
    */
   retry: async function (id, workspaceId) {
@@ -412,7 +412,7 @@ const DocumentIndexJob = {
     return prisma.document_index_jobs.findFirst({ where: clause });
   },
 
-  /** Whether the job was asked to stop (its document was removed). */
+  /** 任务是否被要求停止（其文档已被移除）。 */
   isCancelRequested: async function (id) {
     const job = await prisma.document_index_jobs.findUnique({
       where: { id },
@@ -421,7 +421,7 @@ const DocumentIndexJob = {
     return !!job?.cancelRequested;
   },
 
-  /** Whether the workspace still has queued or running jobs. */
+  /** 工作区是否仍有排队中或运行中的任务。 */
   hasActive: async function (workspaceId) {
     const count = await prisma.document_index_jobs.count({
       where: {
@@ -433,8 +433,8 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Recent jobs of a workspace, newest first. Error details are only for
-   * administrators; members see that a job failed, not why.
+   * 工作区最近的任务，按时间倒序。错误详情仅供
+   * 管理员查看；成员只能看到任务失败，看不到原因。
    * @param {number} workspaceId
    * @param {{limit?: number, includeErrors?: boolean}} [options]
    */
@@ -448,8 +448,8 @@ const DocumentIndexJob = {
       take: limit,
     });
 
-    // What the UI needs to label a job: the document title, and for replacements
-    // the path of the version being replaced (while it is still the active one).
+    // UI 给任务打标签所需的信息：文档标题，对于替换任务
+    // 还有被替换版本的路径（在它仍是活动版本时）。
     const replacedIds = jobs
       .map((job) => job.replacesDocId)
       .filter((docId) => !!docId);
@@ -477,8 +477,8 @@ const DocumentIndexJob = {
   },
 
   /**
-   * Titles of parsed documents. Parsed files never change once written, so the
-   * titles are cached for the life of the process.
+   * 已解析文档的标题。已解析的文件写入后不再变化，
+   * 因此标题在进程生命周期内缓存。
    * @param {string[]} docpaths
    * @returns {Promise<Map<string, string>>}
    */
@@ -502,7 +502,7 @@ const DocumentIndexJob = {
     return titles;
   },
 
-  /** API shape of a job. */
+  /** 任务的 API 形态。 */
   present: function (job, { includeErrors = false } = {}) {
     if (!job) return null;
     const { lastError, lockedAt: _lockedAt, ...rest } = job;

@@ -18,7 +18,7 @@ import {
 import Modal from "@/components/lib/Modal";
 import Workspace from "@/models/workspace";
 
-/** What a citation of a removed or inaccessible document shows instead of text. */
+/** 已删除或无权访问的文档的引用，用什么代替正文显示。 */
 export function UnavailableNotice() {
   const { t } = useTranslation();
   return (
@@ -34,7 +34,7 @@ export function UnavailableNotice() {
   );
 }
 
-/** Label of the window's location: its page(s), or no pages for text documents. */
+/** 窗口所在位置的标签：其页码，文本文档则没有页码。 */
 function locationLabel(t, textWindow) {
   if (!textWindow?.pages) return t("chat_window.citation.no_pages");
   const { from, to } = textWindow.pages;
@@ -44,10 +44,10 @@ function locationLabel(t, textWindow) {
 }
 
 /**
- * Text view of a cited document: the page(s), or a window of text, around the
- * cited chunk with the chunk highlighted, plus its original file. A 404 from any
- * request (the document was deleted, or access was lost while viewing) turns the
- * viewer into the same notice a tombstoned citation shows.
+ * 被引用文档的文本视图：围绕被引用 chunk 的页面或一段文本，
+ * chunk 高亮显示，并附原件。任何请求返回 404（文档已删除，
+ * 或查看期间失去访问权限）时，
+ * 查看器会变成与墓碑引用相同的提示。
  * @param {Object} props
  * @param {{docId: string, title: string, chunkStart?: number, chunkEnd?: number, page?: number}} props.citation
  * @param {() => void} props.onClose
@@ -84,7 +84,7 @@ export default function DocumentViewerModal({ citation, onClose }) {
     load();
   }, [load]);
 
-  // Focus moves into the dialog when it opens and back to the opener on close.
+  // 对话框打开时焦点移入其中，关闭时回到打开它的元素。
   useEffect(() => {
     const opener = document.activeElement;
     dialogRef.current?.focus();
@@ -99,7 +99,7 @@ export default function DocumentViewerModal({ citation, onClose }) {
   async function fetchOriginal(action) {
     setBusy(action);
     setActionError(null);
-    // Opened within the click so the browser does not block it as a popup.
+    // 在点击事件内打开，避免浏览器将其拦截为弹出窗口。
     const tab = action === "open" ? window.open("", "_blank") : null;
     const { status, blob, filename } = await Workspace.documentOriginal(
       slug,

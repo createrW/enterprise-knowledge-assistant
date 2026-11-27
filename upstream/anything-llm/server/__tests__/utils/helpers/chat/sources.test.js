@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Citations of documents that are no longer active come back as tombstones on
-// every read, and are rewritten permanently once the document is purged.
+// 不再处于活动状态的文档的引用在每次读取时都以墓碑形式返回，
+// 并在文档被清理后永久改写。
 jest.mock("jsonwebtoken", () => ({}));
 jest.mock("../../../../utils/prisma", () => ({
   workspace_documents: { findMany: jest.fn() },
@@ -52,7 +52,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   prisma.workspace_documents.findMany.mockResolvedValue([
     { workspaceId: 1, docId: "live" },
-    { workspaceId: 2, docId: "gone" }, // active elsewhere, not in workspace 1
+    { workspaceId: 2, docId: "gone" }, // 在别处活动，不在工作区 1 中
   ]);
 });
 

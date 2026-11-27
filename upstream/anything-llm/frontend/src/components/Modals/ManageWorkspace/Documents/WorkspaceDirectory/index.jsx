@@ -56,8 +56,8 @@ function WorkspaceDirectory({
   const [announcement, setAnnouncement] = useState("");
   const lastStatuses = useRef(null);
 
-  // Announce job status changes to screen readers, and reload the document list
-  // when a job finishes (a replaced document changes its path).
+  // 向屏幕阅读器播报任务状态变化，并在任务完成时重新加载文档列表
+  // （被替换的文档路径会改变）。
   useEffect(() => {
     const previous = lastStatuses.current;
     lastStatuses.current = new Map(jobs.map((job) => [job.id, job.status]));
@@ -105,9 +105,9 @@ function WorkspaceDirectory({
   }, [files, movedItems, workspace.id]);
   const rangeAnchor = useRef(null);
 
-  // Jobs for documents that have no workspace record yet (queued, embedding,
-  // failed) are listed as their own rows; replacements are shown on the row of
-  // the document they replace.
+  // 尚无工作区记录的文档（排队中、嵌入中、
+  // 失败）的任务单独列为各自的行；替换任务则显示在
+  // 被替换文档所在的行上。
   const listedPaths = useMemo(
     () =>
       new Set(

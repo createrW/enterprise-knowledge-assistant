@@ -24,7 +24,7 @@ const {
 function workspaceDocumentEndpoints(app) {
   if (!app) return;
 
-  // Persistent indexing status of a workspace (survives page reloads and restarts).
+  // 工作区的持久化索引状态（页面刷新和重启后仍然保留）。
   app.get(
     "/workspace/:slug/index-jobs",
     [validatedRequest, flexUserRoleValid([ROLES.all])],
@@ -40,7 +40,7 @@ function workspaceDocumentEndpoints(app) {
             .status(404)
             .json({ jobs: [], error: "Workspace not found." });
 
-        // Error details are for administrators; members only see that a job failed.
+        // 错误详情仅供管理员查看；成员只能看到任务失败。
         const includeErrors =
           !multiUserMode(response) || user?.role === ROLES.admin;
         const jobs = await DocumentIndexJob.forWorkspace(workspace.id, {
@@ -54,8 +54,8 @@ function workspaceDocumentEndpoints(app) {
     }
   );
 
-  // Citation viewer: the cited part of an active document, and its original file.
-  // Missing, removed and invisible documents all answer the same 404.
+  // 引用查看器：活动文档中被引用的部分及其原件。
+  // 不存在、已移除和不可见的文档都返回相同的 404。
   app.get(
     "/workspace/:slug/documents/:docId/content",
     [validatedRequest, flexUserRoleValid([ROLES.all])],
@@ -138,9 +138,9 @@ function workspaceDocumentEndpoints(app) {
     }
   );
 
-  // Upload a new version of an active document (multipart: `file`, and `replaces`
-  // = docpath of the current version). The current version keeps answering until
-  // the new one is fully indexed, then they are swapped in one transaction.
+  // 上传活动文档的新版本（multipart：`file`，以及 `replaces`
+  // = 当前版本的 docpath）。新版本完全索引完成之前，当前版本继续对外提供服务，
+  // 完成后在一个事务中切换。
   app.post(
     "/workspace/:slug/replace-document",
     [

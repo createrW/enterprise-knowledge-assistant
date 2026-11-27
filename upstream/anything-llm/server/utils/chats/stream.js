@@ -72,7 +72,7 @@ async function streamChatWithWorkspace(
     prefetchedContext,
     error: routerError,
   } = await resolveLLMConnector({
-    // A model picked from the workspace allowlist applies to this request only.
+    // 从工作区白名单中选出的模型只对本次请求生效。
     workspace: withModelChoice(workspace, modelChoice),
     message: updatedMessage,
     user,

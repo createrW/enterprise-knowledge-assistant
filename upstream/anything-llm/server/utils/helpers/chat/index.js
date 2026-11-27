@@ -435,9 +435,8 @@ function cannonball({
  * @param {object} config.searchResults = vector `similarityResponse` results for .sources
  * @param {object[]} config.history - rawHistory of chat containing sources
  * @param {string[]} config.filterIdentifiers - Pinned document identifiers to prevent duplicate context
- * @param {Set<string>|null} config.activeDocIds - docIds of the workspace's active documents. When given,
- *   only chunks of those documents are backfilled: never tombstones, chunks of removed or replaced
- *   documents, or chunks that cannot be attributed to a document.
+ * @param {Set<string>|null} config.activeDocIds - 工作区活动文档的 docId。传入时只回填这些文档的
+ *   chunk：绝不回填墓碑、已移除或被替换文档的 chunk，也不回填无法归属到某个文档的 chunk。
  * @returns {{
  *   contextTexts: string[],
  *   sources: object[],
@@ -448,7 +447,7 @@ function fillSourceWindow({
   searchResults = [], // Sources from similarity search
   history = [], // Raw history
   filterIdentifiers = [], // pinned document sources
-  activeDocIds = null, // active documents of the workspace
+  activeDocIds = null, // 工作区的活动文档
 } = {}) {
   const sources = [...searchResults];
 
@@ -486,8 +485,8 @@ function fillSourceWindow({
 
     const validSources = chatSources.filter((source) => {
       return (
-        !source.deleted && // never a tombstone of a removed document
-        (activeDocIds === null || activeDocIds.has(source.docId)) && // document is still active
+        !source.deleted && // 绝不是已移除文档的墓碑
+        (activeDocIds === null || activeDocIds.has(source.docId)) && // 文档仍是活动文档
         filterIdentifiers.includes(sourceIdentifier(source)) == false && // source cannot be in current pins
         source.hasOwnProperty("score") && // source cannot have come from a pinned document that was previously pinned
         source.hasOwnProperty("text") && // source has a valid text property we can use

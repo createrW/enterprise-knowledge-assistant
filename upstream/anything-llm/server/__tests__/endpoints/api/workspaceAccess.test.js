@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Developer API access levels, exercised over real HTTP with the real middleware
-// chain (validApiKey + apiAccess) and stubbed models.
+// 通过真实 HTTP 和真实中间件链（validApiKey + apiAccess）验证开发者 API 的访问级别，
+// model 使用桩。
 const express = require("express");
 const bodyParser = require("body-parser");
 

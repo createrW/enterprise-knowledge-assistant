@@ -234,10 +234,10 @@ const Admin = {
       });
   },
   /**
-   * Confirm (or reassign) the owner of an API key and enable it.
+   * 确认（或重新指定）API key 的所有者并启用它。
    * @param {number} apiKeyId
-   * @param {number} userId - the confirmed owner
-   * @returns {Promise<{apiKey: object|null, error: string|null}>}
+   * @param {number} userId - 确认归属的用户
+   * @param {number} userId - 确认的所有者
    */
   assignApiKeyOwner: async function (apiKeyId, userId) {
     return fetch(`${API_BASE}/admin/api-keys/${apiKeyId}/assign-owner`, {

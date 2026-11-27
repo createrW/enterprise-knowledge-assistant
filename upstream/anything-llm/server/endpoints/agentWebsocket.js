@@ -34,8 +34,7 @@ function agentWebsocket(app) {
         upgradeRequest: request,
       }).init();
 
-      // Refused before any listener is attached, so the invocation stays usable
-      // for its owner (KTD15).
+      // 在挂载任何监听器之前就拒绝，使该调用对其所有者仍然可用（KTD15）。
       if (agentHandler.socketRefused) {
         agentHandler.log(
           `Socket refused for invocation ${uuid}: no session token of its user.`

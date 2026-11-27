@@ -4,19 +4,19 @@ const { WorkspaceThread } = require("../../models/workspaceThread");
 const { ROLES } = require("./multiUserProtected");
 
 /**
- * Access levels for the developer API (`/api/v1/*`).
+ * 开发者 API（`/api/v1/*`）的访问级别。
  *
- * Every `/v1` route declares exactly one level, placed right after `validApiKey`,
- * which has already resolved the caller (`response.locals.user`) in multi-user mode:
- * - `authenticated`: any valid key bound to an active user.
- * - `member`: data scoped to the workspaces the caller belongs to.
- * - `self`: resources the caller owns inside such a workspace (threads).
- * - `admin`: instance management; administrators only.
+ * 每条 `/v1` 路由恰好声明一个级别，紧跟在 `validApiKey` 之后；多用户模式下
+ * `validApiKey` 已经解析出调用方（`response.locals.user`）：
+ * - `authenticated`：绑定到活跃用户的任意有效 key。
+ * - `member`：数据限定在调用方所属的工作区内。
+ * - `self`：调用方在此类工作区内拥有的资源（对话线程）。
+ * - `admin`：实例管理；仅限管理员。
  *
- * In single-user mode there is no per-user identity, so every level passes once the
- * key itself is valid (unchanged behavior).
- * Each middleware carries an `apiAccessLevel` property so the route inventory test
- * can verify that no route is left without a level.
+ * 单用户模式下没有按用户区分的身份，只要 key 本身有效，所有级别都放行
+ * （行为不变）。
+ * 每个中间件都带有 `apiAccessLevel` 属性，以便路由清单测试验证不存在
+ * 未声明级别的路由。
  */
 const API_ACCESS_LEVELS = Object.freeze({
   authenticated: "authenticated",
@@ -68,8 +68,8 @@ const apiAdminOnly = withLevel(
 );
 
 /**
- * Results are filtered to the caller's workspaces by the route handler itself
- * (e.g. listings built with `Workspace.whereWithUser`).
+ * 由路由处理函数自行把结果过滤到调用方的工作区
+ * （例如用 `Workspace.whereWithUser` 构建的列表）。
  */
 const apiMemberScoped = withLevel(
   API_ACCESS_LEVELS.member,
@@ -83,9 +83,8 @@ const apiMemberScoped = withLevel(
 );
 
 /**
- * Resolve the workspace addressed by the request and require the caller to be a
- * member of it. Unknown workspaces and workspaces the caller does not belong to are
- * both reported as 404 so the response does not reveal which workspaces exist.
+ * 解析请求所指向的工作区，并要求调用方是其成员。不存在的工作区和调用方不属于
+ * 的工作区都返回 404，使响应不会泄露哪些工作区存在。
  * @param {(request: import("express").Request) => string|null} [getSlug]
  */
 function apiWorkspaceMember(getSlug = (request) => request.params.slug) {
@@ -102,9 +101,8 @@ function apiWorkspaceMember(getSlug = (request) => request.params.slug) {
 }
 
 /**
- * Resolve the workspace and the thread addressed by the request. Besides workspace
- * membership, the thread must belong to the caller (administrators may access any
- * thread). Anything else is reported as 404.
+ * 解析请求所指向的工作区和对话线程。除了工作区成员关系，线程还必须属于调用方
+ * （管理员可访问任意线程）。其他情况一律返回 404。
  */
 const apiThreadOwner = withLevel(
   API_ACCESS_LEVELS.self,
@@ -128,8 +126,8 @@ const apiThreadOwner = withLevel(
 );
 
 /**
- * Prisma `where` for workspace listings: only the caller's workspaces, mirroring
- * `Workspace.whereWithUser` (admins and managers see every workspace).
+ * 工作区列表用的 Prisma `where`：只包含调用方的工作区，与
+ * `Workspace.whereWithUser` 一致（admin 和 manager 可见所有工作区）。
  * @param {import("express").Response} response
  * @returns {object}
  */
@@ -140,8 +138,8 @@ function memberWorkspaceWhere(response) {
 }
 
 /**
- * Prisma `where` for threads embedded in workspace payloads: callers only see their
- * own threads unless they are an administrator.
+ * 嵌入工作区响应体的线程所用的 Prisma `where`：除非是管理员，调用方只能看到
+ * 自己的线程。
  * @param {import("express").Response} response
  * @returns {object}
  */
@@ -160,8 +158,8 @@ async function findWorkspaceForApiUser(response, slug) {
 }
 
 /**
- * The user a developer API request acts as. Only administrators may act on behalf
- * of another user by passing `userId`; for everyone else it is ignored.
+ * 开发者 API 请求所代表的用户。只有管理员可以通过传入 `userId` 代表其他用户
+ * 操作；对其他人该参数会被忽略。
  * @param {import("express").Response} response
  * @param {number|string|null} requestedUserId
  * @returns {Promise<object|null>}
@@ -175,22 +173,22 @@ async function actingApiUser(response, requestedUserId = null) {
 }
 
 /**
- * Middleware chains for `/v1` routes: `validApiKey` followed by exactly one level.
- * Register every developer API route with one of these instead of `validApiKey`
- * alone, e.g. `app.get("/v1/workspaces", apiAccess.member, handler)`.
+ * `/v1` 路由的中间件链：`validApiKey` 后面跟恰好一个级别。
+ * 每条开发者 API 路由都应使用其中之一注册，而不是只用 `validApiKey`，
+ * 例如 `app.get("/v1/workspaces", apiAccess.member, handler)`。
  */
 const apiAccess = {
-  /** Any valid key bound to an active user. */
+  /** 绑定到活跃用户的任意有效 key。 */
   authenticated: [validApiKey, apiAuthenticated],
-  /** Administrators only. */
+  /** 仅限管理员。 */
   admin: [validApiKey, apiAdminOnly],
-  /** Listings whose results the handler scopes to the caller's workspaces. */
+  /** 由处理函数把结果限定在调用方工作区内的列表。 */
   member: [validApiKey, apiMemberScoped],
-  /** `:slug` must be a workspace the caller belongs to. */
+  /** `:slug` 必须是调用方所属的工作区。 */
   workspace: [validApiKey, apiWorkspaceMember()],
-  /** Same as `workspace`, for a workspace slug found elsewhere in the request. */
+  /** 与 `workspace` 相同，用于请求中其他位置的工作区 slug。 */
   workspaceBy: (getSlug) => [validApiKey, apiWorkspaceMember(getSlug)],
-  /** `:slug/thread/:threadSlug` must be the caller's own thread. */
+  /** `:slug/thread/:threadSlug` 必须是调用方自己的线程。 */
   ownThread: [validApiKey, apiThreadOwner],
 };
 

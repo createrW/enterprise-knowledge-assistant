@@ -533,8 +533,8 @@ function adminEndpoints(app) {
       try {
         const user = await userFromSession(request, response);
         const { name = null, userId = null } = reqBody(request);
-        // Keys act as their owner on the developer API. Admins own the keys they
-        // create unless they issue one on behalf of another user.
+        // 密钥在开发者 API 上以其所有者的身份运行。管理员创建的密钥归自己所有，
+        // 除非代表其他用户签发。
         const owner = userId ? await User.get({ id: Number(userId) }) : user;
         if (!owner) {
           return response
@@ -589,8 +589,8 @@ function adminEndpoints(app) {
     }
   );
 
-  // Confirm (or reassign) the owner of a key and enable it. Keys created before keys
-  // were tied to users stay disabled until an admin does this.
+  // 确认（或重新指定）密钥的所有者并启用它。在密钥与用户绑定之前创建的密钥
+  // 会保持禁用，直到管理员执行此操作。
   app.post(
     "/admin/api-keys/:id/assign-owner",
     [validatedRequest, strictMultiUserRoleValid([ROLES.admin])],

@@ -19,11 +19,11 @@ jest.mock("../../../utils/prisma", () => {
             Object.fromEntries(Object.keys(select).map((k) => [k, r[k]]))
           )
       ),
-      // Deferred like a real prisma query: applied only when the transaction runs.
+      // 与真实 prisma 查询一样延迟执行：仅在事务运行时才应用。
       update: jest.fn(({ where, data }) => ({ where, data })),
     },
     $transaction: jest.fn(async (operations) => {
-      // All-or-nothing: validate every row exists before applying any change.
+      // 全有或全无：先校验每一行都存在，再应用任何变更。
       const rows = operations.map(({ where }) =>
         mockDb.api_keys.find((r) => r.id === where.id)
       );

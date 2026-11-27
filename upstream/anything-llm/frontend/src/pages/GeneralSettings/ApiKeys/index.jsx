@@ -21,8 +21,8 @@ export default function AdminApiKeys() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [apiKeys, setApiKeys] = useState([]);
-  // In multi-user mode every key belongs to a user: admins can issue keys to a
-  // user and confirm the owner of keys created before that was required.
+  // 多用户模式下每个 key 都属于某个用户：管理员可以把 key 签发给用户，
+  // 并确认此要求出现之前所创建 key 的归属用户。
   const multiUser = !!userFromStorage();
   const [owners, setOwners] = useState([]);
   const [assigning, setAssigning] = useState(null);
@@ -149,7 +149,7 @@ export default function AdminApiKeys() {
             )}
           </div>
         </div>
-        {/* Escape must not bypass the "secret not copied yet" confirmation. */}
+        {/* Escape 不能绕过“密钥尚未复制”的确认。 */}
         <Modal isOpen={isOpen} onClose={closeModal} closeOnEsc={false}>
           <NewApiKeyModal
             closeModal={closeModal}

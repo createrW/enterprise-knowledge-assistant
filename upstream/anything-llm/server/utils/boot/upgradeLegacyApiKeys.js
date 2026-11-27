@@ -2,14 +2,14 @@ const prisma = require("../prisma");
 const { ApiKey } = require("../../models/apiKeys");
 
 /**
- * One-time boot upgrade for developer API keys created before secrets were hashed.
+ * 对哈希存储 secret 之前创建的开发者 API key 做一次性启动升级。
  *
- * Every key that still has a plaintext `secret` gets its `secretHash` and `secretPrefix`
- * written and the plaintext cleared, all in one transaction, so a key is never left
- * half-migrated and keeps working with the hash-only lookup. The prefix lets admins
- * recognise legacy keys that still need their owner confirmed.
- * Safe to run on every boot: once no plaintext secrets remain it does nothing.
- * @returns {Promise<number>} number of keys upgraded on this boot
+ * 每个仍带有明文 `secret` 的 key 都会写入 `secretHash` 和 `secretPrefix`，
+ * 并清除明文，全部在一个事务中完成，因此 key 不会处于只迁移一半的状态，
+ * 且在仅用哈希查找时仍可正常使用。前缀让管理员能识别出
+ * 仍需确认所有者的旧 key。
+ * 每次启动都可安全运行：不再有明文 secret 时它什么也不做。
+ * @returns {Promise<number>} 本次启动升级的 key 数量
  */
 async function upgradeLegacyApiKeys() {
   try {

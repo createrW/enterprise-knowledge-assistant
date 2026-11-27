@@ -79,8 +79,8 @@ class MCPCompatibilityLayer extends MCPHypervisor {
     const mcp = this.mcps[name];
     if (!mcp) return null;
 
-    // Department authorization (KTD10): a session only gets the tools of MCP
-    // servers its workspace allows. Each call is checked again in the handler.
+    // 部门授权（KTD10）：会话只能获得其工作区所允许的 MCP server 的工具。
+    // 每次调用在 handler 中会再次校验。
     const invocation = aibitat?.handlerProps?.invocation;
     if (invocation && !isServerAllowed(invocation.workspace, name)) {
       this.log(
@@ -93,7 +93,7 @@ class MCPCompatibilityLayer extends MCPHypervisor {
       this.getForwardIdentityFields(name),
       aibitat
     );
-    // The caller's own credential, when the server is per_user and one is set.
+    // 调用者本人的凭证：server 为 per_user 且已设置凭证时使用。
     const { headers: credentialHeaders } = await credentialHeadersFor(
       this.getCredentialConfig(name),
       invocation?.user_id ? Number(invocation.user_id) : null,
@@ -170,7 +170,7 @@ class MCPCompatibilityLayer extends MCPHypervisor {
                       formatResult: MCPCompatibilityLayer.returnMCPResult,
                     });
                   } catch (error) {
-                    // Last-resort net, as upstream: a tool failure must not end the agent turn.
+                    // 与上游一致的最后兜底：工具失败不能结束 agent 的这一轮。
                     aibitat.handlerProps.log(
                       `MCP server: ${name}:${tool.name} failed with error:`,
                       error

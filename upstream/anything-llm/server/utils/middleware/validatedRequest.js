@@ -54,11 +54,10 @@ async function validatedRequest(request, response, next) {
 }
 
 /**
- * Whether a session token of single-user password mode is valid.
- * Since the blame of this comment we have been encrypting the `p` property of JWTs with the persistent
- * encryptionManager PEM's. This prevents us from storing the `p` unencrypted in the JWT itself, which could
- * be unsafe. As a consequence, existing JWTs with invalid `p` values that do not match the regex
- * will be marked invalid so they can be logged out and forced to log back in and obtain an encrypted token.
+ * 单用户密码模式的会话 token 是否有效。
+ * 自本注释的 blame 记录起，我们就用持久化的 encryptionManager PEM 加密 JWT 的 `p` 属性，
+ * 避免把 `p` 以明文存放在 JWT 中，那样可能不安全。因此，`p` 值无效、
+ * 不匹配该正则的现有 JWT 会被判定为无效，使其登出并被迫重新登录以获取加密后的 token。
  * @param {string} token
  * @returns {boolean}
  */

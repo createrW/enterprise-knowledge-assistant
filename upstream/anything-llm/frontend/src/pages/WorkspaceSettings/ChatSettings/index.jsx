@@ -16,7 +16,7 @@ import AllowedModelsSelection from "./AllowedModelsSelection";
 export default function ChatSettings({ workspace }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState(null);
-  // Why the last save was refused (e.g. the default model is not allowed).
+  // 上次保存被拒绝的原因（例如默认模型不在允许范围内）。
   const [saveError, setSaveError] = useState(null);
   useEffect(() => {
     async function fetchSettings() {

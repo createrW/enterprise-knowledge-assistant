@@ -18,8 +18,7 @@ datasource db {
 model api_keys {
   id             Int       @id @default(autoincrement())
   name           String?
-  // Legacy plaintext secret. New keys never write it; the boot upgrade moves
-  // existing values into secretHash/secretPrefix and clears this column.
+  // 旧版明文密钥。新密钥不再写入它；启动升级会把已有值迁移到 secretHash/secretPrefix 并清空该列。
   secret         String?   @unique
   secretHash     String?   @unique
   secretPrefix   String?
@@ -34,8 +33,8 @@ model api_keys {
   @@index([userId])
 }
 
-// A user's own credential for an MCP server whose `anythingllm.credential.mode`
-// is "per_user". Encrypted with EncryptionManager; never returned by any API.
+// 用户为 `anythingllm.credential.mode` 为 "per_user" 的 MCP 服务器配置的自有凭证。
+// 使用 EncryptionManager 加密；任何 API 都不会返回它。
 model user_mcp_credentials {
   id            Int      @id @default(autoincrement())
   userId        Int
@@ -49,9 +48,9 @@ model user_mcp_credentials {
   @@index([serverName])
 }
 
-// Audit record of every MCP tool call an agent made (KTD10). `status` is the
-// final outcome; arguments and the result preview are redacted and truncated.
-// Kept even when the user or workspace is deleted later, hence no relations.
+// agent 发起的每次 MCP 工具调用的调用记录（KTD10）。`status` 是最终结果；
+// 参数和结果预览已脱敏并截断。
+// 即使用户或工作区之后被删除也保留，因此没有关联关系。
 model tool_call_logs {
   id            Int      @id @default(autoincrement())
   userId        Int?
@@ -182,8 +181,8 @@ model workspaces {
   similarityThreshold          Float?                         @default(0.25)
   chatProvider                 String?
   chatModel                    String?
-  allowedModels                String? // JSON list of {provider, model} members may pick; empty = only the default
-  allowedMcpServers            String? // JSON list of MCP server names whose tools the workspace may use; empty = none
+  allowedModels                String? // JSON 列表 {provider, model}，成员可选择；为空表示仅默认模型
+  allowedMcpServers            String? // JSON 列表，工作区可使用其工具的 MCP 服务器名称；为空表示无
   topN                         Int?                           @default(4)
   chatMode                     String?                        @default("chat")
   pfpFilename                  String?
@@ -355,17 +354,17 @@ model document_sync_queues {
   runs           document_sync_executions[]
 }
 
-// Persistent background indexing: one row per embed/replace/purge of a document in a
-// workspace, executed by the single in-process DocumentIndexWorker.
+// 持久化后台索引：对工作区中某个文档的每次 embed/replace/purge 对应一行，
+// 由进程内唯一的 DocumentIndexWorker 执行。
 model document_index_jobs {
   id              Int        @id @default(autoincrement())
   workspaceId     Int
   docpath         String
   operation       String // embed | replace | purge
-  targetDocId     String // docId the job writes (embed/replace) or removes (purge)
-  replacesDocId   String? // replace only: the active document being superseded
+  targetDocId     String // 任务写入（embed/replace）或移除（purge）的 docId
+  replacesDocId   String? // 仅 replace：被取代的活动文档
   status          String     @default("queued") // queued | processing | succeeded | failed | cancelled
-  priority        Int        @default(0) // higher runs first; purges jump the queue
+  priority        Int        @default(0) // 数值越大越先执行；purge 任务插队
   attempts        Int        @default(0)
   maxAttempts     Int        @default(3)
   nextRunAt       DateTime   @default(now())

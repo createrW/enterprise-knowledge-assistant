@@ -1,9 +1,9 @@
 /* eslint-env jest */
-// KTD15: an agent invocation's socket can only be opened with the session JWT
-// of the user who started it, offered as a WebSocket subprotocol; a refused
-// socket consumes nothing of the invocation.
+// KTD15：agent 调用的 socket 只能用发起该调用的用户的会话 JWT 打开，
+// 并通过 WebSocket 子协议提供；被拒绝的
+// socket 不会消耗该调用的任何内容。
 process.env.JWT_SECRET = "test-jwt-secret-for-agent-socket";
-// The agent runtime resolves storage folders when it is loaded.
+// agent 运行时在加载时解析存储文件夹。
 const STORAGE_DIR = require("fs").mkdtempSync(
   require("path").join(require("os").tmpdir(), "agent-socket-")
 );
@@ -131,8 +131,8 @@ describe("AgentHandler.init with an upgrade request", () => {
       uuid: "invocation-1",
       upgradeRequest: upgrade(`${AGENT_SOCKET_PROTOCOL}, ${owner}`),
     });
-    // Provider setup needs a configured LLM; whether it succeeds here is not
-    // the point, only that the socket check let the owner through.
+    // 提供方设置需要已配置的 LLM；此处是否成功并不
+    // 重要，重点是 socket 检查放行了所有者。
     await handler.init().catch(() => null);
     expect(handler.socketRefused).toBe(false);
     expect(handler.invocation).toMatchObject({ uuid: "invocation-1" });

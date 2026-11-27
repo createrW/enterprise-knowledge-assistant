@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// The MCP tool call audit log: what is stored (redacted arguments, a short
-// redacted result preview) and who can read which records.
+// MCP 工具调用记录：存储的内容（脱敏后的参数、简短的
+// 脱敏结果预览）以及谁可以读取哪些记录。
 jest.mock("../../utils/prisma", () => {
   const rows = [];
   let nextId = 1;

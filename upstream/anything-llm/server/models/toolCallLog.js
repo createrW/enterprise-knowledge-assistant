@@ -2,9 +2,9 @@ const prisma = require("../utils/prisma");
 const { toBoundedInt } = require("../utils/http");
 
 /**
- * Audit log of MCP tool calls made by agents (KTD10). Every call ends in exactly
- * one of these statuses; "running" and "awaiting approval" are only shown live
- * and never stored.
+ * MCP 工具调用的调用记录，调用方为 agent（KTD10）。每次调用最终恰好处于
+ * 下列状态之一；“running”和“awaiting approval”只在实时显示，
+ * 从不存储。
  */
 const TOOL_CALL_STATUSES = [
   "succeeded",
@@ -17,7 +17,7 @@ const TOOL_CALL_STATUSES = [
   "timeout",
 ];
 
-/** Argument names whose values are never stored. */
+/** 其值从不存储的参数名。 */
 const SENSITIVE_KEY =
   /(token|secret|passw(or)?d|authori[sz]ation|api[-_]?key|access[-_]?key|private[-_]?key|credential|cookie)/i;
 const MASK = "********";
@@ -31,9 +31,9 @@ function truncate(text, max) {
 }
 
 /**
- * Arguments as stored: values of sensitive-looking keys masked, credentials
- * inside free text masked, long strings and lists truncated, deep structures
- * cut off.
+ * 存储的参数：疑似敏感的键其值被掩码，自由文本中的凭证
+ * 被掩码，过长的字符串和列表被截断，过深的结构
+ * 被截去。
  * @param {unknown} value
  * @returns {unknown}
  */
@@ -55,9 +55,9 @@ function redact(value, depth = 0) {
 }
 
 /**
- * Arguments as shown for confirmation: credentials masked as in the audit log,
- * but nothing truncated or cut off, so the user approves everything else that
- * will actually be sent.
+ * 用于确认展示的参数：凭证的掩码方式与调用记录一致，
+ * 但不做任何截断或截去，让用户确认的是
+ * 实际将发送的全部其余内容。
  * @param {unknown} value
  * @returns {unknown}
  */
@@ -74,7 +74,7 @@ function maskSecrets(value) {
   return value;
 }
 
-/** Mask credentials that appear inside free text (e.g. an error or a result). */
+/** 掩码自由文本（例如错误或结果）中出现的凭证。 */
 function redactText(text = "") {
   return String(text)
     .replace(/(bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, `$1${MASK}`)
@@ -85,8 +85,8 @@ function redactText(text = "") {
 }
 
 /**
- * Short, redacted preview of a tool result: the text parts, with JSON results
- * redacted like arguments.
+ * 工具结果的简短、已脱敏预览：取文本部分，JSON 结果
+ * 按参数的方式脱敏。
  * @param {object|null} result - MCP CallToolResult
  * @returns {string|null}
  */
@@ -114,16 +114,16 @@ const ToolCallLog = {
   previewOf,
 
   /**
-   * Record the outcome of one tool call. Never throws: auditing must not change
-   * what the agent sees.
+   * 记录一次工具调用的结果。绝不抛出异常：记录调用不得改变
+   * agent 所看到的内容。
    * @param {Object} entry
    * @param {number|null} entry.userId
    * @param {number|null} entry.workspaceId
    * @param {"web"|"api"} entry.channel
    * @param {string} entry.serverName
    * @param {string} entry.toolName
-   * @param {string} entry.status - one of TOOL_CALL_STATUSES
-   * @param {boolean} [entry.approved] - the user confirmed the call first
+   * @param {string} entry.status - TOOL_CALL_STATUSES 之一
+   * @param {boolean} [entry.approved] - 用户已先确认该调用
    * @param {object} [entry.args]
    * @param {object|null} [entry.result]
    * @param {string|null} [entry.error]
@@ -172,14 +172,14 @@ const ToolCallLog = {
   },
 
   /**
-   * A page of the log, newest first. Users only ever get their own records;
-   * administrators get everyone's and may filter by user.
+   * 日志的一页，按时间倒序。用户只能拿到自己的记录；
+   * 管理员可拿到所有人的记录，并可按用户过滤。
    * @param {Object} params
-   * @param {object|null} params.user - null in single-user mode (sees everything)
+   * @param {object|null} params.user - 单用户模式下为 null（可看到全部）
    * @param {boolean} params.isAdmin
-   * @param {number|null} [params.userId] - administrators only
+   * @param {number|null} [params.userId] - 仅管理员
    * @param {string|null} [params.status]
-   * @param {number} [params.page] - 1-based
+   * @param {number} [params.page] - 从 1 起算
    * @returns {Promise<{logs: object[], total: number, page: number, pageSize: number}>}
    */
   list: async function ({

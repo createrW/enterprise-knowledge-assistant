@@ -21,10 +21,9 @@ CREATE UNIQUE INDEX "api_keys_secret_key" ON "api_keys"("secret");
 CREATE UNIQUE INDEX "api_keys_secretHash_key" ON "api_keys"("secretHash");
 CREATE INDEX "api_keys_userId_idx" ON "api_keys"("userId");
 
--- Existing keys were not tied to an identity. Bind each key to the user that created it
--- (when that user still exists) but keep it disabled until an administrator confirms or
--- reassigns the owner, so a key handed out by an admin never silently carries admin rights.
--- Keys whose creator no longer exists, and keys created in single-user mode, stay unbound.
+-- 已有密钥没有绑定身份。将每个密钥绑定到创建它的用户（该用户仍存在时），
+-- 但保持禁用，直到管理员确认或重新指定所有者，避免管理员发出的密钥悄悄带有管理员权限。
+-- 创建者已不存在的密钥，以及单用户模式下创建的密钥，保持未绑定。
 UPDATE "api_keys"
 SET "userId" = "createdBy", "legacyDisabled" = 1
 WHERE "createdBy" IS NOT NULL AND "createdBy" IN (SELECT "id" FROM "users");

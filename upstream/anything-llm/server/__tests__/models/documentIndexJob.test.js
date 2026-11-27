@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// State machine of the persistent index job queue, against an in-memory prisma
-// stand-in that implements the conditional updates the model relies on.
+// 持久化索引任务队列的状态机，基于内存中的 prisma 替身，
+// 该替身实现了 model 所依赖的条件更新。
 
 jest.mock("../../utils/prisma", () => {
   const mockDb = { jobs: [], docs: [], nextId: 1 };
@@ -311,7 +311,7 @@ describe("cancellation", () => {
     await queuedJob("gone.json");
     await queuedJob("other.json");
     const running = await DocumentIndexJob.claimNext(later(0)); // gone.json
-    await queuedJob("gone.json"); // cannot exist while running: dedupe returns the running job
+    await queuedJob("gone.json"); // 运行期间不可能存在：去重会返回正在运行的任务
     const purge = await DocumentIndexJob.enqueuePurge({
       workspaceId: WS,
       docpath: "gone.json",

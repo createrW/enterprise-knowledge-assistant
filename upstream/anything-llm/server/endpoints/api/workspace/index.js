@@ -485,7 +485,7 @@ function apiWorkspaceEndpoints(app) {
             user?.id ?? null
           );
         } else if (user && !isAdmin(user)) {
-          // Members only see their own conversation, never their colleagues'.
+          // 成员只能看到自己的对话，看不到同事的对话。
           history = await WorkspaceChats.forWorkspaceByUser(
             workspace.id,
             user.id,
@@ -587,7 +587,7 @@ function apiWorkspaceEndpoints(app) {
 
         const userId = apiUser(response)?.id ?? null;
         await Document.removeDocuments(currWorkspace, deletes, userId);
-        // Additions are embedded by the background index worker.
+        // 新增的文档由后台索引 worker 嵌入。
         const jobs = await enqueueEmbeds(currWorkspace, adds, userId);
         const updatedWorkspace = await Workspace.get({
           id: Number(currWorkspace.id),

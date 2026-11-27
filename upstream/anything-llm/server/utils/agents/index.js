@@ -40,15 +40,15 @@ class AgentHandler {
   provider = null;
   model = null;
   attachments = [];
-  /** The socket that asked for this session may not join it (KTD15). */
+  /** 请求该会话的 socket 可能无权加入它（KTD15）。 */
   socketRefused = false;
 
   /**
    * @param {Object} params
-   * @param {string} params.uuid - the agent invocation
-   * @param {import("http").IncomingMessage|null} [params.upgradeRequest] - the
-   *   WebSocket upgrade request; when given, only the invocation's own user may
-   *   join (see socketRefused)
+   * @param {string} params.uuid - agent 调用（invocation）的 uuid
+   * @param {import("http").IncomingMessage|null} [params.upgradeRequest] -
+   *   WebSocket 升级请求；提供时只有该 invocation 自己的用户可以
+   *   加入（见 socketRefused）
    */
   constructor({ uuid, upgradeRequest = null }) {
     this.#invocationUUID = uuid;
@@ -814,8 +814,8 @@ class AgentHandler {
 
   async init() {
     await this.#validInvocation();
-    // Before anything is consumed (the invocation's cached attachments and
-    // reasoning effort), so a refused socket leaves the session to its owner.
+    // 在消耗任何内容之前（invocation 缓存的附件和
+    // reasoning effort），这样被拒绝的 socket 不会影响会话所有者。
     if (
       this.#upgradeRequest &&
       this.invocation &&
@@ -948,7 +948,7 @@ class AgentHandler {
       chats: await this.#chatHistory(20),
       handlerProps: {
         invocation: this.invocation,
-        // Interactive session: tools that change data are confirmed by the user.
+        // 交互式会话：会改动数据的工具由用户确认。
         channel: "web",
         log: this.log,
         routingMetadata: this.routingMetadata || null,

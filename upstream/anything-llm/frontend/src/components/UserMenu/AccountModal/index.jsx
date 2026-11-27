@@ -36,8 +36,8 @@ import {
 
 /**
  * @param {Object} props
- * @param {"tool-credentials"|null} [props.initialSection] - section to bring
- *   into view and focus when the modal opens
+ * @param {"tool-credentials"|null} [props.initialSection] - 模态框打开时要滚动到可见位置
+ *   并获得焦点的分区
  */
 export default function AccountModal({
   user,
@@ -204,8 +204,8 @@ export default function AccountModal({
 }
 
 /**
- * The user's own developer API keys, e.g. for the AnythingLLM CLI. A key acts
- * as this user with exactly their permissions; its secret is shown only once.
+ * 用户自己的开发者 API key，例如供 AnythingLLM CLI 使用。key 以该用户的身份
+ * 执行，权限与其完全一致；密钥只显示一次。
  */
 function MyApiKeys() {
   const { t } = useTranslation();
@@ -313,9 +313,9 @@ function MyApiKeys() {
         </ul>
       )}
       {/*
-        Escape is swallowed while this modal is open (no-op onClose): otherwise it
-        would close the account modal underneath and skip the "secret not copied"
-        confirmation. The modal closes through its own Done/close buttons.
+        Escape 在此模态框打开期间被吞掉（onClose 为空操作）：否则它会
+        关闭下层的账户模态框，并跳过“密钥尚未复制”的
+        确认。模态框通过自身的 Done/关闭按钮关闭。
       */}
       <Modal isOpen={creating} onClose={() => {}}>
         <NewApiKeyModal
@@ -329,10 +329,10 @@ function MyApiKeys() {
 }
 
 /**
- * The user's own credentials for tool services their department may use (MCP
- * servers that take a per-user credential). Values are write-only: this list
- * only knows whether one is configured. Lives inside the account form, so its
- * inputs carry no name and Enter saves the credential instead of the form.
+ * 用户自己的凭证，用于其部门可使用的工具服务（需要每个用户各自凭证的 MCP
+ * 服务器）。值只可写入：此列表只知道
+ * 是否已配置。位于账户表单内，因此其
+ * 输入框不带 name，按 Enter 保存的是该凭证而不是整个表单。
  */
 function ToolCredentials({ focusOnOpen = false }) {
   const { t } = useTranslation();
@@ -354,8 +354,8 @@ function ToolCredentials({ focusOnOpen = false }) {
     refresh();
   }, []);
 
-  // Opened from a "credential missing" card: show this section, not the top
-  // of the account form.
+  // 从“缺少凭证”卡片打开：显示此分区，而不是账户表单
+  // 的顶部。
   useEffect(() => {
     if (!focusOnOpen || servers === null) return;
     titleRef.current?.scrollIntoView({ block: "start" });

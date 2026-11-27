@@ -2,10 +2,9 @@ const prisma = require("../../prisma");
 const { safeJsonParse } = require("../../http");
 
 /**
- * Citations stored with past answers outlive the documents they quote. Once a
- * document is no longer active in a workspace (removed, replaced, purged) every
- * citation of it is shown as a tombstone: which document it was, but no text.
- * The workspace_documents table is the source of truth for "active".
+ * 历史回答中保存的引用，存活时间比被引用的文档更长。文档一旦不再是工作区的
+ * 活动文档（已移除、被替换或已清理），它的每条引用都显示为墓碑：只保留是哪份
+ * 文档，不再有正文。"活动" 以 workspace_documents 表为准。
  */
 
 /** @param {{docId?: string, title?: string}} source */
@@ -18,9 +17,8 @@ function tombstone(source = {}) {
 }
 
 /**
- * A citation as clients see it: fields describing the stored document (its page
- * map, where its original is kept) are dropped, and a `file://` url keeps only
- * the file name, never a server path.
+ * 客户端看到的引用：描述已存储文档的字段（页码映射、原件存放位置）会被去掉，
+ * `file://` 形式的 url 只保留文件名，绝不暴露服务器路径。
  * @param {object} source
  * @returns {object}
  */
@@ -37,9 +35,8 @@ function presentSource(source) {
 }
 
 /**
- * Replace citations of inactive documents with tombstones. Citations recorded
- * before chunks carried a docId cannot be attributed and are left untouched
- * (apart from `presentSource`).
+ * 把非活动文档的引用替换为墓碑。在 chunk 带上 docId 之前记录的引用无法归属
+ * 到文档，保持原样（`presentSource` 的处理除外）。
  * @param {object[]} sources
  * @param {Set<string>} activeDocIds
  * @returns {object[]}
@@ -56,7 +53,7 @@ function resolveSources(sources = [], activeDocIds = new Set()) {
 }
 
 /**
- * Active document ids per workspace.
+ * 按工作区分组的活动文档 id。
  * @param {number[]} workspaceIds
  * @returns {Promise<Map<number, Set<string>>>}
  */
@@ -83,7 +80,7 @@ async function activeDocIdsForWorkspace(workspaceId) {
 }
 
 /**
- * Active document ids of the workspace that owns a vector namespace (its slug).
+ * 拥有某个向量 namespace（即其 slug）的工作区的活动文档 id。
  * @param {string} namespace
  * @returns {Promise<Set<string>>}
  */
@@ -96,17 +93,16 @@ async function activeDocIdsForNamespace(namespace) {
 }
 
 /**
- * Return chat rows whose stored `response.sources` have citations of inactive
- * documents replaced by tombstones. Rows are copied, never mutated.
+ * 返回对话记录行，其已存储的 `response.sources` 中非活动文档的引用已替换为
+ * 墓碑。行是复制的，绝不原地修改。
  * @template T
- * @param {T[]} chats - workspace_chats rows (need `workspaceId` and `response`)
+ * @param {T[]} chats - workspace_chats 行（需要 `workspaceId` 和 `response`）
  * @returns {Promise<T[]>}
  */
 async function withTombstonedSources(chats = []) {
   if (!Array.isArray(chats) || chats.length === 0) return chats;
 
-  // Only chats with citations that can be attributed to a document, or that were
-  // stored with file paths, need rewriting; everything else is returned as is.
+  // 只有带可归属到文档的引用、或存储了文件路径的对话需要改写；其余原样返回。
   const parsed = new Map();
   for (const chat of chats) {
     if (!chat?.response?.includes?.('"sources"')) continue;
@@ -135,11 +131,10 @@ async function withTombstonedSources(chats = []) {
 }
 
 /**
- * Permanently rewrite stored citations of a document into tombstones, once its
- * vectors are purged.
+ * 文档的向量被清理后，把已存储的该文档引用永久改写为墓碑。
  * @param {number} workspaceId
  * @param {string} docId
- * @returns {Promise<number>} number of chats rewritten
+ * @returns {Promise<number>} 被改写的对话数量
  */
 async function tombstoneStoredSources(workspaceId, docId) {
   if (!docId) return 0;

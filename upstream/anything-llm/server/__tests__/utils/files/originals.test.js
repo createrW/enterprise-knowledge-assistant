@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Original uploads are kept next to their document files and deleted with them;
-// a document file can never point the server outside the originals folder.
+// 原件与其文档文件保存在一起并随之删除；
+// 文档文件绝不能把服务器指向 originals 文件夹之外。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -47,7 +47,7 @@ describe("originalFilePath", () => {
     expect(originalFilePath("originals/abc.pdf")).toBe(
       path.join(ORIGINALS, "abc.pdf")
     );
-    // Only the file name of a recorded path is ever used.
+    // 只会使用已记录路径中的文件名。
     expect(originalFilePath("originals/../../etc/passwd")).toBe(
       path.join(ORIGINALS, "passwd")
     );

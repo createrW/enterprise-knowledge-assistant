@@ -13,8 +13,8 @@ import {
 import { maskedSecret } from "../ApiKeyRow";
 
 /**
- * Confirm (or reassign) who a key belongs to and enable it. Keys created before
- * keys were tied to users stay disabled until an administrator does this.
+ * 确认（或重新指定）key 的归属用户并启用它。在 key 与用户绑定之前创建的 key
+ * 保持禁用，直到管理员执行此操作。
  * @param {Object} props
  * @param {object} props.apiKey
  * @param {{id: number, username: string}[]} props.owners

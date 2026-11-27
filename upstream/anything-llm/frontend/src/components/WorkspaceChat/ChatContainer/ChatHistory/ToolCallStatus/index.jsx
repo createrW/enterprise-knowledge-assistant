@@ -12,7 +12,7 @@ import {
 import { openToolCredentials } from "@/utils/chat/toolCalls";
 import { userFromStorage } from "@/utils/request";
 
-/** How each status of a tool call looks; the label always carries the meaning, not the color. */
+/** 工具调用各状态的外观；含义始终由标签表达，而不是颜色。 */
 const STATUS_STYLES = {
   running: {
     icon: CircleNotch,
@@ -46,9 +46,9 @@ const STATUS_STYLES = {
 };
 
 /**
- * Live status of one MCP tool call in an agent chat: running, awaiting the
- * user's confirmation, then its outcome (with the error, the missing credential
- * or the timeout explained). Status changes are announced to screen readers.
+ * agent 聊天中单个 MCP 工具调用的实时状态：运行中、等待
+ * 用户确认，然后是其结果（说明错误、缺少的凭证
+ * 或超时）。状态变化会向屏幕阅读器播报。
  */
 export default function ToolCallStatus({
   server,
@@ -65,8 +65,8 @@ export default function ToolCallStatus({
   const Icon = style.icon;
   const detail = {
     failed: error,
-    // Denials and timeouts are explained in the user's language when the
-    // server says why; the raw message is the fallback.
+    // 服务器给出原因时，拒绝和超时会用用户的语言解释；
+    // 原始消息作为后备。
     denied: reasonCode
       ? t(`tool_calls.reason.${reasonCode}`, { server, defaultValue: error })
       : error,
@@ -120,7 +120,7 @@ export default function ToolCallStatus({
             {detail}
           </p>
         )}
-        {/* Personal credentials only exist for signed-in users (multi-user mode). */}
+        {/* 个人凭证只对已登录用户存在（多用户模式）。 */}
         {status === "credential_missing" && !!userFromStorage() && (
           <button
             type="button"

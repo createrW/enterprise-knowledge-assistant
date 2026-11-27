@@ -1,19 +1,19 @@
 /**
- * In-process, per-namespace write lock for the vector database.
+ * 向量数据库的进程内、按 namespace 划分的写锁。
  *
- * Every write to a namespace (append, delete, column change) runs through
- * `withNamespaceLock`, whoever the caller is: the background index worker,
- * synchronous embeds (chat attachments, browser extension) or document removal.
- * Writes to the same namespace therefore never race, while writes to different
- * namespaces and all embedding calls (which happen outside the lock) still run
- * concurrently.
+ * 对 namespace 的每次写入（追加、删除、列变更）都通过
+ * `withNamespaceLock` 执行，无论调用方是谁：后台索引 worker、
+ * 同步嵌入（聊天附件、浏览器扩展）还是文档移除。
+ * 因此对同一 namespace 的写入不会竞争，而对不同 namespace 的写入，
+ * 以及所有嵌入调用（发生在锁之外），
+ * 仍可并发运行。
  */
 
-/** @type {Map<string, Promise<void>>} namespace -> tail of its queue */
+/** @type {Map<string, Promise<void>>} namespace -> 其队列的尾部 */
 const tails = new Map();
 
 /**
- * Run `fn` once every earlier writer of `namespace` has finished.
+ * 等该 `namespace` 之前的所有写入者都完成后，再运行 `fn`。
  * @template T
  * @param {string} namespace
  * @param {() => Promise<T>} fn

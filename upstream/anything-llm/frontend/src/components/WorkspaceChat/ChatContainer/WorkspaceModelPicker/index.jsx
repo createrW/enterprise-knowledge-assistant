@@ -22,14 +22,14 @@ const PROVIDER_NAMES = {
 const providerName = (id) => PROVIDER_NAMES[id] ?? id;
 
 /**
- * Model picker of a workspace chat. It lists only the models the workspace
- * allows (its allowlist, or just the default model). A pick is kept in this
- * browser per workspace and applies to the next messages only: the workspace's
- * own settings never change. With a single allowed model it is a read-only label
- * that shows which model answers. Disabled while a response is streaming.
+ * 工作区聊天的模型选择器。只列出工作区
+ * 允许的模型（其白名单，或仅默认模型）。选择结果按工作区保存在
+ * 本浏览器中，只对之后的消息生效：工作区
+ * 自身的设置不会改变。只有一个允许的模型时，它是只读标签，
+ * 显示由哪个模型作答。响应流式输出期间禁用。
  * @param {Object} props
  * @param {string|null} props.workspaceSlug
- * @param {boolean} props.disabled - true while a response is streaming
+ * @param {boolean} props.disabled - 响应流式输出期间为 true
  */
 export default function WorkspaceModelPicker({
   workspaceSlug = null,
@@ -59,7 +59,7 @@ export default function WorkspaceModelPicker({
     if (!slug) return;
     const data = await Workspace.models(slug);
     setOptions(data);
-    // A pick the workspace no longer allows falls back to the default model.
+    // 工作区不再允许的选择会回退到默认模型。
     const stored = getModelChoice(slug);
     if (stored && data && !data.models.some((m) => sameModel(m, stored))) {
       setModelChoice(slug, null);
@@ -71,7 +71,7 @@ export default function WorkspaceModelPicker({
     load();
   }, [load]);
 
-  // The server refused the picked model: it was dropped, so show the default.
+  // 服务器拒绝了所选模型：它已被丢弃，因此显示默认模型。
   useEffect(() => {
     function onRefused(e) {
       if (e.detail?.workspaceSlug !== slug) return;
@@ -89,7 +89,7 @@ export default function WorkspaceModelPicker({
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  // Keyboard users land on the current model when the list opens.
+  // 列表打开时，键盘用户会落在当前模型上。
   useEffect(() => {
     if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
   }, [open]);

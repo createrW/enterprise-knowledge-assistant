@@ -102,18 +102,18 @@ const handledEvents = [
   "reportStreamEvent",
 ];
 
-/** Subprotocol offered before the session token when opening an agent socket. */
+/** 打开 agent socket 时，在会话 token 之前提供的子协议。 */
 const AGENT_SOCKET_PROTOCOL = "anythingllm.jwt";
 
 /**
- * Subprotocols for an agent socket: the session token rides along as the
- * second one, since a browser WebSocket cannot carry an Authorization header
- * and the token must stay out of the URL. The server echoes only the first.
+ * agent socket 的子协议：会话 token 作为第二个子协议一并发送，
+ * 因为浏览器的 WebSocket 无法携带 Authorization 请求头，
+ * 且 token 不能出现在 URL 中。服务端只回显第一个。
  * @returns {string[]}
  */
 export function agentSocketProtocols() {
   const token = window.localStorage.getItem(AUTH_TOKEN);
-  // A subprotocol must be an HTTP token; a JWT always is.
+  // 子协议必须是 HTTP token；JWT 一定满足。
   if (!token || !/^[A-Za-z0-9._~+-]+$/.test(token)) return [];
   return [AGENT_SOCKET_PROTOCOL, token];
 }
@@ -522,7 +522,7 @@ export default function handleSocketResponse(socket, event, setChatHistory) {
     ]);
   }
 
-  // Live status of an MCP tool call: one card per call, updated in place.
+  // MCP 工具调用的实时状态：每次调用一张卡片，原地更新。
   if (data.type === "toolCallStatus") {
     const call = data.content || {};
     if (!call.id) return;
@@ -537,7 +537,7 @@ export default function handleSocketResponse(socket, event, setChatHistory) {
         server: call.server,
         tool: call.tool,
         status: call.status,
-        // Not `error`: that marks a failed chat message.
+        // 不用 `error`：它表示聊天消息失败。
         toolError: call.error ?? null,
         reasonCode: call.reasonCode ?? null,
         timeoutMs: call.timeoutMs ?? null,

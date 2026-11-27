@@ -102,7 +102,7 @@ export default function WorkspaceFileRow({
           {middleTruncate(item.title, replaceJob ? 24 : 50)}
         </p>
         {replaceJob && (
-          // The current version stays active while its replacement is indexed.
+          // 替换版本完成索引之前，当前版本保持活动。
           <span className="ml-2 flex items-center gap-x-1.5">
             <span className="whitespace-nowrap px-1.5 py-0.5 rounded-full text-[11px] bg-green-500/20 text-green-300 light:text-green-700">
               {t("connectors.index.active")}

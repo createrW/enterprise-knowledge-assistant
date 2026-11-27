@@ -2,13 +2,12 @@ const { v4: uuidv4 } = require("uuid");
 const { safeJsonParse } = require("../http");
 
 /**
- * Per-workspace model allowlist (KTD9). A workspace's `allowedModels` is a JSON
- * list of `{provider, model}` choices its members may pick for a chat; an empty
- * list allows only the workspace default (`chatProvider`/`chatModel`). A pick
- * applies to one request only and is never written back to the workspace.
+ * 工作区级模型白名单（KTD9）。工作区的 `allowedModels` 是 JSON 列表，列出成员
+ * 在对话中可选的 `{provider, model}`；列表为空时只允许工作区默认模型
+ * （`chatProvider`/`chatModel`）。所选模型只对本次请求生效，绝不写回工作区。
  */
 
-/** Environment a provider needs before its models can be offered. */
+/** provider 的模型可供选择之前所需的环境变量。 */
 const PROVIDER_REQUIRED_ENV = {
   "generic-openai": ["GENERIC_OPEN_AI_BASE_PATH"],
   litellm: ["LITE_LLM_BASE_PATH"],
@@ -31,12 +30,12 @@ function isProviderConfigured(provider) {
   return !!required && required.every((key) => !!process.env[key]);
 }
 
-/** Providers whose models can be put on an allowlist. */
+/** 其模型可以加入白名单的 provider。 */
 function configuredProviders() {
   return Object.keys(PROVIDER_REQUIRED_ENV).filter(isProviderConfigured);
 }
 
-/** @returns {ModelChoice|null} a well-formed choice, or null */
+/** @returns {ModelChoice|null} 格式正确的选择，否则为 null */
 function asChoice(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const { provider, model } = value;
@@ -52,9 +51,8 @@ const sameChoice = (a, b) =>
   !!a && !!b && a.provider === b.provider && a.model === b.model;
 
 /**
- * Model the workspace answers with when no model is picked: its chatProvider
- * and chatModel, falling back to the system provider and that provider's
- * configured model.
+ * 未选择模型时工作区用来作答的模型：其 chatProvider 和 chatModel，缺省时回退
+ * 到系统 provider 及该 provider 已配置的模型。
  * @param {{chatProvider?: string|null, chatModel?: string|null}} workspace
  * @returns {ModelChoice|null}
  */
@@ -74,7 +72,7 @@ function defaultModelOf(workspace = {}) {
 }
 
 /**
- * The stored allowlist (as saved; may name providers no longer configured).
+ * 已存储的白名单（按保存时的原样；可能包含已不再配置的 provider）。
  * @returns {ModelChoice[]}
  */
 function storedAllowlist(workspace = {}) {
@@ -83,8 +81,7 @@ function storedAllowlist(workspace = {}) {
 }
 
 /**
- * Models members may pick right now: the allowlist entries whose provider is
- * configured, or only the default model when the allowlist is empty.
+ * 成员当前可选的模型：provider 已配置的白名单条目；白名单为空时只有默认模型。
  * @returns {ModelChoice[]}
  */
 function allowedModelsOf(workspace = {}) {
@@ -97,9 +94,9 @@ function allowedModelsOf(workspace = {}) {
 }
 
 /**
- * Validate the model a chat request picked.
+ * 校验对话请求所选的模型。
  * @param {object} workspace
- * @param {unknown} value - the request's `model` field
+ * @param {unknown} value - 请求的 `model` 字段
  * @returns {{status: 200, choice: ModelChoice|null} | {status: 400, error: string} | {status: 403, error: string, allowedModels: ModelChoice[]}}
  */
 function resolveModelChoice(workspace, value) {
@@ -123,13 +120,12 @@ function resolveModelChoice(workspace, value) {
 }
 
 /**
- * Validate the model a chat request picked. When the request must not go on it
- * is answered here, in the shape chat errors use: 400 for a malformed choice,
- * 403 for a model off the allowlist (with the models that are allowed).
+ * 校验对话请求所选的模型。请求不能继续时在此直接响应，沿用对话错误的格式：
+ * 选择格式错误返回 400，模型不在白名单内返回 403（并附上允许的模型）。
  * @param {import("express").Response} response
  * @param {object} workspace
- * @param {unknown} model - the request's `model` field
- * @returns {{choice: ModelChoice|null}|null} null when the request was answered
+ * @param {unknown} model - 请求的 `model` 字段
+ * @returns {{choice: ModelChoice|null}|null} 请求已被响应时为 null
  */
 function pickModelOrReject(response, workspace, model) {
   const picked = resolveModelChoice(workspace, model);
@@ -147,8 +143,7 @@ function pickModelOrReject(response, workspace, model) {
 }
 
 /**
- * The workspace a chat should resolve its LLM from: the picked model replaces
- * the workspace default for this request only.
+ * 对话用来解析 LLM 的工作区：所选模型只在本次请求中替换工作区默认模型。
  * @param {object} workspace
  * @param {ModelChoice|null} choice
  */
@@ -162,8 +157,8 @@ function withModelChoice(workspace, choice = null) {
 }
 
 /**
- * The chatProvider/chatModel a workspace update will leave, mirroring the
- * Workspace field validations and Workspace.update.
+ * 工作区更新后将保留的 chatProvider/chatModel，与 Workspace 的字段校验和
+ * Workspace.update 的行为保持一致。
  */
 function updatedDefaults(workspace = {}, updates = {}) {
   const has = (key) => Object.prototype.hasOwnProperty.call(updates, key);
@@ -187,16 +182,16 @@ function updatedDefaults(workspace = {}, updates = {}) {
 }
 
 /**
- * Check the model settings of a workspace update: who may change the allowlist,
- * its shape, its providers, and that the default model stays on a non-empty list.
- * @param {object} workspace - current workspace record
- * @param {object} updates - request body
- * @param {{isAdmin: boolean}} actor - whether the caller is an administrator (always true in single-user mode)
- * @returns {{status: number, code: string, params?: object, error: string}|null} null when the update may proceed
+ * 检查工作区更新中的模型设置：谁可以修改白名单、白名单的结构、其中的
+ * provider，以及默认模型在非空白名单中仍然存在。
+ * @param {object} workspace - 当前的工作区记录
+ * @param {object} updates - 请求体
+ * @param {{isAdmin: boolean}} actor - 调用方是否为管理员（单用户模式下始终为 true）
+ * @returns {{status: number, code: string, params?: object, error: string}|null} 更新可以继续时为 null
  */
 function checkModelSettingsUpdate(workspace = {}, updates = {}, { isAdmin }) {
-  // Forms send every field on each save: an allowlist equal to the stored one
-  // is not a change (and needs no administrator).
+  // 表单每次保存都会发送所有字段：与已存储内容相同的白名单不算变更
+  // （也不需要管理员权限）。
   const touchesList =
     Object.prototype.hasOwnProperty.call(updates, "allowedModels") &&
     (!Array.isArray(updates.allowedModels) ||
@@ -257,7 +252,7 @@ function checkModelSettingsUpdate(workspace = {}, updates = {}, { isAdmin }) {
   return null;
 }
 
-/** Normalized allowlist for storage (JSON text, or null for an empty list). */
+/** 用于存储的规范化白名单（JSON 文本；列表为空时为 null）。 */
 function serializeAllowlist(value) {
   if (!Array.isArray(value)) return null;
   const list = [];

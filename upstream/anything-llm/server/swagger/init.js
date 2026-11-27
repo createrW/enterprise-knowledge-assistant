@@ -80,8 +80,8 @@ swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {
     }
   }
 
-  // Every key-protected endpoint (documented with a 403) can also answer 401 in
-  // multi-user mode when the key is not bound to an active user.
+  // 所有受 key 保护的接口（文档中标注 403 的）在多用户模式下，
+  // 若 key 未绑定到活跃用户，也可能返回 401。
   for (const operations of Object.values(data.paths)) {
     for (const operation of Object.values(operations)) {
       if (!operation?.responses?.["403"] || operation.responses["401"])

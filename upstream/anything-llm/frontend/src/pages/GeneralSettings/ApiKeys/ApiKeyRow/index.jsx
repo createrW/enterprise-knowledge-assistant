@@ -6,8 +6,8 @@ import System from "@/models/system";
 import { useTranslation } from "react-i18next";
 
 /**
- * Secrets are only shown once, when a key is created. Listings show the
- * non-secret prefix so a key can still be recognised.
+ * 密钥只在创建时显示一次，列表只显示非机密的前缀，
+ * 以便仍能辨认某个 key。
  * @param {{secretPrefix?: string|null}} apiKey
  * @returns {string}
  */
@@ -58,7 +58,7 @@ export default function ApiKeyRow({
     <>
       <tr className="bg-transparent text-white text-opacity-80 text-xs font-medium border-b border-white/10">
         <td scope="row" className="px-4 py-3 align-middle">
-          {/* Long names wrap so the actions column stays in view. */}
+          {/* 长名称自动换行，使操作列始终可见。 */}
           <div className="max-w-[200px] break-words">
             {apiKey.name || t("api.row.unnamed")}
           </div>

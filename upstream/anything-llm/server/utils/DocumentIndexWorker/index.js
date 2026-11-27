@@ -13,15 +13,15 @@ class AttemptTimeoutError extends Error {
 }
 
 /**
- * Executes document index jobs one at a time inside the server process.
+ * 在服务进程内逐个执行文档索引任务。
  *
- * - The job table is the source of truth; progress events are only a live view.
- * - Before every attempt the vectors a previous attempt of the same job may have
- *   written (same target docId) are removed, so retries and restarts never leave
- *   duplicate or orphaned chunks.
- * - Each attempt has a hard timeout. A timed-out attempt is abandoned and its
- *   abort signal blocks any write it might still try to make later.
- * - A job whose document is removed while it runs never records that document.
+ * - 任务表是事实来源；进度事件只是实时视图。
+ * - 每次尝试之前，会先清除同一任务之前的尝试
+ *   可能已写入的向量（相同的目标 docId），
+ *   因此重试和重启都不会留下重复或孤立的 chunk。
+ * - 每次尝试都有硬超时。超时的尝试会被放弃，其 abort signal
+ *   会阻止它之后可能仍试图进行的任何写入。
+ * - 任务运行期间文档被移除时，该任务不会记录这个文档。
  */
 class DocumentIndexWorker {
   static #instance = null;
@@ -53,7 +53,7 @@ class DocumentIndexWorker {
     console.log(`\x1b[36m[DocumentIndexWorker]\x1b[0m ${text}`, ...args);
   }
 
-  /** Requeue jobs interrupted by a restart, then start the processing loop. */
+  /** 重新入队因重启而中断的任务，然后启动处理循环。 */
   async start() {
     if (this.running) return;
     const requeued = await DocumentIndexJob.requeueInterrupted();
@@ -69,7 +69,7 @@ class DocumentIndexWorker {
     await this.loopPromise;
   }
 
-  /** Called after enqueueing so new work starts without waiting for the next poll. */
+  /** 入队后调用，使新任务无需等待下一次轮询即可开始。 */
   wake() {
     this.wakeUp?.();
   }
@@ -95,7 +95,7 @@ class DocumentIndexWorker {
         try {
           await this.runJob(job);
         } catch (error) {
-          // Never let one job stop the loop (e.g. a transient database error).
+          // 绝不让单个任务停止循环（例如瞬时的数据库错误）。
           this.log(`Job ${job.id} stopped unexpectedly:`, error?.message);
           try {
             await DocumentIndexJob.markAttemptFailed(
@@ -126,8 +126,8 @@ class DocumentIndexWorker {
   }
 
   /**
-   * Run one claimed job to its next state.
-   * @param {object} job - a job in `processing` state (from `claimNext`)
+   * 将一个已领取的任务运行到下一个状态。
+   * @param {object} job - 处于 `processing` 状态的任务（来自 `claimNext`）
    */
   async runJob(job) {
     const { Workspace } = require("../../models/workspace");
@@ -192,8 +192,8 @@ class DocumentIndexWorker {
         });
       }
       case DocumentIndexJob.operations.replace: {
-        // The new version is embedded under its own docId while the old version
-        // keeps serving; only a successful embed swaps them (one transaction).
+        // 新版本以自己的 docId 嵌入，旧版本继续提供服务；
+        // 只有嵌入成功才会把两者互换（在一个事务中）。
         const recorded = await this.#recordedTarget(job);
         if (recorded) return recorded;
         await Document.removeVectors(workspace, job.targetDocId);
@@ -234,9 +234,9 @@ class DocumentIndexWorker {
   }
 
   /**
-   * Physical cleanup of a document that is no longer active in a workspace:
-   * its vectors, the text of stored citations (rewritten as tombstones) and, once
-   * no workspace uses the file any more, its vector cache.
+   * 对工作区中不再活动的文档做物理清理：
+   * 其向量、已存引用的文本（改写为墓碑），以及在没有任何工作区再使用该文件之后，
+   * 其向量缓存。
    */
   async #purge(job, workspace) {
     const { Document } = require("../../models/documents");
@@ -286,9 +286,9 @@ class DocumentIndexWorker {
   }
 
   /**
-   * An embed or replace that will not be retried leaves its target docId
-   * inactive; remove whatever its last attempt wrote (best effort, logged).
-   * The previous version of a replaced document is not touched.
+   * 不会再重试的嵌入或替换，会让其目标 docId 保持非活动状态；
+   * 清除其最后一次尝试写入的所有内容（尽力而为，并记录日志）。
+   * 被替换文档的旧版本不受影响。
    */
   async #discardTarget(job, workspace) {
     if (job.operation === DocumentIndexJob.operations.purge) return;
@@ -302,7 +302,7 @@ class DocumentIndexWorker {
     }
   }
 
-  /** Live progress for the existing embedding progress stream (SSE). */
+  /** 现有嵌入进度流（SSE）的实时进度。 */
   #progress(workspace, job) {
     const { emitProgress } = require("../EmbeddingWorkerManager");
     return (type, extra = {}) => {
@@ -337,13 +337,13 @@ class DocumentIndexWorker {
 }
 
 /**
- * Queue embeds of documents into a workspace and wake the worker. Returns right
- * away; callers report the jobs and clients follow them via the job status API
- * (or the live progress stream).
+ * 将文档嵌入工作区的任务入队并唤醒 worker。立即返回；
+ * 调用方上报这些任务，客户端通过任务状态 API
+ * （或实时进度流）跟踪它们。
  * @param {{id: number, slug: string}} workspace
  * @param {string[]} docpaths
  * @param {number|null} userId
- * @returns {Promise<object[]>} the jobs (existing active jobs are reused)
+ * @returns {Promise<object[]>} 这些任务（已存在的活动任务会被复用）
  */
 async function enqueueEmbeds(workspace, docpaths = [], userId = null) {
   const jobs = [];
@@ -370,9 +370,9 @@ async function enqueueEmbeds(workspace, docpaths = [], userId = null) {
 }
 
 /**
- * Queue the replacement of an active workspace document by an uploaded new
- * version. The upload is parsed now; embedding happens in the background and the
- * new version only becomes active (replacing the old one) once it fully succeeds.
+ * 将用上传的新版本替换工作区活动文档的任务入队。上传文件现在就解析；
+ * 嵌入在后台进行，新版本只有在完全成功后
+ * 才会成为活动版本（替换旧版本）。
  * @param {{id: number, slug: string}} workspace
  * @param {{replaces: string, file: {filename: string, originalname: string}, userId?: number|null}} params
  * @returns {Promise<{status: number, job?: object, document?: object, error?: string}>}

@@ -17,7 +17,7 @@ export default function WorkspaceAgentConfiguration({ workspace }) {
   const { t } = useTranslation();
   const { user } = useUser();
   const [settings, setSettings] = useState({});
-  // Why the last save was refused (e.g. an unknown MCP server).
+  // 上次保存被拒绝的原因（例如未知的 MCP 服务）。
   const [saveError, setSaveError] = useState(null);
   const [loading, setLoading] = useState(true);
 

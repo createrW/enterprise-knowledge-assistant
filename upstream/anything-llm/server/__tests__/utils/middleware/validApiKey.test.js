@@ -48,8 +48,8 @@ function setKey(apiKey) {
   ApiKey.findBySecret.mockResolvedValue(apiKey);
 }
 
-// An explicit `{ authorization: undefined }` must reach the middleware as a
-// missing header, so the default only applies when no options are passed.
+// 显式的 `{ authorization: undefined }` 必须作为缺失的请求头到达中间件，
+// 因此只有在没有传入选项时才应用默认值。
 function run(options = { authorization: "Bearer some-secret" }) {
   const { authorization } = options;
   const request = {

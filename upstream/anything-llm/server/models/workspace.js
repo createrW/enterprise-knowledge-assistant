@@ -108,13 +108,13 @@ const Workspace = {
       if (!value || typeof value !== "string") return null;
       return String(value);
     },
-    // Checked against the configured providers and the default model by
-    // checkModelSettingsUpdate before an update; stored normalized.
+    // 更新前由 checkModelSettingsUpdate 对照已配置的提供商和默认模型检查；
+    // 以规范化形式存储。
     allowedModels: (value) => {
       const { serializeAllowlist } = require("../utils/helpers/modelSelection");
       return serializeAllowlist(value);
     },
-    // Checked by checkMcpSettingsUpdate before an update; stored normalized.
+    // 更新前由 checkMcpSettingsUpdate 检查；以规范化形式存储。
     allowedMcpServers: (value) => {
       const { serializeMcpAllowlist } = require("../utils/MCP/access");
       return serializeMcpAllowlist(value);
@@ -220,8 +220,8 @@ const Workspace = {
       slug = this.slugify(`${name}-${slugSeed}`, { lower: true });
     }
 
-    // A workspace created with an allowlist must satisfy the same rules as an
-    // update: configured providers, and the default model on the list.
+    // 创建时带白名单的工作区必须满足与更新相同的规则：
+    // 提供商已配置，且默认模型在名单内。
     const {
       checkModelSettingsUpdate,
     } = require("../utils/helpers/modelSelection");
@@ -316,7 +316,7 @@ const Workspace = {
   },
 
   getWithUser: async function (user = null, clause = {}) {
-    if (!user) return null; // No identity, no membership: never fall back to an unscoped lookup.
+    if (!user) return null; // 没有身份就不是成员：绝不回退到不限定范围的查找。
     if ([ROLES.admin, ROLES.manager].includes(user.role))
       return this.get(clause);
 
@@ -443,7 +443,7 @@ const Workspace = {
     limit = null,
     orderBy = null
   ) {
-    if (!user) return []; // No identity, no membership: never fall back to an unscoped listing.
+    if (!user) return []; // 没有身份就不是成员：绝不回退到不限定范围的列表。
     if ([ROLES.admin, ROLES.manager].includes(user.role))
       return await this.where(clause, limit, orderBy);
 

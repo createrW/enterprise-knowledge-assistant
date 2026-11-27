@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Pinned documents are cited whole: they carry their docId (so the citation can
-// be opened) and none of the storage details of the document file.
+// 固定的文档会被完整引用：它们携带 docId（以便打开引用），
+// 且不含文档文件的任何存储细节。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");

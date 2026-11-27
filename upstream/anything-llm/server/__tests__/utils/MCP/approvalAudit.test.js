@@ -1,8 +1,8 @@
 /* eslint-env jest */
-// One MCP tool call end to end (KTD10): read-only tools run directly; tools that
-// change data are confirmed by the user in the web app and refused on the
-// developer API; every call leaves one audit record with its final status, and
-// web sessions get live status cards.
+// 一次完整的 MCP 工具调用（KTD10）：只读工具直接运行；会
+// 修改数据的工具需用户在 Web 应用中确认，在开发者 API 上则被拒绝；
+// 每次调用都会留下一条带最终状态的调用记录，
+// Web 会话会收到实时状态卡片。
 jest.mock("../../../utils/MCP/access", () => ({
   authorizeToolCall: jest.fn(async () => ({ allowed: true })),
   credentialHeadersFor: jest.fn(async () => ({
@@ -201,7 +201,7 @@ describe("confirmation payload", () => {
     const aibitat = fakeAibitat({
       decision: { approved: true, reason: "approved" },
     });
-    // Longer than the audit log keeps, so it must not be cut for the user.
+    // 比调用记录保留的长度更长，因此不得为用户截断。
     const comment = "已跟进".repeat(100);
     await run(layer, aibitat, "ticket_comment", {
       ticketId: "TKT-RD-1042",
@@ -268,7 +268,7 @@ describe("other outcomes", () => {
     const outcome = await run(layer, aibitat, "ticket_lookup");
     expect(outcome.status).toBe("timeout");
     expect(recorded()[0].status).toBe("timeout");
-    // The card can say how long the tool was given.
+    // 卡片可以说明该工具获得了多长时间。
     const [, card] = aibitat.socket.send.mock.calls.at(-1);
     expect(card).toMatchObject({ status: "timeout", timeoutMs: 5_000 });
   });
@@ -284,7 +284,7 @@ describe("other outcomes", () => {
       "denied"
     );
     expect(denied.requestToolApproval).not.toHaveBeenCalled();
-    // The card gets the reason code to explain it in the user's language.
+    // 卡片会拿到原因码，以便用用户的语言解释。
     const [, card] = denied.socket.send.mock.calls.at(-1);
     expect(card).toMatchObject({ status: "denied", reasonCode: "not_member" });
 

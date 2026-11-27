@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// PDF parsing records where every page starts in the joined document text, and an
-// uploaded PDF keeps its original file.
+// PDF 解析会记录每一页在拼接后的文档文本中的起始位置，
+// 上传的 PDF 会保留其原件。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -27,15 +27,15 @@ jest.mock("../../utils/tokenizer", () => ({
 const asPdf = require("../../processSingleFile/convert/asPDF");
 const PDFLoader = require("../../processSingleFile/convert/asPDF/PDFLoader");
 
-// PDFLoader loads pdf.js with a dynamic import(), which jest only supports behind
-// --experimental-vm-modules; the same pdf.js build is required directly instead.
+// PDFLoader 通过动态 import() 加载 pdf.js，而 jest 仅在 --experimental-vm-modules 下支持；
+// 因此改为直接 require 同一个 pdf.js 构建。
 jest.spyOn(PDFLoader.prototype, "getPdfJS").mockImplementation(async () => {
   const pdfjs = require("pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js");
   return { getDocument: pdfjs.getDocument, version: pdfjs.version };
 });
 
 /**
- * A minimal PDF with one text line per entry of each page (Helvetica, ASCII).
+ * 最小化的 PDF，每页的每个条目对应一行文本（Helvetica，ASCII）。
  * @param {string[][]} pages
  * @returns {Buffer}
  */
@@ -72,7 +72,7 @@ function makePdf(pages) {
 
 const PAGES = [
   ["Chapter one: on-call scope", "Marker PAGE-ONE-1111 starts here."],
-  [], // a page without text must not shift the page numbers that follow
+  [], // 没有文本的页不得影响其后的页码
   ["Chapter three: escalation", "Marker PAGE-THREE-3333 closes the book."],
 ];
 
@@ -102,7 +102,7 @@ describe("asPdf page offsets", () => {
     expect(data.pageContent.slice(third.start)).toMatch(
       /^Chapter three: escalation/
     );
-    // Every marker lies on the page whose range contains it.
+    // 每个标记都落在其范围包含它的那一页上。
     const markerOffset = data.pageContent.indexOf("PAGE-THREE-3333");
     expect(markerOffset).toBeGreaterThanOrEqual(third.start);
     expect(data.pageContent.indexOf("PAGE-ONE-1111")).toBeLessThan(third.start);

@@ -1,8 +1,8 @@
 /* eslint-env jest */
-// Removal and replacement of workspace documents (consistency policy): the
-// database change that makes a document (in)active happens in one transaction
-// together with job cancellation and purge scheduling; vectors are never deleted
-// inline by the request.
+// 工作区文档的移除与替换（一致性策略）：使文档变为活动或非活动的
+// 数据库变更与任务取消、清理调度在同一个事务中完成；
+// 向量绝不会在请求中被同步
+// 删除。
 
 jest.mock("../../utils/prisma", () => {
   const mockDb = { jobs: [], docs: [], nextId: 1, nextDocId: 1 };

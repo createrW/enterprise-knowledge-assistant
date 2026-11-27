@@ -1,6 +1,6 @@
 /* eslint-env jest */
-// Chunks know where they sit in the document text (never counting the chunk
-// header) and, for PDFs, which page they start on.
+// chunk 知道自己在文档文本中的位置（不计 chunk 头部），
+// 对 PDF 还知道从哪一页开始。
 const { TextSplitter } = require("../../../utils/TextSplitter");
 
 const paragraph = (marker) =>
@@ -22,7 +22,7 @@ describe("TextSplitter.splitTextWithOffsets", () => {
     for (const chunk of chunks) {
       expect(text.slice(chunk.start, chunk.end)).toBe(chunk.text);
     }
-    // Same chunks as the plain split, in document order.
+    // 与普通切分得到的 chunk 相同，按文档顺序排列。
     expect(chunks.map((chunk) => chunk.text)).toEqual(
       await splitter.splitText(text)
     );
@@ -71,8 +71,8 @@ describe("TextSplitter.splitTextWithOffsets", () => {
 });
 
 describe("page of a chunk", () => {
-  // Three pages joined like the collector does ("\n\n" between pages). Pages 2
-  // and 3 are short, so the splitter merges them into chunks across pages.
+  // 三页按收集器的方式拼接（页与页之间用 "\n\n"）。第 2 页
+  // 和第 3 页较短，所以切分器会把它们跨页合并成 chunk。
   const pages = [
     paragraph("P1-A") + paragraph("P1-B"),
     "P2: escalate after two missed pages.",
@@ -112,7 +112,7 @@ describe("page of a chunk", () => {
   it("pageAt uses the last page starting at or before the offset", () => {
     const offsets = [
       { page: 1, start: 0 },
-      { page: 3, start: 100 }, // page 2 had no text
+      { page: 3, start: 100 }, // 第 2 页没有文本
     ];
     expect(TextSplitter.pageAt(offsets, 0)).toBe(1);
     expect(TextSplitter.pageAt(offsets, 99)).toBe(1);

@@ -35,7 +35,7 @@ async function asPdf({
 
   console.log(`-- Working ${filename} --`);
   const pageContent = [];
-  // Where each page starts in the joined text, so chunks can be mapped to pages.
+  // 每一页在拼接文本中的起始位置，以便把 chunk 映射到页码。
   const pageOffsets = [];
   let offset = 0;
   let docs = await pdfLoader.load();
@@ -77,8 +77,8 @@ async function asPdf({
 
   const content = pageContent.join(PAGE_SEPARATOR);
   const id = v4();
-  // Library documents (not chat attachments) keep a page map, and uploads also
-  // keep their original file.
+  // 文档库中的文档（非聊天附件）保留页码映射，上传的文档还会
+  // 保留其原件。
   const isLibraryDocument = !options.parseOnly;
   const originalPath =
     isLibraryDocument && !options.absolutePath
@@ -86,7 +86,7 @@ async function asPdf({
       : null;
   const data = {
     id,
-    // The upload is removed after parsing; never record the server path.
+    // 解析后会删除上传文件；绝不记录服务器路径。
     url: "file://" + filename,
     title: metadata.title || filename,
     docAuthor:

@@ -117,7 +117,7 @@ function apiOpenAICompatibleEndpoints(app) {
       */
       try {
         const { messages = [], temperature, stream = false } = reqBody(request);
-        // The workspace named by `model`, resolved for a member of it.
+        // `model` 指定的工作区，按其成员身份解析。
         const workspace = response.locals.workspace;
 
         const userMessage = messages.pop();

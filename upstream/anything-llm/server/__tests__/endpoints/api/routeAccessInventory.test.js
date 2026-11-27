@@ -1,15 +1,15 @@
 /* eslint-env jest */
-// Inventory of every developer API route and the access level it must declare.
-// Adding, removing or re-levelling a /v1 route requires updating this list, so a
-// route can never ship without an explicit decision about who may call it.
+// 所有开发者 API 路由及其必须声明的访问级别清单。
+// 新增、删除或调整 /v1 路由的级别时都需要更新此清单，
+// 这样任何路由都不会在没有明确决定谁可以调用的情况下上线。
 
-// Some endpoint modules resolve storage paths at load time.
+// 部分 endpoint 模块在加载时解析存储路径。
 process.env.STORAGE_DIR = require("fs").mkdtempSync(
   require("path").join(require("os").tmpdir(), "route-inventory-")
 );
 
-// pkce-challenge (used by the MCP SDK's OAuth support) is ESM-only and cannot be
-// loaded by jest without --experimental-vm-modules.
+// pkce-challenge（MCP SDK 的 OAuth 支持所用）仅提供 ESM，
+// 没有 --experimental-vm-modules 时 jest 无法加载。
 jest.mock("pkce-challenge", () => ({
   default: async () => ({ code_verifier: "", code_challenge: "" }),
 }));
@@ -119,7 +119,7 @@ const EXPECTED_ACCESS = {
   "POST /v1/workspace/:slug/thread/:threadSlug/stream-chat": "self",
 };
 
-// Routes that intentionally take no API key at all (see the comment on the route).
+// 有意完全不需要 API key 的路由（见该路由上的注释）。
 const PUBLIC_EXEMPTIONS = ["GET /v1/system/env-dump"];
 
 function recordRoutes() {

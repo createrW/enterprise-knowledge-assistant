@@ -139,9 +139,9 @@ async function resolveMCPIdentity(fields, aibitat) {
 }
 
 /**
- * Run an MCP request with the identity headers available to `identityFetch`,
- * plus per-call headers such as the caller's own credential for a `per_user`
- * server (these win over config and identity headers of the same name).
+ * 运行 MCP 请求，使 `identityFetch` 可用身份 header，
+ * 以及按调用传入的 header，例如 `per_user` server 所用的调用者本人凭证
+ * （同名时优先于配置和身份 header）。
  * @template T
  * @param {{headers: Record<string, string>}|null} identity
  * @param {() => Promise<T>} fn

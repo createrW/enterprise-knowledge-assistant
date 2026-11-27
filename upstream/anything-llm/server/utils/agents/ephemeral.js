@@ -28,7 +28,7 @@ const {
 class EphemeralAgentHandler extends AgentHandler {
   /** @type {string|null} the unique identifier for the agent invocation */
   #invocationUUID = null;
-  /** @type {string|null} prefix of the API key that started the session (for the audit log) */
+  /** @type {string|null} 发起会话的 API key 的前缀（用于调用记录） */
   #apiKeyPrefix = null;
   /** @type {import("@prisma/client").workspaces|null} the workspace to use for the agent */
   #workspace = null;
@@ -566,7 +566,7 @@ class EphemeralAgentHandler extends AgentHandler {
           workspace_id: this.#workspace?.id ?? null,
           user_id: this.#userId || null,
         },
-        // Developer API / CLI: nobody can confirm a tool call that changes data.
+        // 开发者 API / CLI：没有人能确认会改动数据的 tool call。
         channel: "api",
         apiKeyPrefix: this.#apiKeyPrefix,
         log: this.log,

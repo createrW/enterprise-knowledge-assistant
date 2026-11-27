@@ -1,8 +1,8 @@
 /* eslint-env jest */
-// LanceDB provider against a real, temporary LanceDB: chunks carry their docId and
-// location (page, offsets), a document's chunks can be removed by docId (even
-// without document_vectors rows), and tables created before those columns existed
-// are upgraded on write.
+// 针对真实的临时 LanceDB 测试 LanceDB provider：chunk 携带其 docId 和
+// 位置（页码、偏移量），文档的 chunk 可以按 docId 移除（即使
+// 没有 document_vectors 行），并且在这些列出现之前创建的表
+// 会在写入时升级。
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -62,7 +62,7 @@ const doc = (docId, text) => ({
   url: "file://handbook.txt",
 });
 
-// Always read the latest table version (the provider writes through its own connection).
+// 始终读取最新的表版本（provider 通过自己的连接写入）。
 async function count(namespace, filter) {
   const client = await lancedb.connect(path.resolve(STORAGE_DIR, "lancedb"), {
     readConsistencyInterval: 0,
@@ -91,7 +91,7 @@ it("stores the docId on every chunk and removes a document's chunks by it", asyn
 
   expect(await count("ws-a", "docId = 'doc-1'")).toBeGreaterThan(0);
 
-  // Simulate an interrupted embed: chunks exist but their document_vectors rows do not.
+  // 模拟被中断的嵌入：chunk 存在，但其 document_vectors 行不存在。
   mockVectors.splice(
     0,
     mockVectors.length,
@@ -127,7 +127,7 @@ it("adds the chunk columns to tables created before they existed", async () => {
   );
   const written = await count("ws-legacy", "docId = 'doc-3'");
   expect(written).toBeGreaterThan(0);
-  expect(await count("ws-legacy", "docId IS NULL")).toBe(1); // the pre-existing chunk
+  expect(await count("ws-legacy", "docId IS NULL")).toBe(1); // 已存在的 chunk
 
   await provider.deleteDocumentFromNamespace("ws-legacy", "doc-3");
   expect(await count("ws-legacy")).toBe(1);
@@ -229,7 +229,7 @@ describe("chunk locations", () => {
   const {
     activeDocIdsForNamespace,
   } = require("../../../../utils/helpers/chat/sources");
-  // Three pages joined like the collector does, long enough for several chunks.
+  // 三页按收集器的方式拼接，长度足以产生多个 chunk。
   const pages = [1, 2, 3].map(
     (n) =>
       `Page ${n} marker PG-${n}. ` +
@@ -266,7 +266,7 @@ describe("chunk locations", () => {
     const chunks = await rows("ws-pages");
     expect(chunks.length).toBeGreaterThan(2);
     for (const chunk of chunks) {
-      // The stored text is header + body; offsets cover the body only.
+      // 存储的文本是头部 + 正文；偏移量只覆盖正文。
       expect(
         chunk.text.endsWith(pageContent.slice(chunk.chunkStart, chunk.chunkEnd))
       ).toBe(true);
@@ -298,7 +298,7 @@ describe("chunk locations", () => {
   });
 
   it("creates a table from a document without pages and accepts paged chunks later", async () => {
-    // Column types are inferred from the first rows: a TXT has no pages at all.
+    // 列类型由前几行推断：TXT 完全没有页码。
     await provider.addDocumentToNamespace(
       "ws-txt-first",
       doc("doc-txt", "plain text without pages"),
@@ -323,7 +323,7 @@ describe("chunk locations", () => {
   });
 
   it("never turns the page map or the original's path into chunk columns", async () => {
-    // Callers that pass the whole document file (page map and original included).
+    // 传入整个文档文件的调用方（包括页码映射和原件）。
     const result = await provider.addDocumentToNamespace(
       "ws-full-doc",
       {

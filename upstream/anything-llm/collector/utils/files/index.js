@@ -22,8 +22,8 @@ const directUploadsFolder =
     : path.resolve(process.env.STORAGE_DIR, `direct-uploads`);
 
 /**
- * The folder where the original uploaded files are kept, so citations can link
- * back to (and download) the file a document was parsed from.
+ * 保存已上传原件的文件夹，使引用可以链接回（并下载）
+ * 文档解析所来自的文件。
  */
 const originalsFolder =
   process.env.NODE_ENV === "development"
@@ -235,11 +235,11 @@ function normalizePath(filepath = "") {
 }
 
 /**
- * Keep a copy of an uploaded file as `originals/<documentId><extension>`.
- * The upload itself was already size-limited by the server.
- * @param {string} sourcePath - the uploaded file
- * @param {string} documentId - id of the document parsed from it
- * @returns {string|null} the copy's path relative to the storage folder, or null when it was not kept
+ * 将上传的文件保存一份副本，路径为 `originals/<documentId><extension>`。
+ * 上传本身已由服务器做过大小限制。
+ * @param {string} sourcePath - 上传的文件
+ * @param {string} documentId - 由它解析出的文档 id
+ * @returns {string|null} 副本相对存储文件夹的路径；未保存时为 null
  */
 function retainOriginal(sourcePath, documentId) {
   const extension = path.extname(sourcePath).toLowerCase();

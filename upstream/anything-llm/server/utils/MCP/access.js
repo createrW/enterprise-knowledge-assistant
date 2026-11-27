@@ -1,13 +1,13 @@
 const { safeJsonParse } = require("../http");
 
 /**
- * Who may use which MCP server, and with which credential (KTD10).
- * - A workspace (department) lists the MCP servers its members may use in
- *   `allowedMcpServers`; without a list it may use none.
- * - Servers in `per_user` credential mode get the calling user's own credential.
+ * 谁可以使用哪个 MCP server，以及使用哪份凭证（KTD10）。
+ * - 工作区（部门）在 `allowedMcpServers` 中列出其成员可使用的 MCP server；
+ *   没有列表则一个也不能用。
+ * - `per_user` 凭证模式的 server 使用调用者本人的凭证。
  */
 
-/** @returns {string[]} MCP server names the workspace may use */
+/** @returns {string[]} 工作区可使用的 MCP server 名称 */
 function allowedMcpServersOf(workspace = {}) {
   const list = safeJsonParse(workspace?.allowedMcpServers, []);
   return Array.isArray(list)
@@ -20,7 +20,7 @@ function isServerAllowed(workspace, serverName) {
   return allowedMcpServersOf(workspace).includes(serverName);
 }
 
-/** Normalized MCP allowlist for storage (JSON text, or null when empty). */
+/** 规范化后用于存储的 MCP 白名单（JSON 文本，为空时为 null）。 */
 function serializeMcpAllowlist(value) {
   if (!Array.isArray(value)) return null;
   const names = [
@@ -34,13 +34,13 @@ function serializeMcpAllowlist(value) {
 }
 
 /**
- * Check the MCP allowlist of a workspace update: a list of configured MCP
- * server names, changed by administrators only. Forms send every field on each
- * save, so a list equal to the stored one is not a change.
- * @param {object} workspace - current workspace record ({} when creating one)
- * @param {object} updates - request body
+ * 校验工作区更新中的 MCP 白名单：必须是已配置的 MCP server 名称列表，
+ * 且只有管理员可以修改。表单每次保存都会提交所有字段，
+ * 因此与已存储内容相同的列表不算修改。
+ * @param {object} workspace - 当前工作区记录（创建时为 {}）
+ * @param {object} updates - 请求体
  * @param {{isAdmin: boolean}} actor
- * @returns {{status: number, code: string, params?: object, error: string}|null} null when the update may proceed
+ * @returns {{status: number, code: string, params?: object, error: string}|null} 允许继续更新时为 null
  */
 function checkMcpSettingsUpdate(workspace = {}, updates = {}, { isAdmin }) {
   if (!Object.prototype.hasOwnProperty.call(updates, "allowedMcpServers"))
@@ -78,12 +78,12 @@ function checkMcpSettingsUpdate(workspace = {}, updates = {}, { isAdmin }) {
 }
 
 /**
- * Re-check on every tool call (membership and the allowlist can change during a
- * session) that the invocation's user may use the server in its workspace.
+ * 每次 tool call 都重新校验调用者能否在其工作区使用该 server
+ * （成员关系和白名单在会话期间可能变化）。
  * @param {{workspace_id?: number, workspace?: {id: number}, user_id?: number|null}} invocation
  * @param {string} serverName
  * @returns {Promise<{allowed: true, workspace: object, user: object|null} | {allowed: false, code: string, reason: string}>}
- *   `code` names the reason for clients that show it in the user's language.
+ *   `code` 标明原因，供客户端按用户语言展示。
  */
 async function authorizeToolCall(invocation, serverName) {
   const { Workspace } = require("../../models/workspace");
@@ -116,13 +116,13 @@ async function authorizeToolCall(invocation, serverName) {
 }
 
 /**
- * The header carrying the caller's own credential for a `per_user` server.
- * @param {{header: string, scheme: string|null}|null} credentialConfig - from MCPHypervisor.getCredentialConfig
+ * 携带调用者本人凭证的 header，用于 `per_user` server。
+ * @param {{header: string, scheme: string|null}|null} credentialConfig - 来自 MCPHypervisor.getCredentialConfig
  * @param {number|null} userId
  * @param {string} serverName
  * @returns {Promise<{headers: Record<string, string>|null, missing: boolean}>}
- *   headers null when the server needs no credential; missing when it needs one
- *   the user has not configured (the call must then not be sent).
+ *   server 不需要凭证时 headers 为 null；需要凭证但用户尚未配置时 missing 为 true
+ *   （此时不得发送该调用）。
  */
 async function credentialHeadersFor(credentialConfig, userId, serverName) {
   if (!credentialConfig) return { headers: null, missing: false };
@@ -137,9 +137,8 @@ async function credentialHeadersFor(credentialConfig, userId, serverName) {
 }
 
 /**
- * Servers a user may hold a credential for: `per_user` servers allowed in at
- * least one workspace the user belongs to.
- * @param {object|null} user - null in single-user mode
+ * 用户可持有凭证的 server：在用户所属的至少一个工作区中被允许的 `per_user` server。
+ * @param {object|null} user - 单用户模式下为 null
  * @returns {Promise<string[]>}
  */
 async function credentialServersFor(user) {

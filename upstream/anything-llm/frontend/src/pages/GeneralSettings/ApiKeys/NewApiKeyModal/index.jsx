@@ -24,16 +24,16 @@ async function createWithInstanceEndpoint(data) {
 }
 
 /**
- * Create an API key and show its secret exactly once.
- * The secret cannot be retrieved later, so closing before it was copied asks for
- * confirmation, and when the clipboard is unavailable the secret stays on screen
- * selected for manual copying.
+ * 创建 API key 并只显示一次其密钥。
+ * 密钥之后无法再取回，因此未复制就关闭时会要求确认；
+ * 剪贴板不可用时，密钥会保持选中并留在屏幕上，
+ * 供手动复制。
  * @param {Object} props
  * @param {() => void} props.closeModal
- * @param {() => void} [props.onSuccess] - called once the key exists
+ * @param {() => void} [props.onSuccess] - key 创建成功后调用
  * @param {(data: {name: string, userId?: number}) => Promise<{apiKey: object|null, error: string|null}>} [props.createKey]
- *   defaults to the instance endpoint (admin in multi-user mode, system otherwise)
- * @param {{id: number, username: string}[]|null} [props.owners] - lets admins issue the key to another user
+ *   默认使用当前实例的端点（多用户模式下为 admin 端点，否则为 system 端点）
+ * @param {{id: number, username: string}[]|null} [props.owners] - 让管理员可以把 key 签发给其他用户
  */
 export default function NewApiKeyModal({
   closeModal,
@@ -52,8 +52,8 @@ export default function NewApiKeyModal({
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    // React bubbles events through portals: keep this submit from reaching a form
-    // the modal was opened from (e.g. the account settings form).
+    // React 会让事件穿过 portal 冒泡：避免此次提交触达打开该模态框的表单
+    // （例如账号设置表单）。
     e.stopPropagation();
     // 在途期间拒绝重复提交，否则会生成明文丢失的孤儿密钥。
     if (creating) return;

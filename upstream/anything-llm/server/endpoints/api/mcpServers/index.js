@@ -4,8 +4,8 @@ const { reqBody } = require("../../../utils/http");
 const { apiAccess } = require("../../../utils/middleware/apiAccess");
 
 /**
- * Server configs can hold credentials in env vars and HTTP headers. Only report
- * which keys are set, never their values.
+ * 服务器配置的环境变量和 HTTP headers 中可能包含凭证。只报告哪些 key 已设置，
+ * 绝不返回它们的值。
  */
 function apiMCPServerEndpoints(app) {
   if (!app) return;

@@ -278,8 +278,8 @@ function workspaceEndpoints(app) {
           response.locals?.user?.id
         );
 
-        // Additions are embedded by the background index worker: respond with
-        // the queued jobs right away instead of waiting for the embedder.
+        // 新增的文档由后台索引 worker 嵌入：立即返回已入队的任务，
+        // 而不是等待嵌入完成。
         const jobs = await enqueueEmbeds(
           currWorkspace,
           adds,
@@ -298,8 +298,8 @@ function workspaceEndpoints(app) {
 
   workspaceDocumentEndpoints(app);
 
-  // Models members may pick for a chat (the workspace allowlist, or only the
-  // default model), plus what the allowlist editor needs.
+  // 成员在对话中可选择的模型（工作区白名单，或仅默认模型），
+  // 以及白名单编辑器所需的信息。
   app.get(
     "/workspace/:slug/models",
     [validatedRequest, flexUserRoleValid([ROLES.all]), validWorkspaceSlug],
@@ -922,7 +922,7 @@ function workspaceEndpoints(app) {
         );
 
         const document = documents[0];
-        // Embedding runs in the background index worker; follow the job for the outcome.
+        // 嵌入在后台索引 worker 中运行；通过跟踪该任务获知结果。
         const [job] = await enqueueEmbeds(
           currWorkspace,
           [document.location],
@@ -1108,8 +1108,8 @@ function workspaceEndpoints(app) {
           return;
         }
 
-        // Embeds are index jobs now: removing a file from the queue cancels its
-        // job if it has not started yet.
+        // 嵌入现在是索引任务：从队列中移除文件时，
+        // 若其任务尚未开始则取消该任务。
         const { cancelled } = await DocumentIndexJob.cancelQueued(
           workspace.id,
           filename

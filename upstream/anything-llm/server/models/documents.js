@@ -84,18 +84,18 @@ const Document = {
   },
 
   /**
-   * Embed one parsed document into a workspace under `docId` and record it as an
-   * active workspace document. Shared by the synchronous `addDocuments` path and
-   * the background DocumentIndexWorker.
+   * 把一个已解析的文档以 `docId` 嵌入工作区，并记录为
+   * 工作区的活动文档。由同步的 `addDocuments` 路径和
+   * 后台 DocumentIndexWorker 共用。
    *
    * @param {import("@prisma/client").workspaces} workspace
-   * @param {string} docpath - location of the parsed document JSON
+   * @param {string} docpath - 已解析文档 JSON 的位置
    * @param {Object} [options]
-   * @param {string} [options.docId] - id to write the document under (pre-assigned by index jobs)
-   * @param {AbortSignal|null} [options.signal] - aborts before any write once triggered
-   * @param {(() => Promise<boolean>)|null} [options.persist] - writes the workspace_documents
-   *   record instead of the default create; returns false when the document must not be
-   *   recorded (e.g. its index job was cancelled), in which case its vectors are removed
+   * @param {string} [options.docId] - 写入文档所用的 id（由索引任务预先分配）
+   * @param {AbortSignal|null} [options.signal] - 触发后在任何写入之前中止
+   * @param {(() => Promise<boolean>)|null} [options.persist] - 代替默认的 create 写入 workspace_documents
+   *   记录；返回 false 表示该文档不得被记录
+   *   （例如其索引任务已取消），此时会删除它的向量
    * @returns {Promise<{document: object|null, error: string|null, retryable: boolean, cancelled?: boolean}>}
    */
   embedDocument: async function (
@@ -112,7 +112,7 @@ const Document = {
     } catch (error) {
       console.error(error.message);
     }
-    // A missing or unreadable source will not fix itself: never retried.
+    // 源文件缺失或无法读取不会自行恢复：永不重试。
     if (!data)
       return {
         document: null,
@@ -120,8 +120,8 @@ const Document = {
         retryable: false,
       };
 
-    // The page map and the original's location stay in the document file: they
-    // are neither workspace document metadata nor vector metadata.
+    // 页码映射和原件的位置保留在文档文件中：它们既不是工作区文档元数据，
+    // 也不是向量元数据。
     const {
       pageOffsets = null,
       originalPath: _originalPath,
@@ -193,11 +193,11 @@ const Document = {
   },
 
   /**
-   * Remove every vector written for `docId` in the workspace namespace, plus its
-   * document_vectors rows. Safe to call for documents that were never recorded.
+   * 删除工作区 namespace 中为 `docId` 写入的所有向量，以及其
+   * document_vectors 行。对从未被记录的文档调用也是安全的。
    * @param {import("@prisma/client").workspaces} workspace
    * @param {string} docId
-   * @returns {Promise<boolean>} false when the vector database refused the delete
+   * @returns {Promise<boolean>} 向量数据库拒绝删除时为 false
    */
   removeVectors: async function (workspace, docId) {
     const VectorDb = getVectorDbClass();
@@ -298,13 +298,13 @@ const Document = {
   },
 
   /**
-   * Remove documents from a workspace.
+   * 从工作区移除文档。
    *
-   * In one transaction: index jobs still working on the document are cancelled,
-   * the workspace_documents record is deleted (from now on retrieval, context
-   * backfill and citations treat the document as gone) and a high-priority purge
-   * job is queued to delete its vectors. Physical cleanup is retried by the index
-   * worker until it succeeds; a background embed can never bring the document back.
+   * 在一个事务中：仍在处理该文档的索引任务被取消，
+   * 删除 workspace_documents 记录（此后检索、上下文补全和引用
+   * 都视该文档为已不存在），并排入一个高优先级的清理任务来删除其向量。
+   * 物理清理由索引 worker 重试直至成功；后台嵌入
+   * 不可能让该文档复活。
    */
   removeDocuments: async function (workspace, removals = [], userId = null) {
     if (removals.length === 0) return;
@@ -466,8 +466,8 @@ const Document = {
           error: `No valid workspaces found for slugs: ${slugs.join(", ")}`,
         };
 
-      // Embedding runs in the background index worker, one document at a time
-      // (the first embed fills the vector cache, making the following ones cheap).
+      // 嵌入在后台索引 worker 中逐个文档运行
+      // （第一次嵌入会填充向量缓存，使后续嵌入成本很低）。
       const { enqueueEmbeds } = require("../utils/DocumentIndexWorker");
       const jobs = [];
       for (const workspace of workspaces)

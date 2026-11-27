@@ -190,10 +190,10 @@ class TextSplitter {
   }
 
   /**
-   * Split like `splitText`, also returning where each chunk sits in the document
-   * text. Offsets cover the document text only (never the chunk header), so
-   * `documentText.slice(start, end)` is the chunk without its header.
-   * `start`/`end` are null for a chunk that cannot be located in the text.
+   * 与 `splitText` 一样切分，同时返回每个 chunk 在文档文本中的位置。
+   * 偏移量只针对文档文本（不含 chunk 头），因此
+   * `documentText.slice(start, end)` 即不含头部的 chunk。
+   * 无法在文本中定位的 chunk，其 `start`/`end` 为 null。
    * @param {string} documentText
    * @returns {Promise<{text: string, start: number|null, end: number|null}[]>}
    */
@@ -202,8 +202,8 @@ class TextSplitter {
   }
 
   /**
-   * Page that holds a document offset: the last page starting at or before it.
-   * @param {{page: number, start: number}[]|null} pageOffsets - from the collector, in page order
+   * 包含某个文档偏移量的页：起始位置不晚于该偏移量的最后一页。
+   * @param {{page: number, start: number}[]|null} pageOffsets - 来自 collector，按页顺序
    * @param {number} offset
    * @returns {number|null}
    */
@@ -218,8 +218,8 @@ class TextSplitter {
   }
 
   /**
-   * Location fields stored with a chunk: `chunkStart`/`chunkEnd` (document text
-   * offsets) and `page` (page of the chunk start). Unknown values are left out.
+   * 随 chunk 一起存储的位置字段：`chunkStart`/`chunkEnd`（文档文本
+   * 偏移量）和 `page`（chunk 起点所在页）。未知的值会被省略。
    * @param {{start: number|null, end: number|null}} chunk
    * @param {{page: number, start: number}[]|null} pageOffsets
    * @returns {{chunkStart?: number, chunkEnd?: number, page?: number}}
@@ -261,8 +261,8 @@ class RecursiveSplitter {
   async _splitTextWithOffsets(documentText) {
     const chunks = await this.engine.splitText(documentText);
     const located = [];
-    // Chunks come in document order and only overlap at their edges, so each one
-    // is searched for after the start of the previous one.
+    // chunk 按文档顺序排列，且只在边缘重叠，所以每个 chunk
+    // 都从上一个 chunk 的起点之后开始查找。
     let previousStart = -1;
     for (const chunk of chunks) {
       if (!chunk) continue;

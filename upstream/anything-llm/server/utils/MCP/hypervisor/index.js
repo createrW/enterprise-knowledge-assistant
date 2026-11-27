@@ -24,10 +24,10 @@ const {
  */
 
 /**
- * Credential mode of a server definition (`anythingllm.credential`). The only
- * mode is `per_user`: every tool call carries the calling user's own credential
- * in `header`, prefixed with `scheme` (e.g. "Authorization: Bearer <credential>").
- * @param {object} server - server definition from the MCP config file
+ * server 定义的凭证模式（`anythingllm.credential`）。目前只有 `per_user`：
+ * 每次 tool call 都在 `header` 中携带调用者本人的凭证，并加上 `scheme` 前缀
+ * （例如 "Authorization: Bearer <credential>"）。
+ * @param {object} server - 来自 MCP 配置文件的 server 定义
  * @returns {{mode: "per_user", header: string, scheme: string|null}|null}
  */
 function credentialConfigOf(server = {}) {
@@ -286,9 +286,9 @@ class MCPHypervisor {
   }
 
   /**
-   * How tool calls to a server are authenticated (`anythingllm.credential`).
+   * 对 server 的 tool call 如何认证（`anythingllm.credential`）。
    * @param {string} serverName
-   * @returns {{mode: "per_user", header: string, scheme: string|null}|null} null when the server needs no per-user credential
+   * @returns {{mode: "per_user", header: string, scheme: string|null}|null} server 不需要按用户凭证时为 null
    */
   getCredentialConfig(serverName) {
     const config = this.mcpServerConfigs.find((s) => s.name === serverName);
@@ -296,9 +296,9 @@ class MCPHypervisor {
   }
 
   /**
-   * Tools of a server that run without confirmation (`anythingllm.readOnlyTools`).
-   * Kept by the server config, not taken from the tools' own annotations, which
-   * are only hints from the MCP server.
+   * server 中无需确认即可运行的工具（`anythingllm.readOnlyTools`）。
+   * 以 server 配置为准，不采用工具自身的 annotations，
+   * 因为那只是 MCP server 给出的提示。
    * @param {string} serverName
    * @returns {string[]}
    */
@@ -492,7 +492,7 @@ class MCPHypervisor {
         throw new Error(
           `MCP server "${name}": anythingllm.credential.mode must be "per_user"`
         );
-      // A stdio server is one shared process: it cannot get a credential per call.
+      // stdio server 是一个共享进程，无法为每次调用单独提供凭证。
       if (type !== "http")
         throw new Error(
           `MCP server "${name}": per_user credentials need an HTTP (sse or streamable) server`

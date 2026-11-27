@@ -25,9 +25,9 @@ jest.mock("../../../models/user", () => ({
   },
 }));
 
-// Department authorization and per-user credentials (utils/MCP/access) are
-// covered by credentials.test.js; here every call is allowed and needs none.
-// Tool calls are audited (models/toolCallLog, see approvalAudit.test.js).
+// 部门授权与按用户凭证（utils/MCP/access）由
+// credentials.test.js 覆盖；这里所有调用都被放行且不需要凭证。
+// 工具调用会被记录（models/toolCallLog，见 approvalAudit.test.js）。
 jest.mock("../../../models/toolCallLog", () => ({
   ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
 }));
@@ -176,7 +176,7 @@ describe("MCP identity forwarding", () => {
               "X-API-KEY": "static",
               "X-AnythingLLM-Username": "spoofed",
             },
-            // Tools not declared read-only need user confirmation (KTD10).
+            // 未声明为只读的工具需要用户确认（KTD10）。
             anythingllm: { readOnlyTools: ["whoami"], ...anythingllm },
           },
         },

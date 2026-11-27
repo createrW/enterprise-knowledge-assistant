@@ -8,9 +8,9 @@ const {
 } = require("../utils/middleware/multiUserProtected");
 
 /**
- * The audit log of MCP tool calls (KTD10). Users read only their own records;
- * administrators read everyone's (filtered by user and status), or only their
- * own with `scope=mine`.
+ * MCP 工具调用的调用记录（KTD10）。用户只能读取自己的记录；
+ * 管理员可读取所有人的记录（可按用户和状态过滤），
+ * 或用 `scope=mine` 只读取自己的记录。
  */
 function toolCallLogEndpoints(app) {
   if (!app) return;

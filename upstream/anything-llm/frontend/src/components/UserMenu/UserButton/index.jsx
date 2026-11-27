@@ -45,8 +45,8 @@ export default function UserButton() {
     setShowMenu(false);
   };
 
-  // Other parts of the app (e.g. a "credential missing" tool card) can open
-  // the account settings at one of its sections.
+  // 应用的其他部分（例如“缺少凭证”的工具卡片）可以
+  // 打开账户设置并定位到其中某个分区。
   useEffect(() => {
     const openAt = (event) => {
       setAccountSection(event.detail?.section ?? null);
