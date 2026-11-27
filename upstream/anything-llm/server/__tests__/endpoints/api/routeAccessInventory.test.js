@@ -108,6 +108,8 @@ const EXPECTED_ACCESS = {
   "GET /v1/workspace/:slug/documents/:docId/content": "member",
   "GET /v1/workspace/:slug/documents/:docId/original": "member",
   "POST /v1/workspace/:slug/replace-document": "admin",
+  "POST /v1/workspace/:slug/index-jobs/:id/retry": "admin",
+  "GET /v1/workspace/:slug/models": "member",
 
   "POST /v1/workspace/:slug/thread/new": "member",
   "POST /v1/workspace/:slug/thread/:threadSlug/update": "self",

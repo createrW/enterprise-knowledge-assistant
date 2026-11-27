@@ -171,3 +171,47 @@ test("嵌入进行中删除文档：删除立即生效，worker 放弃写入并�
   assert.equal((await workspaceDocs()).some((d) => d.docpath === docpath), false);
   assert.equal((await search(marker)).some((r) => r.text.includes(marker)), false, "已删除文档的 chunk 不应被检索到");
 });
+
+test("/v1 重试失败任务：管理员 key 重试后任务成功；员工 key 返回 403；未知工作区 404；其他工作区的任务不可重试", { timeout: 240_000 }, async () => {
+  await mockFaults("a", { target: "embeddings", failNext: 5 });
+  const [job] = await enqueue([await newDocument(nonce("IDX-V1RETRY").toUpperCase())]);
+  const failed = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed"), 120_000);
+  assert.equal(failed.status, "failed");
+  await clearMockFaults("a");
+
+  const route = (slug) => `/v1/workspace/${slug}/index-jobs/${job.id}/retry`;
+  const aliceKey = await adminGenerateApiKey(adminToken, nonce("idx-alice"), await userIdOf(adminToken, "alice"));
+  const other = await createWorkspace(adminToken, nonce("idx-other"));
+  try {
+    // 成员 key 即使属于该工作区也只能得到 403，任务保持 failed
+    const member = await api("POST", route(workspace.slug), { apiKey: aliceKey.secret });
+    assert.equal(member.status, 403);
+
+    const unknown = await api("POST", route(nonce("no-such-workspace")), { apiKey: adminKey });
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.data.job, null);
+
+    // 任务只能经由它所属的工作区重试
+    const crossed = await api("POST", route(other.slug), { apiKey: adminKey });
+    assert.equal(crossed.status, 400);
+    assert.equal(crossed.data.job, null);
+    const stillFailed = (await api("GET", `/v1/workspace/${workspace.slug}/index-jobs`, { apiKey: adminKey })).data.jobs.find(
+      (j) => j.id === job.id
+    );
+    assert.equal(stillFailed.status, "failed");
+
+    const retry = await api("POST", route(workspace.slug), { apiKey: adminKey });
+    assert.equal(retry.status, 200, retry.text);
+    assert.equal(retry.data.job.id, job.id);
+    assert.equal(retry.data.error, null);
+    const retried = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed"));
+    assert.equal(retried.status, "succeeded");
+
+    // 已成功的任务不能再次重试
+    const again = await api("POST", route(workspace.slug), { apiKey: adminKey });
+    assert.equal(again.status, 400);
+  } finally {
+    await adminDeleteApiKey(adminToken, aliceKey.id);
+    await deleteWorkspace(adminToken, other.slug);
+  }
+});

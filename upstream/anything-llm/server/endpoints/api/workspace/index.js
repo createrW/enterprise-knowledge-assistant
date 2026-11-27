@@ -35,6 +35,7 @@ const {
 } = require("../../../utils/middleware/workspaceDeletionProtection");
 
 const { apiWorkspaceDocumentEndpoints } = require("./documents");
+const { apiWorkspaceModelEndpoints } = require("./models");
 
 function apiWorkspaceEndpoints(app) {
   if (!app) return;
@@ -963,6 +964,7 @@ function apiWorkspaceEndpoints(app) {
   );
 
   apiWorkspaceDocumentEndpoints(app);
+  apiWorkspaceModelEndpoints(app);
 
   app.post(
     "/v1/workspace/:slug/vector-search",

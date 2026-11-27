@@ -3114,6 +3114,117 @@
         }
       }
     },
+    "/v1/workspace/{slug}/index-jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Retry a failed indexing job of a workspace. The job goes back to the queue with its attempts reset; follow it through the index-jobs endpoint. Only failed jobs can be retried.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Id of the failed indexing job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "job": {
+                      "id": 12,
+                      "workspaceId": 1,
+                      "docpath": "custom-documents/handbook.pdf-uuid.json",
+                      "operation": "embed",
+                      "targetDocId": "uuid",
+                      "status": "queued",
+                      "attempts": 0,
+                      "maxAttempts": 3,
+                      "hasError": false
+                    },
+                    "error": null
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The job does not exist in this workspace, is not failed, or its document is already being indexed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "job": null,
+                    "error": "Only failed jobs can be retried."
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/v1/workspace/{slug}/index-jobs": {
       "get": {
         "tags": [
@@ -3394,6 +3505,98 @@
           },
           "404": {
             "description": "The document or its original does not exist, the document is not active in the workspace, or the API key's user cannot access the workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/v1/workspace/{slug}/models": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "description": "Models that may be chosen for chats in a workspace: its allowlist, or only the default model when no allowlist is set. The model passed to the chat, stream-chat and thread chat endpoints must be one of the listed items, otherwise the request is refused with 403 and the allowed models.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unique slug of workspace"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "example": {
+                    "default": {
+                      "provider": "generic-openai",
+                      "model": "ckb-alpha"
+                    },
+                    "models": [
+                      {
+                        "provider": "generic-openai",
+                        "model": "ckb-alpha",
+                        "default": true
+                      },
+                      {
+                        "provider": "litellm",
+                        "model": "ckb-beta",
+                        "default": false
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace does not exist, or the API key's user cannot access it.",
             "content": {
               "application/json": {
                 "schema": {

@@ -9,6 +9,8 @@ const {
 const { enqueueReplacement } = require("../../../utils/DocumentIndexWorker");
 const { handleAPIFileUpload } = require("../../../utils/files/multer");
 const { DocumentIndexJob } = require("../../../models/documentIndexJob");
+const { DocumentIndexWorker } = require("../../../utils/DocumentIndexWorker");
+const { EventLogs } = require("../../../models/eventLogs");
 const {
   DOCUMENT_NOT_FOUND,
   canAccessDocument,
@@ -96,6 +98,110 @@ function apiWorkspaceDocumentEndpoints(app) {
           error: null,
           job: result.job,
           document: result.document,
+        });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.post(
+    "/v1/workspace/:slug/index-jobs/:id/retry",
+    apiAccess.admin,
+    async (request, response) => {
+      /*
+      #swagger.tags = ['Workspaces']
+      #swagger.description = 'Retry a failed indexing job of a workspace. The job goes back to the queue with its attempts reset; follow it through the index-jobs endpoint. Only failed jobs can be retried.'
+      #swagger.parameters['slug'] = {
+          in: 'path',
+          description: 'Unique slug of workspace',
+          required: true,
+          type: 'string'
+      }
+      #swagger.parameters['id'] = {
+          in: 'path',
+          description: 'Id of the failed indexing job',
+          required: true,
+          type: 'integer'
+      }
+      #swagger.responses[200] = {
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                job: {
+                  id: 12,
+                  workspaceId: 1,
+                  docpath: "custom-documents/handbook.pdf-uuid.json",
+                  operation: "embed",
+                  targetDocId: "uuid",
+                  status: "queued",
+                  attempts: 0,
+                  maxAttempts: 3,
+                  hasError: false
+                },
+                error: null
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[400] = {
+        description: "The job does not exist in this workspace, is not failed, or its document is already being indexed.",
+        content: {
+          "application/json": {
+            schema: {
+              type: 'object',
+              example: {
+                job: null,
+                error: "Only failed jobs can be retried."
+              }
+            }
+          }
+        }
+      }
+      #swagger.responses[404] = {
+        description: "The workspace does not exist.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
+      #swagger.responses[403] = {
+        schema: {
+          "$ref": "#/definitions/InvalidAPIKey"
+        }
+      }
+      */
+      try {
+        const workspace = await Workspace.get({
+          slug: String(request.params.slug),
+        });
+        if (!workspace)
+          return response
+            .status(404)
+            .json({ job: null, error: "Workspace not found." });
+
+        const { job, error } = await DocumentIndexJob.retry(
+          request.params.id,
+          workspace.id
+        );
+        if (!job) return response.status(400).json({ job: null, error });
+
+        DocumentIndexWorker.instance().wake();
+        await EventLogs.logEvent(
+          "document_index_job_retried",
+          {
+            jobId: job.id,
+            docpath: job.docpath,
+            workspaceName: workspace.name,
+          },
+          apiUser(response)?.id ?? null
+        );
+        response.status(200).json({
+          job: DocumentIndexJob.present(job, { includeErrors: true }),
+          error: null,
         });
       } catch (e) {
         console.error(e.message, e);

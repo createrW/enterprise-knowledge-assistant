@@ -217,3 +217,37 @@ test("管理员移除模型后，持有旧选择的员工得到 403 和新的允
   assert.deepEqual(data.allowedModels, [A]);
   assert.deepEqual(await servedBy(marker), { a: [], b: [] });
 });
+
+test("/v1 模型发现：员工只得到本部门工作区的可选模型和默认模型，不含白名单与服务商列表", async () => {
+  // 前面的用例可能改过白名单，这里重置为 [A, B] 后再断言
+  const saved = await api("POST", `/workspace/${rd.slug}/update`, {
+    token: adminToken,
+    json: { allowedModels: [A, B] },
+  });
+  assert.equal(saved.status, 200, saved.text);
+
+  const mine = await api("GET", `/v1/workspace/${rd.slug}/models`, { apiKey: aliceKey.secret });
+  assert.equal(mine.status, 200, mine.text);
+  assert.deepEqual(Object.keys(mine.data).sort(), ["default", "models"]);
+  assert.deepEqual(mine.data.default, A);
+  assert.deepEqual(mine.data.models, [
+    { ...A, default: true },
+    { ...B, default: false },
+  ]);
+
+  const theirs = await api("GET", `/v1/workspace/${fin.slug}/models`, { apiKey: bobKey.secret });
+  assert.equal(theirs.status, 200);
+  assert.deepEqual(theirs.data.models, [{ ...A, default: true }]);
+  assert.equal("allowlist" in theirs.data, false);
+  assert.equal("providers" in theirs.data, false);
+
+  const crossed = await api("GET", `/v1/workspace/${fin.slug}/models`, { apiKey: aliceKey.secret });
+  assert.equal(crossed.status, 404);
+
+  // 列出的每一项都能直接用于 /v1 聊天
+  const marker = `V1LISTED${tag}`;
+  const chat = await v1Chat(aliceKey.secret, rd.slug, `listed ${marker}`, {
+    model: { provider: mine.data.models[1].provider, model: mine.data.models[1].model },
+  });
+  assert.equal(chat.status, 200, chat.text);
+});
