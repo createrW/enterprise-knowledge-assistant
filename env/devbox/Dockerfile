@@ -22,6 +22,12 @@ RUN groupadd -g ${DEV_GID} dev 2>/dev/null || true \
  && mkdir -p /workspace /research \
  && chown -R ${DEV_UID}:${DEV_GID} /workspace /research
 
+# 仓库经 virtiofs 挂载为 /workspace，文件属主随发起查询的进程变化：经 docker exec 进入容器后的
+# 大约 1 秒内，/workspace 显示为 root 属主，此时运行 git 会报 dubious ownership。
+# 这个容器只挂载本仓库，所以在系统级配置里声明信任它，容器内的 git 不再依赖调用方另带配置。
+# 经过见 docs/solutions/integration-issues/spec-first-closeout-helpers-in-ckb-devbox.md。
+RUN git config --system --add safe.directory /workspace
+
 # 所有包管理器缓存与"全局"前缀都落在容器内用户目录（由命名卷持久化），不会写到主机
 ENV npm_config_cache=/home/dev/.npm \
     npm_config_prefix=/home/dev/.npm-global \

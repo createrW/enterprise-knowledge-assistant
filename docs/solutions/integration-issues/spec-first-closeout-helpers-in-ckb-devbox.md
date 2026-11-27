@@ -31,10 +31,10 @@ source_refs:
   - "env/bin/vm-up:7（ckb VM 使用 vz，仓库以 virtiofs 挂载）"
   - "env/compose.yml:23（仓库挂载为 devbox 内的 /workspace）"
   - "env/bin/dx:28（用 docker compose exec -w 进入容器，工作目录总在 /workspace 之下）"
-  - "env/devbox/Dockerfile:7、32（devbox 以 uid 501 的 dev 用户运行）"
+  - "env/devbox/Dockerfile:7、29、38（devbox 以 uid 501 的 dev 用户运行；第 29 行在系统级配置里声明信任 /workspace）"
   - "env/README.md:3（隔离约定：所有安装、构建、测试与运行只在专属环境中进行）"
   - "docs/validation/acceptance-report.md（各轮最终验证的结果；运行 mvp-fix-20261127120558 与 mvp-close-20261127132102 的结论均为 verified）"
-invalidation_condition: "以下任一变化出现时重新检查本文：spec-first 版本不再是 1.16.0；ckb VM 的挂载方式（env/bin/vm-up 中的 vz 与 virtiofs）、devbox 的运行用户或 env/bin/dx 进入容器的方式改变；devbox 镜像自带了对 /workspace 的 safe.directory 配置。检查方法见正文“删除临时方案之前的检查”：在安静的环境里把 git 作为 env/bin/dx 的第一条命令连续运行几次，都不再报 dubious ownership，才说明临时 git 配置可以去掉；只成功一次不算。"
+invalidation_condition: "以下任一变化出现时重新检查本文：spec-first 版本不再是 1.16.0；env/devbox/Dockerfile 不再写入系统级的 safe.directory；ckb VM 的挂载方式（env/bin/vm-up 中的 vz 与 virtiofs）、devbox 的运行用户、仓库在容器内的挂载路径或 env/bin/dx 进入容器的方式改变。检查方法见正文“删除临时方案之前的检查”：在安静的环境里把 git 作为 env/bin/dx 的第一条命令连续运行几次，都不报 dubious ownership 才算通过；只成功一次不算。"
 tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, honest-closeout, no-head-repo]
 ---
 
@@ -43,6 +43,8 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
 ## 问题
 
 本项目约定所有安装、构建、测试与运行都只在专属的隔离环境中进行（`env/README.md`），因此 spec-first 不装在主机上，而是经 `env/bin/dx` 在 ckb devbox 内用 `npx -y spec-first@1.16.0` 运行。在这个环境里做 spec-work 收尾时，`verification-run-summary record`、`honest-closeout validate`、`spec-work-run-artifact write` 与指纹脚本会接连失败。原因有四类：git 不信任挂载目录，输入的形状不对，文件名或字符串触发安全规则，以及仓库还没有提交。本文给出可以直接复用的调用方式。前三类都有确定的解决办法。第四类没有：仓库没有提交时，验证结论一定是 `degraded`，只能如实降级。
+
+其中第一类在本仓库已经从环境上解决：devbox 镜像内置了对挂载目录的信任（见“解决方法”第 1 步）。本文仍然保留它的原因和临时办法，供旧容器和其他同类环境参考。
 
 ## 症状
 
@@ -62,7 +64,9 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
 
 ## 解决方法
 
-1. **用一份临时的全局 git 配置声明信任 `/workspace`，每次调用都带上。** 配置放在 devbox 的 `/tmp` 里，用 `XDG_CONFIG_HOME` 指向它。这个变量不以 `GIT_` 开头，不会被辅助命令清除。不修改 devbox 的 `~/.gitconfig`，也不涉及主机：
+1. **让容器里的 git 信任 `/workspace`。** devbox 镜像已经在系统级配置里写入 `safe.directory`（`env/devbox/Dockerfile:29`）。用这个镜像建的容器不需要再做任何事，下面各步的命令直接运行即可。系统级配置在 `/etc/gitconfig` 里，不受辅助命令清除 `GIT_*` 环境变量的影响。
+
+   镜像早于这项改动的旧容器，先按 `env/README.md` 的说明重建。暂时不能重建，或者在别的没有这项配置的同类容器里，用一份临时的全局 git 配置代替：配置放在容器的 `/tmp` 里，用 `XDG_CONFIG_HOME` 指向它。这个变量不以 `GIT_` 开头，不会被辅助命令清除：
 
    ```bash
    env/bin/dx bash -lc 'mkdir -p /tmp/ckb-gitcfg/git \
@@ -73,7 +77,7 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
           --run-id <run-id> --target-repo /workspace --json' < /dev/null
    ```
 
-   `honest-closeout validate`、`spec-work-run-artifact write` 和指纹脚本同样要加 `XDG_CONFIG_HOME=/tmp/ckb-gitcfg` 前缀；前两个命令与 `record` 经由同一个 `resolveTargetRepoRoot` 定位仓库。仓库有了提交之后，这个前缀依然需要。`plan-status inspect` 与 `plan-status complete` 不调用 git（`plan-status.js:129`），实测不带前缀也能运行。devbox 容器重新创建后 `/tmp` 会清空，需要重新创建这份配置。
+   用临时配置时，`honest-closeout validate`、`spec-work-run-artifact write` 和指纹脚本同样要加 `XDG_CONFIG_HOME=/tmp/ckb-gitcfg` 前缀；前两个命令与 `record` 经由同一个 `resolveTargetRepoRoot` 定位仓库。仓库有了提交之后，这个问题依然存在，前缀不能省。容器重新创建后 `/tmp` 会清空，需要重新创建这份配置。`plan-status inspect` 与 `plan-status complete` 不调用 git（`plan-status.js:129`），任何情况下都不需要它。
 
 2. **`record` 的输入只写 `profile` 和 `checks`。** 有可信的 spec-first 指纹时再加 `checked_worktree_fingerprint`。`schema_version` 与 `generated_at` 留给命令生成。
 
@@ -82,7 +86,7 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
 4. **判断命令是否成功，读输出，不看退出码。** `record` 没有写入（`not-written`）时退出码也是 0（`verification-run-summary.js:677`）；`honest-closeout validate` 的退出码 0 只表示校验做完了。要读输出里的 `status`、`overall`，以及每条声明的 `verdict`。
 
 5. **仓库有提交时，把验证结果绑定到工作树指纹。**
-   - 在这一组检查开始之前和结束之后各运行一次指纹脚本（带第 1 步的前缀）。两次的 `fingerprint` 相同，并且 `dirty` 为 `false`，就把它写入 `record` 输入的 `checked_worktree_fingerprint`。
+   - 在这一组检查开始之前和结束之后各运行一次指纹脚本。两次的 `fingerprint` 相同，并且 `dirty` 为 `false`，就把它写入 `record` 输入的 `checked_worktree_fingerprint`。
    - 接着立刻运行 `honest-closeout validate`。它会重新计算指纹，与摘要里的值比较（`honest-closeout.js:170`）；指纹一致，并且每条声明都有证据支持时，`overall` 为 `verified`。指纹包含 HEAD 的提交号（`working-tree-fingerprint.cjs:87`），所以校验之前不要提交或修改任何文件，记录验证结果的文档也不行。否则 validation 声明会被判为 `verification-worktree-changed`，`overall` 变成 `degraded`；2026-11-27 在校验之后又做了两个只改文档的提交，再校验一次，结果正是这样。这类文档放到校验之后再提交，并写明验证对应的是哪个提交。
    - 同一个 run-id 只能写一次摘要，再写会返回 `run-summary-already-exists`（`verification-run-summary.js:240`）。重新验证要换一个新的 run-id。
    - 有了提交，就可以用 `base:<提交>` 运行 `spec-code-review`。
@@ -100,13 +104,13 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
 - devbox 以 uid 501（`dev`）运行，仓库经 virtiofs 挂载为 `/workspace`（`env/bin/vm-up:7`、`env/compose.yml:23`）。在这个挂载上，文件的属主不是固定的：哪个用户的进程去查询，看到的属主就是哪个用户。2026-11-27 实测，root 进程看到的 `/workspace`、`.git` 和普通文件的属主都是 `0:0`，dev 进程看到的都是 `501:501`。查到的属性会被缓存大约 1 秒，这期间别的进程看到的也是缓存里的值。
 - `env/bin/dx` 用 `docker compose exec -w <工作目录>` 进入容器，工作目录总在 `/workspace` 之下（`env/bin/dx:28`）。实测结果是：工作目录设为 `/workspace` 时，命令启动的那一刻 `/workspace` 在 dev 看来属于 root，三次测量都在启动后约 1.1 秒变回 501；工作目录设为 `/workspace/env` 时，`/workspace` 与 `/workspace/env` 属于 root，`.git` 仍是 501；工作目录设为 `/` 时，从一开始就是 501。由此推断，容器运行时在切换到 dev 用户之前，先以 root 身份访问了通往工作目录的各级目录，查到的属主留在缓存里。
 - git 2.39 在启动时检查仓库顶层目录的属主，与当前用户不一致就报 dubious ownership。收尾命令从启动到调用 git 不到 1 秒（实测 `npx … record` 在 445 毫秒时就返回了 `target-repo-not-found`），正好落在上面那段时间里。别的 dev 进程刚访问过 `/workspace` 时，缓存里是 501，检查就能通过，所以这个错误在繁忙的环境里时有时无，在安静的环境里每次都出现。
-- `safe.directory` 只在系统、全局或命令行配置中生效，写在仓库级配置里无效；而命令行由辅助命令控制，调用方加不进去。
+- `safe.directory` 只在系统、全局或命令行配置中生效，写在仓库级配置里无效；而命令行由辅助命令控制，调用方加不进去。所以可行的位置只有两个：镜像里的系统级配置（现在的做法），或者由 `XDG_CONFIG_HOME` 指向的全局配置（临时办法）。
 - `resolveTargetRepoRoot` 出于安全考虑，先删除 `GIT_*` 变量再调用 git，所以 `GIT_CONFIG_*` 传不进去。而 git 会把 `$XDG_CONFIG_HOME/git/config` 当作全局配置读取，`XDG_CONFIG_HOME` 又不在删除范围内。
 - 指纹脚本以 `git rev-parse HEAD` 为基准（`working-tree-fingerprint.cjs:78`），没有提交就算不出来。honest-closeout 在摘要缺少指纹时判定 `verification-worktree-unbound`（`honest-closeout.js:168`），意思正是“结果没有绑定到可复现的源码状态”。这是如实的结论，不是需要绕过的故障。
 
 ## 删除临时方案之前的检查
 
-先确认临时方案确实不再需要，再删除它：
+2026-11-27 在镜像里写入系统级配置并重建 devbox 之后，按下面的第一条做了检查，随后去掉了收尾脚本里的前缀。以后运行环境有变化时（见 frontmatter 的 `invalidation_condition`），用同样的步骤重新确认：
 
 - 检查要在安静的环境里做，也就是 devbox 里没有别的进程在读写仓库，并且把 git 作为 `env/bin/dx` 的第一条命令：
 
@@ -114,7 +118,7 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
   env/bin/dx git -C /workspace rev-parse --show-toplevel < /dev/null
   ```
 
-  每次间隔几秒，连续运行几次。只要有一次报 `detected dubious ownership`，临时配置就还需要。2026-11-27 连续三次都报错；换成 `env/bin/dx env XDG_CONFIG_HOME=/tmp/ckb-gitcfg git -C /workspace rev-parse --show-toplevel` 则输出 `/workspace`。
+  每次间隔几秒，连续运行几次。只要有一次报 `detected dubious ownership`，就说明容器里的 git 还不信任 `/workspace`。镜像改动之前，连续三次都报错。改动并重建之后，连续三次都输出 `/workspace`，而这三次命令启动时 `/workspace` 的属主仍然显示为 root。
 - 想确认 spec-first 自己的判定，可以不建立任何运行记录，只读地调用一次仓库根目录判定：
 
   ```bash
@@ -123,13 +127,13 @@ tags: [spec-first, devbox, git-safe-directory, virtiofs, colima, closeout, hones
     && node -e "console.log(JSON.stringify(require(\"./src/cli/helpers/target-repo\").resolveTargetRepoRoot(\"/workspace\")))"' < /dev/null
   ```
 
-  命令先打印 npx 缓存中的 spec-first 版本（缓存里有多个版本时，确认打印的是要检查的那个），再打印判定结果。2026-11-27 在安静的环境里连续三次都是 `ok:false`，加上 `XDG_CONFIG_HOME` 后是 `ok:true`。这个片段在调用 git 之前要先执行 `find`，再启动两次 node，离命令启动的时间更长，结果比上一条更容易受时间影响，所以以上一条为准。
+  命令先打印 npx 缓存中的 spec-first 版本（缓存里有多个版本时，确认打印的是要检查的那个），再打印判定结果。镜像改动之前，安静的环境里连续三次都是 `ok:false`，加上 `XDG_CONFIG_HOME` 后是 `ok:true`；改动并重建之后，不带任何前缀连续三次都是 `ok:true`。这个片段在调用 git 之前要先执行 `find`，再启动两次 node，离命令启动的时间更长，结果比上一条更容易受时间影响，所以以上一条为准。
 - 阅读新版本 spec-first 包中的 `src/cli/helpers/target-repo.js`（不在本仓库，位于 devbox 的 npx 缓存里），确认它是否仍然删除 `GIT_*`，以及是否自带 safe.directory 处理。
-- 更彻底的做法是让 devbox 自带这项信任，例如在 `env/devbox/Dockerfile` 里写入系统级的 `safe.directory`。这个做法没有实施，也没有验证。做了之后先按第一条检查确认，再去掉前缀。
 
 ## 预防
 
-- 在 devbox 内调用 `spec-first internal` 的收尾命令和指纹脚本，一律带上第 1 步的 `XDG_CONFIG_HOME` 前缀。不要因为某一次不带也成功就省掉。
+- 新建这类把主机目录挂进来的开发容器时，直接在镜像的系统级配置里声明对挂载目录的信任，不要等 git 报错之后再让每个调用方各自带配置。
+- 在没有这项配置的容器里，调用收尾命令和指纹脚本一律带上第 1 步的临时配置。不要因为某一次不带也成功就省掉。
 - 构造输入前先看 `--help` 输出的字段（例如 `honest-closeout validate --help`），或源码里的 `ALLOWED_*` 集合；输入和输出不是同一种形状。
 - 给日志、检查 id 和证据文件命名时，避开拒绝规则中的词；写进运行记录的句子不要以 `/` 开头。
 - 判断命令是否成功，读输出里的 `status` 与 `overall`，不看退出码。

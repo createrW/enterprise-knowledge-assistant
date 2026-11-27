@@ -12,6 +12,7 @@
 | 容器资源 | compose 项目名 `ckb`，网络 `ckb-net`，卷 `ckb_*` | 同上，只列出带 `com.docker.compose.project=ckb` 标签的资源 |
 | 端口 | 只允许 `127.0.0.1:13000-13009` 暴露到主机 | 同上，端口策略检查（违规则退出码非 0） |
 | 工具链 | node 24 / yarn / npm / python 均在 devbox 镜像内；npm 全局前缀与缓存在容器卷中 | `env/bin/dx node -v` |
+| 容器内的 git | devbox 镜像在系统级配置中声明信任 `/workspace`。仓库经 virtiofs 挂载，属主会随查询进程变化，不声明的话 git 会间歇地报 dubious ownership | `env/bin/dx git config --system --get-all safe.directory` 输出 `/workspace` |
 | 上游依赖 | `upstream/anything-llm` 下四处 `node_modules` 挂在 `ckb_upstream_nm_*` 命名卷中，不写入主机工作树 | `ls upstream/anything-llm/server/node_modules` 在主机上为空目录 |
 
 主机侧只使用：编辑本仓库文件、对本仓库执行 git、docker/colima CLI，以及 Claude Code 的 spec-first hooks（`.claude/hooks/*`，属于开发宿主而非项目运行时）。
@@ -32,6 +33,8 @@ env/bin/e2e [--no-reset] [glob]  # 先 app-reset（清空、构建、启动、�
 env/bin/app-down              # 停止并移除应用容器（保留数据卷）
 env/bin/app-reset             # 清空应用存储卷后重新启动并播种
 ```
+
+devbox 镜像的定义（`env/devbox/Dockerfile`）改动之后，已有的容器不会自动更新：先执行 `env/bin/down`，再执行任意一条 `env/bin/dx` 命令，容器就会用新镜像重建；应用栈随后用 `env/bin/app-up` 启动，数据卷不受影响。
 
 ## 端口分配
 
