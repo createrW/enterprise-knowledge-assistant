@@ -524,7 +524,7 @@ function apiWorkspaceEndpoints(app) {
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
-    #swagger.description = 'Add or remove documents from a workspace by its unique slug.'
+    #swagger.description = 'Add or remove documents from a workspace by its unique slug. Removals are applied immediately; added documents are embedded asynchronously by background index jobs, so the returned workspace may not list them yet. Follow the returned jobs with GET /v1/workspace/:slug/index-jobs.'
     #swagger.parameters['slug'] = {
         in: 'path',
         description: 'Unique slug of workspace to find',
@@ -560,6 +560,18 @@ function apiWorkspaceEndpoints(app) {
                 "openAiPrompt": null,
                 "documents": []
               },
+              jobs: [
+                {
+                  "id": 12,
+                  "workspaceId": 79,
+                  "docpath": "custom-documents/my-pdf.pdf-hash.json",
+                  "operation": "embed",
+                  "status": "queued",
+                  "attempts": 0,
+                  "maxAttempts": 3,
+                  "hasError": false
+                }
+              ],
               message: null,
             }
           }

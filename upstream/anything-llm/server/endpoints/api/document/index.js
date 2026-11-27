@@ -55,7 +55,7 @@ function apiDocumentEndpoints(app) {
     async (request, response) => {
       /*
     #swagger.tags = ['Documents']
-    #swagger.description = 'Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata.'
+    #swagger.description = 'Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
     #swagger.requestBody = {
       description: 'File to be uploaded.',
       required: true,
@@ -106,6 +106,18 @@ function apiDocumentEndpoints(app) {
                   "published": "1/16/2024, 3:07:00 PM",
                   "wordCount": 93,
                   "token_count_estimate": 115,
+                }
+              ],
+            jobs: [
+                {
+                  "id": 12,
+                  "workspaceId": 1,
+                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
+                  "operation": "embed",
+                  "status": "queued",
+                  "attempts": 0,
+                  "maxAttempts": 3,
+                  "hasError": false
                 }
               ]
             }
@@ -162,6 +174,8 @@ function apiDocumentEndpoints(app) {
           documentName: originalname,
         });
 
+        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
+        let jobs = [];
         if (!!addToWorkspaces) {
           const embedded = await Document.api.uploadToWorkspace(
             addToWorkspaces,
@@ -171,8 +185,11 @@ function apiDocumentEndpoints(app) {
             return response
               .status(embedded.partial ? 200 : 500)
               .json({ success: false, error: embedded.error, documents });
+          jobs = embedded.jobs ?? [];
         }
-        response.status(200).json({ success: true, error: null, documents });
+        response
+          .status(200)
+          .json({ success: true, error: null, documents, jobs });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
@@ -186,7 +203,7 @@ function apiDocumentEndpoints(app) {
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']
-      #swagger.description = 'Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created.'
+      #swagger.description = 'Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
       #swagger.parameters['folderName'] = {
         in: 'path',
         description: 'Target folder path (defaults to \"custom-documents\" if not provided)',
@@ -242,7 +259,19 @@ function apiDocumentEndpoints(app) {
                   "published": "1/16/2024, 3:07:00 PM",
                   "wordCount": 93,
                   "token_count_estimate": 115
-                }]
+                }],
+              jobs: [
+                {
+                  "id": 12,
+                  "workspaceId": 1,
+                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
+                  "operation": "embed",
+                  "status": "queued",
+                  "attempts": 0,
+                  "maxAttempts": 3,
+                  "hasError": false
+                }
+              ]
               }
             }
           }
@@ -317,6 +346,8 @@ function apiDocumentEndpoints(app) {
           folder,
         });
 
+        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
+        let jobs = [];
         if (!!addToWorkspaces) {
           const embedded = await Document.api.uploadToWorkspace(
             addToWorkspaces,
@@ -326,8 +357,11 @@ function apiDocumentEndpoints(app) {
             return response
               .status(embedded.partial ? 200 : 500)
               .json({ success: false, error: embedded.error, documents });
+          jobs = embedded.jobs ?? [];
         }
-        response.status(200).json({ success: true, error: null, documents });
+        response
+          .status(200)
+          .json({ success: true, error: null, documents, jobs });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
@@ -341,7 +375,7 @@ function apiDocumentEndpoints(app) {
     async (request, response) => {
       /*
     #swagger.tags = ['Documents']
-    #swagger.description = 'Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload.'
+    #swagger.description = 'Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
     #swagger.requestBody = {
       description: 'Link of web address to be scraped and optionally a comma-separated list of workspace slugs to embed the document into post-upload, and optional metadata. The link property also accepts an array of links to process in a single request.',
       required: true,
@@ -389,6 +423,18 @@ function apiDocumentEndpoints(app) {
                   "pageContent": "AnythingLLM is the best....",
                   "token_count_estimate": 447,
                   "location": "custom-documents/url-useanything_com-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                }
+              ],
+            jobs: [
+                {
+                  "id": 12,
+                  "workspaceId": 1,
+                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
+                  "operation": "embed",
+                  "status": "queued",
+                  "attempts": 0,
+                  "maxAttempts": 3,
+                  "hasError": false
                 }
               ]
             }
@@ -476,7 +522,7 @@ function apiDocumentEndpoints(app) {
           documents.push(...linkDocuments);
         }
 
-        let embedded = { success: true, partial: false, error: null };
+        let embedded = { success: true, partial: false, error: null, jobs: [] };
         if (!!addToWorkspaces && documents.length > 0)
           embedded = await Document.api.uploadToWorkspace(
             addToWorkspaces,
@@ -509,6 +555,7 @@ function apiDocumentEndpoints(app) {
           success: failures.length === 0 && embedded.success,
           error,
           documents,
+          jobs: embedded.jobs ?? [],
         });
       } catch (e) {
         console.error(e.message, e);
@@ -523,7 +570,7 @@ function apiDocumentEndpoints(app) {
     async (request, response) => {
       /*
      #swagger.tags = ['Documents']
-     #swagger.description = 'Upload a file by specifying its raw text content and metadata values without having to upload a file.'
+     #swagger.description = 'Upload a file by specifying its raw text content and metadata values without having to upload a file. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
      #swagger.requestBody = {
       description: 'Text content and metadata of the file to be saved to the system. Use metadata-schema endpoint to get the possible metadata keys',
       required: true,
@@ -567,6 +614,18 @@ function apiDocumentEndpoints(app) {
                   "pageContent": "AnythingLLM is the best....",
                   "token_count_estimate": 447,
                   "location": "custom-documents/raw-my-doc-text-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                }
+              ],
+            jobs: [
+                {
+                  "id": 12,
+                  "workspaceId": 1,
+                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
+                  "operation": "embed",
+                  "status": "queued",
+                  "attempts": 0,
+                  "maxAttempts": 3,
+                  "hasError": false
                 }
               ]
             }
@@ -648,6 +707,8 @@ function apiDocumentEndpoints(app) {
         await Telemetry.sendTelemetry("raw_document_uploaded");
         await EventLogs.logEvent("api_raw_document_uploaded");
 
+        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
+        let jobs = [];
         if (!!addToWorkspaces) {
           const embedded = await Document.api.uploadToWorkspace(
             addToWorkspaces,
@@ -657,8 +718,11 @@ function apiDocumentEndpoints(app) {
             return response
               .status(embedded.partial ? 200 : 500)
               .json({ success: false, error: embedded.error, documents });
+          jobs = embedded.jobs ?? [];
         }
-        response.status(200).json({ success: true, error: null, documents });
+        response
+          .status(200)
+          .json({ success: true, error: null, documents, jobs });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
