@@ -1180,6 +1180,8 @@ const TRANSLATIONS = {
         "Use a personal key with the AnythingLLM CLI or the developer API. It has exactly your permissions.",
       create: "Create key",
       empty: "You have no API keys yet.",
+      load_failed: "Could not load your API keys.",
+      reload: "Reload",
       lastUsed: "Last used {{time}}",
     },
   },
@@ -1582,6 +1584,9 @@ const TRANSLATIONS = {
       details: "Details",
       retry: "Retry",
       retry_failed: "Retry failed: {{error}}",
+      load_failed:
+        "Could not load indexing jobs. Showing the last known state.",
+      reload: "Reload",
       replace: "Upload a new version",
       replace_queued:
         "New version queued. The current version keeps answering until it is indexed.",

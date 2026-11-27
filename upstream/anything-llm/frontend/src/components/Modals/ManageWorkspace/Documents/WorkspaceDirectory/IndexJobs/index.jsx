@@ -25,8 +25,12 @@ const POLL_MS = 5_000;
  */
 export function useIndexJobs(workspace, liveProgress = null) {
   const [jobs, setJobs] = useState([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const refresh = useCallback(async () => {
-    setJobs(await Workspace.indexJobs(workspace.slug));
+    const found = await Workspace.indexJobs(workspace.slug);
+    // 请求失败时保留上一次的任务列表，避免失败行与重试入口被清空。
+    setLoadFailed(found === null);
+    if (found !== null) setJobs(found);
   }, [workspace.slug]);
 
   // Refetch when a file's status changes, not on every chunk progress event.
@@ -46,7 +50,7 @@ export function useIndexJobs(workspace, liveProgress = null) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  return { jobs, refresh };
+  return { jobs, refresh, loadFailed };
 }
 
 /** Newest job per docpath, without finished, cancelled or internal (purge) jobs. */

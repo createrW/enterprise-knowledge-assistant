@@ -48,21 +48,29 @@ export default function NewApiKeyModal({
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const handleCreate = async (e) => {
     e.preventDefault();
     // React bubbles events through portals: keep this submit from reaching a form
     // the modal was opened from (e.g. the account settings form).
     e.stopPropagation();
+    // 在途期间拒绝重复提交，否则会生成明文丢失的孤儿密钥。
+    if (creating) return;
+    setCreating(true);
     setError(null);
-    const data = { name };
-    if (owners && ownerId) data.userId = Number(ownerId);
-    const { apiKey: newApiKey, error } = await createKey(data);
-    if (!!newApiKey) {
-      setApiKey(newApiKey);
-      onSuccess?.();
+    try {
+      const data = { name };
+      if (owners && ownerId) data.userId = Number(ownerId);
+      const { apiKey: newApiKey, error } = await createKey(data);
+      if (!!newApiKey) {
+        setApiKey(newApiKey);
+        onSuccess?.();
+      }
+      setError(error);
+    } finally {
+      setCreating(false);
     }
-    setError(error);
   };
 
   const copyApiKey = async () => {
@@ -77,6 +85,8 @@ export default function NewApiKeyModal({
   };
 
   const handleClose = () => {
+    // 创建请求在途时密钥明文尚未返回，关闭会使其丢失。
+    if (creating) return;
     if (apiKey && !copied && !window.confirm(t("api.secret.unsavedConfirm")))
       return;
     closeModal();
@@ -190,10 +200,14 @@ export default function NewApiKeyModal({
       <ModalFooter className={apiKey ? "justify-end" : undefined}>
         {!apiKey ? (
           <>
-            <ModalSecondaryButton onClick={closeModal} type="button">
+            <ModalSecondaryButton
+              onClick={closeModal}
+              type="button"
+              disabled={creating}
+            >
               {t("api.modal.cancel")}
             </ModalSecondaryButton>
-            <ModalPrimaryButton type="submit">
+            <ModalPrimaryButton type="submit" disabled={creating}>
               {t("api.modal.create")}
             </ModalPrimaryButton>
           </>

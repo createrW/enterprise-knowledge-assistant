@@ -48,10 +48,11 @@ function WorkspaceDirectory({
   const { embeddingProgressMap, removeQueuedFile } = useEmbeddingProgress();
   const embeddingProgress = embeddingProgressMap[workspace.slug] || null;
   const [selectedItems, setSelectedItems] = useState({});
-  const { jobs, refresh: refreshJobs } = useIndexJobs(
-    workspace,
-    embeddingProgress
-  );
+  const {
+    jobs,
+    refresh: refreshJobs,
+    loadFailed: jobsLoadFailed,
+  } = useIndexJobs(workspace, embeddingProgress);
   const [announcement, setAnnouncement] = useState("");
   const lastStatuses = useRef(null);
 
@@ -378,6 +379,21 @@ function WorkspaceDirectory({
             <p role="status" aria-live="polite" className="sr-only">
               {announcement}
             </p>
+            {jobsLoadFailed && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-x-2 px-3.5 py-1 text-xs text-red-300 light:text-red-600"
+              >
+                <span>{t("connectors.index.load_failed")}</span>
+                <button
+                  type="button"
+                  onClick={refreshJobs}
+                  className="underline whitespace-nowrap hover:text-theme-text-primary"
+                >
+                  {t("connectors.index.reload")}
+                </button>
+              </div>
+            )}
             <div className="overflow-y-auto h-[calc(100%-40px)] select-none">
               {pendingJobs.map((job) => (
                 <IndexJobRow

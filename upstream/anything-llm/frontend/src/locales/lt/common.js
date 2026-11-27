@@ -1081,6 +1081,8 @@ const TRANSLATIONS = {
       create: null,
       empty: null,
       lastUsed: null,
+      load_failed: null,
+      reload: null,
     },
   },
   llm: {
@@ -1470,6 +1472,8 @@ const TRANSLATIONS = {
         succeeded: null,
         cancelled: null,
       },
+      load_failed: null,
+      reload: null,
     },
   },
   chat_window: {

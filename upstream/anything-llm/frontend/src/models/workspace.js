@@ -80,15 +80,18 @@ const Workspace = {
   /**
    * Persistent indexing jobs of a workspace, newest first. Survives reloads and
    * server restarts (the live progress stream does not).
-   * @returns {Promise<object[]>}
+   * @returns {Promise<object[]|null>} null when the request failed (not an empty list)
    */
   indexJobs: async function (slug) {
     return fetch(`${API_BASE}/workspace/${slug}/index-jobs`, {
       headers: baseHeaders(),
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error(res.statusText || "Error listing jobs.");
+        return res.json();
+      })
       .then((res) => res?.jobs || [])
-      .catch(() => []);
+      .catch(() => null);
   },
   retryIndexJob: async function (slug, jobId) {
     return fetch(`${API_BASE}/workspace/${slug}/index-jobs/${jobId}/retry`, {

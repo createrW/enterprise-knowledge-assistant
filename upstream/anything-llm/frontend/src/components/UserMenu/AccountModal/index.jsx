@@ -212,9 +212,11 @@ function MyApiKeys() {
   const [apiKeys, setApiKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const refresh = async () => {
-    const { apiKeys: found = [] } = await ApiKeys.mine();
+    const { apiKeys: found = [], error } = await ApiKeys.mine();
+    setFailed(!!error);
     setApiKeys(found);
     setLoading(false);
   };
@@ -255,7 +257,22 @@ function MyApiKeys() {
         </button>
       </div>
       <ModalHint>{t("api.mine.description")}</ModalHint>
-      {!loading && apiKeys.length === 0 && (
+      {failed && (
+        <p
+          role="alert"
+          className="flex items-center gap-x-2 text-xs text-red-400 light:text-red-600"
+        >
+          {t("api.mine.load_failed")}
+          <button
+            type="button"
+            onClick={refresh}
+            className="underline hover:no-underline"
+          >
+            {t("api.mine.reload")}
+          </button>
+        </p>
+      )}
+      {!loading && !failed && apiKeys.length === 0 && (
         <p className="text-xs text-zinc-400 light:text-slate-500">
           {t("api.mine.empty")}
         </p>
