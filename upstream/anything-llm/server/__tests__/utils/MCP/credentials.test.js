@@ -31,6 +31,8 @@ const mockSecrets = new Map([
 const mockState = {
   allowed: ["tickets"],
   members: new Set([2, 3, 4]),
+  suspended: new Set(),
+  workspaceMissing: false,
 };
 jest.mock("../../../models/toolCallLog", () => ({
   ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
@@ -42,16 +44,21 @@ jest.mock("../../../models/userMcpCredential", () => ({
 }));
 jest.mock("../../../models/user", () => ({
   User: {
-    get: jest.fn(async ({ id }) => ({ id, username: `user${id}`, role: "default" })),
+    get: jest.fn(async ({ id }) => ({
+      id,
+      username: `user${id}`,
+      role: "default",
+      suspended: mockState.suspended.has(id) ? 1 : 0,
+    })),
   },
 }));
 jest.mock("../../../models/workspace", () => ({
   Workspace: {
-    get: jest.fn(async ({ id }) => ({
-      id,
-      slug: "rd",
-      allowedMcpServers: JSON.stringify(mockState.allowed),
-    })),
+    get: jest.fn(async ({ id }) =>
+      mockState.workspaceMissing
+        ? null
+        : { id, slug: "rd", allowedMcpServers: JSON.stringify(mockState.allowed) }
+    ),
     getWithUser: jest.fn(async (user, { id }) =>
       mockState.members.has(user.id) ? { id, slug: "rd" } : null
     ),
@@ -61,7 +68,7 @@ jest.mock("../../../models/workspace", () => ({
 const MCPCompatibilityLayer = require("../../../utils/MCP");
 const MCPHypervisor = require("../../../utils/MCP/hypervisor");
 const { redactServers } = require("../../../utils/MCP/redact");
-const { checkMcpSettingsUpdate } = require("../../../utils/MCP/access");
+const { checkMcpSettingsUpdate, authorizeToolCall } = require("../../../utils/MCP/access");
 
 const fingerprint = (value) =>
   value ? crypto.createHash("sha256").update(value).digest("hex").slice(0, 8) : null;
@@ -137,6 +144,8 @@ describe("per-user MCP credentials and department authorization", () => {
     jest.spyOn(console, "error").mockImplementation((...args) => logs.push(args));
     mockState.allowed = ["tickets"];
     mockState.members = new Set([2, 3, 4]);
+    mockState.suspended = new Set();
+    mockState.workspaceMissing = false;
     server = await startServer();
     fs.mkdirSync(path.join(storageDir, "plugins"), { recursive: true });
     fs.writeFileSync(
@@ -234,6 +243,49 @@ describe("per-user MCP credentials and department authorization", () => {
     mockState.allowed = ["another-server"];
     const text = await fns["tickets-whoami"].handler({});
     expect(text).toMatch(/not available: The workspace is not allowed to use tickets/);
+    expect(calls()).toEqual([]);
+  });
+
+  it("re-checks that the user is active on every call: an employee suspended mid-session is refused", async () => {
+    const fns = await loadTools(layer, fakeAibitat(2));
+    mockState.suspended.add(2);
+    expect(await authorizeToolCall({ workspace_id: 7, user_id: 2 }, "tickets")).toMatchObject({
+      allowed: false,
+      code: "user_inactive",
+    });
+    const text = await fns["tickets-whoami"].handler({});
+    expect(text).toMatch(/not available: The user is not active/);
+    expect(calls()).toEqual([]);
+  });
+
+  it("refuses a call whose workspace was deleted mid-session (workspace_missing)", async () => {
+    const fns = await loadTools(layer, fakeAibitat(2));
+    mockState.workspaceMissing = true;
+    expect(await authorizeToolCall({ workspace_id: 7, user_id: 2 }, "tickets")).toMatchObject({
+      allowed: false,
+      code: "workspace_missing",
+    });
+    const text = await fns["tickets-whoami"].handler({});
+    expect(text).toMatch(/not available: The workspace no longer exists/);
+    expect(calls()).toEqual([]);
+  });
+
+  it("refuses an invocation without a workspace (no_workspace)", async () => {
+    expect(await authorizeToolCall({ user_id: 2 }, "tickets")).toMatchObject({
+      allowed: false,
+      code: "no_workspace",
+    });
+    expect(await authorizeToolCall(null, "tickets")).toMatchObject({
+      allowed: false,
+      code: "no_workspace",
+    });
+    const aibitat = fakeAibitat(2);
+    const fns = await loadTools(layer, aibitat);
+    // 会话已加载工具后，调用时的 invocation 丢失工作区。
+    delete aibitat.handlerProps.invocation.workspace;
+    delete aibitat.handlerProps.invocation.workspace_id;
+    const text = await fns["tickets-whoami"].handler({});
+    expect(text).toMatch(/not available: The agent session has no workspace/);
     expect(calls()).toEqual([]);
   });
 
