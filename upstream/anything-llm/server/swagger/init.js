@@ -48,6 +48,7 @@ const endpointsFiles = [
   "../endpoints/api/admin/index.js",
   "../endpoints/api/document/index.js",
   "../endpoints/api/workspace/index.js",
+  "../endpoints/api/workspace/documents.js",
   "../endpoints/api/system/index.js",
   "../endpoints/api/workspaceThread/index.js",
   "../endpoints/api/userManagement/index.js",
