@@ -998,7 +998,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Създаване на нов API ключ",
       cancel: "Отказ",
-      close: "Затвори",
       create: "Създай API ключ",
       helper:
         "След създаването си API ключът може да се използва за програмен достъп и конфигуриране на тази инсталация на AnythingLLM.",
@@ -1008,19 +1007,56 @@ const TRANSLATIONS = {
         helper:
           "По желание. Използвайте разбираемо име, за да разпознаете ключа по-късно.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Копирай API ключа",
-      copied: "Копирано",
       unnamed: "--",
-      deleteConfirm:
-        "Сигурни ли сте, че искате да деактивирате този API ключ?\nСлед това той повече няма да може да се използва.\n\nДействието е необратимо.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Име",
       key: "API ключ",
       by: "Създаден от",
       created: "Създаден",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

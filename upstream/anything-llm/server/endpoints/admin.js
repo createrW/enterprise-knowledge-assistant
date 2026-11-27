@@ -532,11 +532,28 @@ function adminEndpoints(app) {
     async (request, response) => {
       try {
         const user = await userFromSession(request, response);
-        const { name = null } = reqBody(request);
-        const { apiKey, error } = await ApiKey.create(user.id, name);
+        const { name = null, userId = null } = reqBody(request);
+        // Keys act as their owner on the developer API. Admins own the keys they
+        // create unless they issue one on behalf of another user.
+        const owner = userId ? await User.get({ id: Number(userId) }) : user;
+        if (!owner) {
+          return response
+            .status(400)
+            .json({ apiKey: null, error: "User not found." });
+        }
+
+        const { apiKey, error } = await ApiKey.create({
+          name,
+          userId: owner.id,
+          createdBy: user.id,
+        });
         await EventLogs.logEvent(
           "api_key_created",
-          { createdBy: user?.username, name: apiKey?.name },
+          {
+            createdBy: user?.username,
+            owner: owner.username,
+            name: apiKey?.name,
+          },
           user?.id
         );
         return response.status(200).json({
@@ -565,6 +582,54 @@ function adminEndpoints(app) {
           response?.locals?.user?.id
         );
         return response.status(200).end();
+      } catch (e) {
+        console.error(e);
+        response.sendStatus(500).end();
+      }
+    }
+  );
+
+  // Confirm (or reassign) the owner of a key and enable it. Keys created before keys
+  // were tied to users stay disabled until an admin does this.
+  app.post(
+    "/admin/api-keys/:id/assign-owner",
+    [validatedRequest, strictMultiUserRoleValid([ROLES.admin])],
+    async (request, response) => {
+      try {
+        const { id } = request.params;
+        const { userId = null } = reqBody(request);
+        if (!id || isNaN(Number(id)) || !userId)
+          return response
+            .status(400)
+            .json({ apiKey: null, error: "A key id and userId are required." });
+
+        const admin = await userFromSession(request, response);
+        const current = await ApiKey.get({ id: Number(id) });
+        if (!current)
+          return response
+            .status(404)
+            .json({ apiKey: null, error: "API key not found." });
+
+        const previousOwner = current.userId
+          ? await User.get({ id: current.userId })
+          : null;
+        const { apiKey, error } = await ApiKey.assignOwner(current.id, userId);
+        if (!apiKey) return response.status(400).json({ apiKey, error });
+
+        const owner = await User.get({ id: apiKey.userId });
+        await EventLogs.logEvent(
+          "api_key_owner_assigned",
+          {
+            keyId: apiKey.id,
+            name: apiKey.name,
+            previousOwner: previousOwner?.username ?? null,
+            owner: owner?.username ?? null,
+            wasLegacyDisabled: current.legacyDisabled,
+            assignedBy: admin?.username,
+          },
+          admin?.id
+        );
+        return response.status(200).json({ apiKey, error: null });
       } catch (e) {
         console.error(e);
         response.sendStatus(500).end();

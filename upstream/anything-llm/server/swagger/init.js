@@ -7,7 +7,12 @@ const doc = {
     version: "1.0.0",
     title: "AnythingLLM Developer API",
     description:
-      "API endpoints that enable programmatic reading, writing, and updating of your AnythingLLM instance. UI supplied by Swagger.io.",
+      "API endpoints that enable programmatic reading, writing, and updating of your AnythingLLM instance. UI supplied by Swagger.io.<br/><br/>" +
+      "<b>Permissions in multi-user mode:</b> every API key belongs to a user and requests run with that user's permissions. " +
+      "Workspace, chat and thread endpoints only reach workspaces the user is a member of (any other workspace answers <code>404</code>) and threads the user owns. " +
+      "Instance management endpoints (admin, documents, system settings, users, embeds, MCP servers and creating, updating or deleting workspaces) require an administrator's key and answer <code>403</code> otherwise. " +
+      "Keys that are not bound to an active user, or legacy keys whose owner an administrator has not confirmed yet, answer <code>401</code>. " +
+      "In single-user mode any valid key has full access.",
   },
   // Swagger-autogen does not allow us to use relative paths as these will resolve to
   // http:///api in the openapi.json file, so we need to monkey-patch this post-generation.
@@ -24,6 +29,15 @@ const doc = {
   definitions: {
     InvalidAPIKey: {
       message: "Invalid API Key",
+    },
+    UnboundAPIKey: {
+      error: "This API key is not associated with a user.",
+    },
+    AdminRequired: {
+      error: "This endpoint requires an administrator API key.",
+    },
+    NotFound: {
+      error: "Workspace my-workspace not found.",
     },
   },
 };
@@ -61,6 +75,24 @@ swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {
       let parameters = data.paths[path].delete?.parameters || [];
       parameters = parameters.filter((arg) => arg.name !== "Authorization");
       data.paths[path].delete.parameters = parameters;
+    }
+  }
+
+  // Every key-protected endpoint (documented with a 403) can also answer 401 in
+  // multi-user mode when the key is not bound to an active user.
+  for (const operations of Object.values(data.paths)) {
+    for (const operation of Object.values(operations)) {
+      if (!operation?.responses?.["403"] || operation.responses["401"])
+        continue;
+      operation.responses["401"] = {
+        description:
+          "The API key is not associated with an active user (multi-user mode).",
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UnboundAPIKey" },
+          },
+        },
+      };
     }
   }
 

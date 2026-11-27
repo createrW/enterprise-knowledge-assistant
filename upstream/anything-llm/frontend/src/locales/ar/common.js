@@ -816,7 +816,6 @@ const TRANSLATIONS = {
     modal: {
       title: "إنشاء مفتاح API جديد",
       cancel: "إلغاء",
-      close: "إغلاق",
       create: "إنشاء مفتاح API",
       helper:
         "بمجرد إنشائه، يمكن استخدام مفتاح API للوصول إلى مثيل AnythingLLM هذا وإدارته برمجيًا.",
@@ -826,19 +825,56 @@ const TRANSLATIONS = {
         helper:
           "اختياري. استخدم اسمًا واضحًا حتى تتمكن من التعرف على هذا المفتاح لاحقًا.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "نسخ مفتاح API",
-      copied: "تم النسخ",
       unnamed: "--",
-      deleteConfirm:
-        "هل أنت متأكد أنك تريد تعطيل مفتاح API هذا؟\nبعد القيام بذلك لن يعود قابلاً للاستخدام.\n\nهذا الإجراء لا يمكن التراجع عنه.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "الاسم",
       key: "مفتاح واجهة برمجة التطبيقات",
       by: "تم الإنشاء بواسطة",
       created: "تم إنشاؤها",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

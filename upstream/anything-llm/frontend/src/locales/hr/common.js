@@ -996,7 +996,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Stvori novi API ključ",
       cancel: "Odustani",
-      close: "Zatvori",
       create: "Stvori API ključ",
       helper:
         "Nakon stvaranja, API ključ se može koristiti za programski pristup i konfiguraciju ove AnythingLLM instance.",
@@ -1006,19 +1005,56 @@ const TRANSLATIONS = {
         helper:
           "Neobavezno. Koristite prijateljski naziv da biste kasnije lakše identificirali ovaj ključ.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Kopiraj API ključ",
-      copied: "Kopirano",
       unnamed: "--",
-      deleteConfirm:
-        "Jeste li sigurni da želite deaktivirati ovaj API ključ?\nNakon toga, ključ se više neće moći koristiti.\n\nOva radnja je nepovratna.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Naziv",
       key: "API ključ",
       by: "Stvorio",
       created: "Stvoreno",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

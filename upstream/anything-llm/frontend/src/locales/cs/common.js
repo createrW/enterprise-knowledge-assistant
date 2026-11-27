@@ -993,7 +993,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Vytvořit nový API klíč",
       cancel: "Zrušit",
-      close: "Zavřít",
       create: "Vytvořit API klíč",
       helper:
         "Po vytvoření lze API klíč použít pro programový přístup k této instanci AnythingLLM a její správu.",
@@ -1003,19 +1002,56 @@ const TRANSLATIONS = {
         helper:
           "Volitelné. Použijte přívětivý název, abyste klíč později snadno rozpoznali.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Kopírovat API klíč",
-      copied: "Zkopírováno",
       unnamed: "--",
-      deleteConfirm:
-        "Opravdu chcete deaktivovat tento API klíč?\nPoté už nebude možné jej používat.\n\nTuto akci nelze vrátit zpět.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Název",
       key: "API klíč",
       by: "Vytvořil",
       created: "Vytvořeno",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

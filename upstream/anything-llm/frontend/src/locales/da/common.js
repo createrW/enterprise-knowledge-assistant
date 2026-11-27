@@ -819,7 +819,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Opret ny API-nøgle",
       cancel: "Annuller",
-      close: "Luk",
       create: "Opret API-nøgle",
       helper:
         "Når API-nøglen er oprettet, kan den bruges til programmatisk at få adgang til og konfigurere denne AnythingLLM-instans.",
@@ -829,19 +828,56 @@ const TRANSLATIONS = {
         helper:
           "Valgfrit. Brug et sigende navn, så du nemt kan kende nøglen senere.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Kopiér API-nøgle",
-      copied: "Kopieret",
       unnamed: "--",
-      deleteConfirm:
-        "Er du sikker på, at du vil deaktivere denne API-nøgle?\nNår du gør det, kan den ikke længere bruges.\n\nDenne handling kan ikke fortrydes.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Navn",
       key: "API-nøgle",
       by: "Oprettet af",
       created: "Oprettet",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

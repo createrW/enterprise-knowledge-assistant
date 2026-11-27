@@ -924,7 +924,6 @@ const TRANSLATIONS = {
     modal: {
       title: "创建新的 API 密钥",
       cancel: "取消",
-      close: "关闭",
       create: "创建 API 密钥",
       helper: "创建后，API 密钥可用于以编程方式访问并配置此 AnythingLLM 实例。",
       name: {
@@ -932,19 +931,61 @@ const TRANSLATIONS = {
         placeholder: "生产环境集成",
         helper: "可选。使用一个易于识别的名称，以便之后识别此密钥。",
       },
+      owner: {
+        label: "密钥归属人",
+        self: "我自己",
+        helper:
+          "该密钥在开发者 API 和 CLI 中以此用户的身份工作，权限与此用户完全相同。",
+      },
+    },
+    secret: {
+      title: "复制新的 API 密钥",
+      label: "新的 API 密钥",
+      warning: "密钥只会显示这一次，请妥善保存；之后无法再次查看。",
+      copy: "复制 API 密钥",
+      copied: "已复制到剪贴板。",
+      copyFailed: "无法自动复制。密钥已在上方选中，请手动复制。",
+      unsavedConfirm:
+        "你还没有复制这个密钥，关闭后将无法再次查看。确定关闭吗？",
+      done: "完成",
     },
     row: {
-      copy: "复制 API 密钥",
-      copied: "已复制",
       unnamed: "--",
-      deleteConfirm:
-        "确定要停用此 API 密钥吗？\n停用后将无法再使用。\n\n此操作不可撤销。",
+      neverUsed: "从未使用",
+      assignOwner: "确认归属",
+      revoke: "吊销",
+      revokeConfirm:
+        "确定吊销此 API 密钥吗？\n使用它的 CLI 或集成会立即失效。\n\n此操作不可撤销。",
+      status: {
+        active: "可用",
+        legacy: "待确认归属",
+        unbound: "无归属人",
+      },
     },
     table: {
       name: "名称",
       key: "API 密钥",
+      owner: "归属人",
       by: "创建者",
       created: "创建时间",
+      lastUsed: "最近使用",
+      status: "状态",
+    },
+    assign: {
+      title: "确认密钥归属",
+      description:
+        "此密钥创建于密钥绑定用户之前，在你确认归属人之前保持停用。启用后，它将以该用户的身份工作。",
+      label: "归属人",
+      placeholder: "选择用户",
+      submit: "确认并启用",
+    },
+    mine: {
+      title: "我的 API 密钥",
+      description:
+        "在 AnythingLLM CLI 或开发者 API 中使用个人密钥，权限与你本人完全相同。",
+      create: "创建密钥",
+      empty: "你还没有 API 密钥。",
+      lastUsed: "最近使用：{{time}}",
     },
   },
   llm: {

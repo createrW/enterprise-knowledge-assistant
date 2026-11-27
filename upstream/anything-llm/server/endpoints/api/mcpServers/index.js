@@ -1,11 +1,29 @@
 const MCPCompatibilityLayer = require("../../../utils/MCP");
 const { reqBody } = require("../../../utils/http");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const { apiAccess } = require("../../../utils/middleware/apiAccess");
+
+/**
+ * Server configs can hold credentials in env vars and HTTP headers. Only report
+ * which keys are set, never their values.
+ */
+function redactServers(servers = []) {
+  const redact = (values) =>
+    values && typeof values === "object"
+      ? Object.fromEntries(Object.keys(values).map((key) => [key, "********"]))
+      : values;
+  return servers.map((server) => {
+    if (!server?.config || typeof server.config !== "object") return server;
+    const config = { ...server.config };
+    if ("env" in config) config.env = redact(config.env);
+    if ("headers" in config) config.headers = redact(config.headers);
+    return { ...server, config };
+  });
+}
 
 function apiMCPServerEndpoints(app) {
   if (!app) return;
 
-  app.get("/v1/mcp-servers", [validApiKey], async (_, response) => {
+  app.get("/v1/mcp-servers", apiAccess.admin, async (_, response) => {
     /*
     #swagger.tags = ['MCP Servers']
     #swagger.description = 'List all MCP servers in the config file with their status, config, and available tools. Will boot servers that have not been started yet.'
@@ -38,15 +56,18 @@ function apiMCPServerEndpoints(app) {
     */
     try {
       const servers = await new MCPCompatibilityLayer().servers();
-      response.status(200).json({ servers });
+      response.status(200).json({ servers: redactServers(servers) });
     } catch (e) {
       console.error(e.message, e);
       response.sendStatus(500).end();
     }
   });
 
-  app.post("/v1/mcp-servers/new", [validApiKey], async (request, response) => {
-    /*
+  app.post(
+    "/v1/mcp-servers/new",
+    apiAccess.admin,
+    async (request, response) => {
+      /*
     #swagger.tags = ['MCP Servers']
     #swagger.description = 'Add a new MCP server to the config file and start it. The server is saved even if it fails to start - check `running` and `startError` in the response.'
     #swagger.requestBody = {
@@ -91,21 +112,22 @@ function apiMCPServerEndpoints(app) {
       }
     }
     */
-    try {
-      const { name, config } = reqBody(request);
-      const result = await new MCPCompatibilityLayer().saveServer(
-        name,
-        config,
-        { create: true }
-      );
-      response.status(result.success ? 200 : 400).json(result);
-    } catch (e) {
-      console.error(e.message, e);
-      response.sendStatus(500).end();
+      try {
+        const { name, config } = reqBody(request);
+        const result = await new MCPCompatibilityLayer().saveServer(
+          name,
+          config,
+          { create: true }
+        );
+        response.status(result.success ? 200 : 400).json(result);
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
     }
-  });
+  );
 
-  app.post("/v1/mcp-servers/reload", [validApiKey], async (_, response) => {
+  app.post("/v1/mcp-servers/reload", apiAccess.admin, async (_, response) => {
     /*
     #swagger.tags = ['MCP Servers']
     #swagger.description = 'Stop all MCP servers and boot them again from the config file.'
@@ -128,7 +150,9 @@ function apiMCPServerEndpoints(app) {
     try {
       const mcp = new MCPCompatibilityLayer();
       await mcp.reloadMCPServers();
-      response.status(200).json({ servers: await mcp.servers() });
+      response
+        .status(200)
+        .json({ servers: redactServers(await mcp.servers()) });
     } catch (e) {
       console.error(e.message, e);
       response.sendStatus(500).end();
@@ -137,7 +161,7 @@ function apiMCPServerEndpoints(app) {
 
   app.post(
     "/v1/mcp-servers/:name/update",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['MCP Servers']
@@ -207,7 +231,7 @@ function apiMCPServerEndpoints(app) {
 
   app.post(
     "/v1/mcp-servers/:name/toggle",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['MCP Servers']
@@ -250,7 +274,7 @@ function apiMCPServerEndpoints(app) {
 
   app.post(
     "/v1/mcp-servers/:name/toggle-tool",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['MCP Servers']
@@ -320,7 +344,7 @@ function apiMCPServerEndpoints(app) {
 
   app.delete(
     "/v1/mcp-servers/:name",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
     #swagger.tags = ['MCP Servers']

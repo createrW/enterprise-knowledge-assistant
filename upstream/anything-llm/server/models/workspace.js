@@ -292,6 +292,7 @@ const Workspace = {
   },
 
   getWithUser: async function (user = null, clause = {}) {
+    if (!user) return null; // No identity, no membership: never fall back to an unscoped lookup.
     if ([ROLES.admin, ROLES.manager].includes(user.role))
       return this.get(clause);
 
@@ -418,6 +419,7 @@ const Workspace = {
     limit = null,
     orderBy = null
   ) {
+    if (!user) return []; // No identity, no membership: never fall back to an unscoped listing.
     if ([ROLES.admin, ROLES.manager].includes(user.role))
       return await this.where(clause, limit, orderBy);
 

@@ -1,0 +1,336 @@
+/* eslint-env jest */
+const crypto = require("crypto");
+
+// Minimal in-memory stand-in for the prisma models used by ApiKey, so the tests
+// exercise the real model logic (hashing, ownership, field filtering).
+jest.mock("../../utils/prisma", () => {
+  const mockDb = { api_keys: [], users: [], nextId: 1 };
+  const matches = (row, where = {}) =>
+    Object.entries(where).every(([key, value]) =>
+      value && typeof value === "object" && "not" in value
+        ? row[key] !== value.not
+        : row[key] === value
+    );
+  const pick = (row, select) => {
+    if (!select) return { ...row };
+    const out = {};
+    for (const [key, value] of Object.entries(select)) {
+      if (key === "user") {
+        const user = mockDb.users.find((u) => u.id === row.userId) || null;
+        out.user = user && value.select ? pick(user, value.select) : user;
+      } else if (value) out[key] = row[key];
+    }
+    return out;
+  };
+  const withUser = (row, include) =>
+    include?.user
+      ? { ...row, user: mockDb.users.find((u) => u.id === row.userId) || null }
+      : { ...row };
+
+  return {
+    __db: mockDb,
+    users: {
+      findUnique: jest.fn(
+        async ({ where }) => mockDb.users.find((u) => u.id === where.id) || null
+      ),
+    },
+    api_keys: {
+      create: jest.fn(async ({ data, select }) => {
+        const row = {
+          id: mockDb.nextId++,
+          secret: null,
+          lastUsedAt: null,
+          legacyDisabled: false,
+          createdAt: new Date(),
+          lastUpdatedAt: new Date(),
+          ...data,
+        };
+        mockDb.api_keys.push(row);
+        return pick(row, select);
+      }),
+      findUnique: jest.fn(async ({ where, include }) => {
+        const row = mockDb.api_keys.find((r) => matches(r, where));
+        return row ? withUser(row, include) : null;
+      }),
+      findFirst: jest.fn(async ({ where, select }) => {
+        const row = mockDb.api_keys.find((r) => matches(r, where));
+        return row ? pick(row, select) : null;
+      }),
+      findMany: jest.fn(async ({ where, select, orderBy } = {}) => {
+        let rows = mockDb.api_keys.filter((r) => matches(r, where));
+        if (orderBy?.createdAt === "desc")
+          rows = [...rows].sort((a, b) => b.createdAt - a.createdAt);
+        return rows.map((r) => pick(r, select));
+      }),
+      update: jest.fn(async ({ where, data, select }) => {
+        const row = mockDb.api_keys.find((r) => matches(r, where));
+        if (!row) throw new Error("Record to update not found.");
+        Object.assign(row, data);
+        return pick(row, select);
+      }),
+      deleteMany: jest.fn(async ({ where }) => {
+        const before = mockDb.api_keys.length;
+        mockDb.api_keys = mockDb.api_keys.filter((r) => !matches(r, where));
+        return { count: before - mockDb.api_keys.length };
+      }),
+      count: jest.fn(
+        async ({ where } = {}) =>
+          mockDb.api_keys.filter((r) => matches(r, where)).length
+      ),
+    },
+  };
+});
+
+const prisma = require("../../utils/prisma");
+const { ApiKey } = require("../../models/apiKeys");
+
+const sha256 = (value) =>
+  crypto.createHash("sha256").update(value).digest("hex");
+const ADMIN = { id: 1, username: "admin", role: "admin", suspended: 0 };
+const ALICE = { id: 2, username: "alice", role: "default", suspended: 0 };
+const BOB = { id: 3, username: "bob", role: "default", suspended: 0 };
+
+function insertKey(fields) {
+  const row = {
+    id: prisma.__db.nextId++,
+    name: null,
+    secret: null,
+    secretHash: null,
+    secretPrefix: null,
+    createdBy: null,
+    userId: null,
+    lastUsedAt: null,
+    legacyDisabled: false,
+    createdAt: new Date(),
+    lastUpdatedAt: new Date(),
+    ...fields,
+  };
+  prisma.__db.api_keys.push(row);
+  return row;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  prisma.__db.api_keys = [];
+  prisma.__db.users = [{ ...ADMIN }, { ...ALICE }, { ...BOB }];
+  prisma.__db.nextId = 1;
+});
+
+describe("ApiKey.create", () => {
+  it("returns the plaintext secret once and stores only its hash and prefix", async () => {
+    const { apiKey, error } = await ApiKey.create({
+      name: "  alice-cli  ",
+      userId: ALICE.id,
+      createdBy: ADMIN.id,
+    });
+
+    expect(error).toBeNull();
+    expect(typeof apiKey.secret).toBe("string");
+    expect(apiKey).toMatchObject({
+      name: "alice-cli",
+      userId: ALICE.id,
+      createdBy: ADMIN.id,
+      secretPrefix: apiKey.secret.slice(0, 8),
+    });
+    expect(apiKey.secretHash).toBeUndefined();
+
+    const [stored] = prisma.__db.api_keys;
+    expect(stored.secret).toBeNull();
+    expect(stored.secretHash).toBe(sha256(apiKey.secret));
+    expect(JSON.stringify(stored)).not.toContain(apiKey.secret);
+  });
+
+  it("creates ownerless keys when no user is given (single-user mode)", async () => {
+    const { apiKey } = await ApiKey.create({ name: null });
+    expect(apiKey.userId).toBeNull();
+    expect(apiKey.createdBy).toBeNull();
+  });
+});
+
+describe("ApiKey.findBySecret", () => {
+  it("resolves a key and its owner by comparing hashes only", async () => {
+    const { apiKey } = await ApiKey.create({ userId: ALICE.id });
+
+    const found = await ApiKey.findBySecret(apiKey.secret);
+    expect(found).toMatchObject({ id: apiKey.id, userId: ALICE.id });
+    expect(found.user).toMatchObject({ id: ALICE.id, username: "alice" });
+    expect(prisma.api_keys.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { secretHash: sha256(apiKey.secret) } })
+    );
+  });
+
+  it("returns null for an unknown secret", async () => {
+    await ApiKey.create({ userId: ALICE.id });
+    expect(await ApiKey.findBySecret("not-a-real-key")).toBeNull();
+  });
+
+  it.each([[undefined], [null], [""], [123]])(
+    "returns null without querying for %p",
+    async (secret) => {
+      expect(await ApiKey.findBySecret(secret)).toBeNull();
+      expect(prisma.api_keys.findUnique).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe("ApiKey.forUser", () => {
+  it("lists only the user's own keys, newest first, without secret material", async () => {
+    insertKey({
+      name: "old",
+      userId: ALICE.id,
+      secretHash: "h1",
+      createdAt: new Date(1000),
+    });
+    insertKey({ name: "bob", userId: BOB.id, secretHash: "h2" });
+    insertKey({
+      name: "new",
+      userId: ALICE.id,
+      secretHash: "h3",
+      createdAt: new Date(2000),
+    });
+
+    const keys = await ApiKey.forUser(ALICE.id);
+    expect(keys.map((k) => k.name)).toEqual(["new", "old"]);
+    for (const key of keys) {
+      expect(key.secretHash).toBeUndefined();
+      expect(key.secret).toBeUndefined();
+    }
+  });
+});
+
+describe("ApiKey.revoke", () => {
+  it("lets a user revoke their own key but not someone else's", async () => {
+    const own = insertKey({ userId: ALICE.id });
+    const other = insertKey({ userId: BOB.id });
+
+    expect(await ApiKey.revoke(other.id, ALICE)).toEqual({
+      success: false,
+      error: "API key not found.",
+    });
+    expect(prisma.__db.api_keys.map((k) => k.id)).toContain(other.id);
+
+    expect(await ApiKey.revoke(own.id, ALICE)).toEqual({
+      success: true,
+      error: null,
+    });
+    expect(prisma.__db.api_keys.map((k) => k.id)).not.toContain(own.id);
+  });
+
+  it("lets an admin revoke any key", async () => {
+    const key = insertKey({ userId: BOB.id });
+    expect((await ApiKey.revoke(key.id, ADMIN)).success).toBe(true);
+    expect(prisma.__db.api_keys).toHaveLength(0);
+  });
+
+  it("revokes any key when there is no acting user (single-user mode)", async () => {
+    const key = insertKey({});
+    expect((await ApiKey.revoke(key.id, null)).success).toBe(true);
+  });
+});
+
+describe("ApiKey.assignOwner", () => {
+  it("confirms the owner of a legacy key and re-enables it", async () => {
+    const key = insertKey({
+      userId: ADMIN.id,
+      legacyDisabled: true,
+      createdBy: ADMIN.id,
+    });
+
+    const { apiKey, error } = await ApiKey.assignOwner(key.id, ALICE.id);
+    expect(error).toBeNull();
+    expect(apiKey).toMatchObject({
+      id: key.id,
+      userId: ALICE.id,
+      legacyDisabled: false,
+    });
+    expect(prisma.__db.api_keys[0]).toMatchObject({
+      userId: ALICE.id,
+      legacyDisabled: false,
+    });
+  });
+
+  it("refuses unknown users and leaves the key untouched", async () => {
+    const key = insertKey({ userId: ADMIN.id, legacyDisabled: true });
+
+    const { apiKey, error } = await ApiKey.assignOwner(key.id, 999);
+    expect(apiKey).toBeNull();
+    expect(error).toBe("User not found.");
+    expect(prisma.__db.api_keys[0]).toMatchObject({
+      userId: ADMIN.id,
+      legacyDisabled: true,
+    });
+  });
+});
+
+describe("ApiKey.touchLastUsed", () => {
+  const now = new Date("2026-11-27T10:00:00Z");
+
+  it("records the first use", async () => {
+    const key = insertKey({ userId: ALICE.id });
+    expect(await ApiKey.touchLastUsed(key, now)).toBe(true);
+    expect(prisma.__db.api_keys[0].lastUsedAt).toEqual(now);
+  });
+
+  it("skips the write when the key was used within the last minute", async () => {
+    const key = insertKey({
+      userId: ALICE.id,
+      lastUsedAt: new Date(now.getTime() - 30_000),
+    });
+    expect(await ApiKey.touchLastUsed(key, now)).toBe(false);
+    expect(prisma.api_keys.update).not.toHaveBeenCalled();
+  });
+
+  it("writes again once the throttle window has passed", async () => {
+    const key = insertKey({
+      userId: ALICE.id,
+      lastUsedAt: new Date(now.getTime() - 61_000),
+    });
+    expect(await ApiKey.touchLastUsed(key, now)).toBe(true);
+  });
+});
+
+describe("listings never expose secret material", () => {
+  it("strips secrets from where(), get() and whereWithUser()", async () => {
+    insertKey({
+      userId: ALICE.id,
+      createdBy: ADMIN.id,
+      secret: "legacy-plain",
+      secretHash: "h",
+    });
+
+    for (const key of [
+      ...(await ApiKey.where({})),
+      await ApiKey.get({ userId: ALICE.id }),
+    ]) {
+      expect(key.secret).toBeUndefined();
+      expect(key.secretHash).toBeUndefined();
+    }
+
+    jest.doMock("../../models/user", () => ({
+      User: {
+        get: jest.fn(async ({ id }) => (id === ADMIN.id ? ADMIN : null)),
+      },
+    }));
+    const [withUser] = await ApiKey.whereWithUser({});
+    expect(withUser.secret).toBeUndefined();
+    expect(withUser.secretHash).toBeUndefined();
+    expect(withUser.user).toMatchObject({ id: ALICE.id, username: "alice" });
+    expect(withUser.createdBy).toMatchObject({
+      id: ADMIN.id,
+      username: "admin",
+    });
+  });
+
+  it("filterFields removes secret, hash and the joined user record", () => {
+    expect(
+      ApiKey.filterFields({
+        id: 1,
+        secret: "s",
+        secretHash: "h",
+        user: {},
+        name: "k",
+      })
+    ).toEqual({ id: 1, name: "k" });
+    expect(ApiKey.filterFields(null)).toBeNull();
+  });
+});

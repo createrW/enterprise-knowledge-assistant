@@ -989,7 +989,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Új API-kulcs létrehozása",
       cancel: "Mégse",
-      close: "Bezárás",
       create: "API-kulcs létrehozása",
       helper:
         "Létrehozás után az API-kulccsal programozottan érhető el és konfigurálható ez az AnythingLLM-példány.",
@@ -999,19 +998,56 @@ const TRANSLATIONS = {
         helper:
           "Nem kötelező. Adjon beszédes nevet, hogy később azonosítani tudja a kulcsot.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "API-kulcs másolása",
-      copied: "Másolva",
       unnamed: "--",
-      deleteConfirm:
-        "Biztosan inaktiválja ezt az API-kulcsot?\nEzt követően a kulcs nem használható tovább.\n\nEz a művelet nem vonható vissza.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Név",
       key: "API-kulcs",
       by: "Létrehozta",
       created: "Létrehozva",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

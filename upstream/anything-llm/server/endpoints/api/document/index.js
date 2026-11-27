@@ -1,5 +1,5 @@
 const { Telemetry } = require("../../../models/telemetry");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const { apiAccess } = require("../../../utils/middleware/apiAccess");
 const { handleAPIFileUpload } = require("../../../utils/files/multer");
 const {
   findDocumentInDocuments,
@@ -51,7 +51,7 @@ function apiDocumentEndpoints(app) {
 
   app.post(
     "/v1/document/upload",
-    [validApiKey, handleAPIFileUpload, validateWorkspaceSlugQuery],
+    [apiAccess.admin, handleAPIFileUpload, validateWorkspaceSlugQuery],
     async (request, response) => {
       /*
     #swagger.tags = ['Documents']
@@ -182,7 +182,7 @@ function apiDocumentEndpoints(app) {
 
   app.post(
     "/v1/document/upload/:folderName",
-    [validApiKey, handleAPIFileUpload, validateWorkspaceSlugQuery],
+    [apiAccess.admin, handleAPIFileUpload, validateWorkspaceSlugQuery],
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']
@@ -337,7 +337,7 @@ function apiDocumentEndpoints(app) {
 
   app.post(
     "/v1/document/upload-link",
-    [validApiKey, validateWorkspaceSlugQuery],
+    [apiAccess.admin, validateWorkspaceSlugQuery],
     async (request, response) => {
       /*
     #swagger.tags = ['Documents']
@@ -519,7 +519,7 @@ function apiDocumentEndpoints(app) {
 
   app.post(
     "/v1/document/raw-text",
-    [validApiKey, validateWorkspaceSlugQuery],
+    [apiAccess.admin, validateWorkspaceSlugQuery],
     async (request, response) => {
       /*
      #swagger.tags = ['Documents']
@@ -666,7 +666,7 @@ function apiDocumentEndpoints(app) {
     }
   );
 
-  app.get("/v1/documents", [validApiKey], async (request, response) => {
+  app.get("/v1/documents", apiAccess.admin, async (request, response) => {
     /*
     #swagger.tags = ['Documents']
     #swagger.description = 'List of all locally-stored documents in instance. Optionally, pass ?folder=name to fetch the contents of a single folder, paginated with offset and limit (limit=all returns every document in that folder).'
@@ -724,7 +724,7 @@ function apiDocumentEndpoints(app) {
 
   app.get(
     "/v1/documents/folder/:folderName",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
     #swagger.tags = ['Documents']
@@ -809,7 +809,7 @@ function apiDocumentEndpoints(app) {
 
   app.get(
     "/v1/document/accepted-file-types",
-    [validApiKey],
+    apiAccess.admin,
     async (_, response) => {
       /*
     #swagger.tags = ['Documents']
@@ -866,7 +866,7 @@ function apiDocumentEndpoints(app) {
 
   app.get(
     "/v1/document/metadata-schema",
-    [validApiKey],
+    apiAccess.admin,
     async (_, response) => {
       /*
     #swagger.tags = ['Documents']
@@ -916,8 +916,11 @@ function apiDocumentEndpoints(app) {
 
   // Be careful and place as last route to prevent override of the other /document/ GET
   // endpoints!
-  app.get("/v1/document/:docName", [validApiKey], async (request, response) => {
-    /*
+  app.get(
+    "/v1/document/:docName",
+    apiAccess.admin,
+    async (request, response) => {
+      /*
     #swagger.tags = ['Documents']
     #swagger.description = 'Get a single document by its unique AnythingLLM document name'
     #swagger.parameters['docName'] = {
@@ -957,23 +960,24 @@ function apiDocumentEndpoints(app) {
       }
     }
     */
-    try {
-      const { docName } = request.params;
-      const document = await findDocumentInDocuments(docName);
-      if (!document) {
-        response.sendStatus(404).end();
-        return;
+      try {
+        const { docName } = request.params;
+        const document = await findDocumentInDocuments(docName);
+        if (!document) {
+          response.sendStatus(404).end();
+          return;
+        }
+        response.status(200).json({ document });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
       }
-      response.status(200).json({ document });
-    } catch (e) {
-      console.error(e.message, e);
-      response.sendStatus(500).end();
     }
-  });
+  );
 
   app.post(
     "/v1/document/create-folder",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']
@@ -1047,7 +1051,7 @@ function apiDocumentEndpoints(app) {
 
   app.delete(
     "/v1/document/remove-folder",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']
@@ -1106,7 +1110,7 @@ function apiDocumentEndpoints(app) {
 
   app.post(
     "/v1/document/move-files",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']
@@ -1218,7 +1222,7 @@ function apiDocumentEndpoints(app) {
 
   app.get(
     "/v1/document/generated-files/:filename",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Documents']

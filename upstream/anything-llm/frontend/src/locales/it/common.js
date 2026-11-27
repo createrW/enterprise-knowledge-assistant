@@ -842,7 +842,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Crea una nuova chiave API",
       cancel: "Annulla",
-      close: "Chiudi",
       create: "Crea chiave API",
       helper:
         "Una volta creata, la chiave API può essere usata per accedere e configurare questa istanza AnythingLLM in modo programmatico.",
@@ -852,19 +851,56 @@ const TRANSLATIONS = {
         helper:
           "Facoltativo. Usa un nome descrittivo così potrai riconoscere questa chiave in seguito.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Copia chiave API",
-      copied: "Copiata",
       unnamed: "--",
-      deleteConfirm:
-        "Sei sicuro di voler disattivare questa chiave API?\nDopo questa azione non potrà più essere utilizzata.\n\nQuesta azione è irreversibile.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Nome",
       key: "Chiave API",
       by: "Creato da",
       created: "Creato",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

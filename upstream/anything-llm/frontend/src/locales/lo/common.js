@@ -944,7 +944,6 @@ const TRANSLATIONS = {
     modal: {
       title: "ສ້າງ API key ໃໝ່",
       cancel: "ຍົກເລີກ",
-      close: "ປິດ",
       create: "ສ້າງ API Key",
       helper:
         "ເມື່ອສ້າງແລ້ວ ສາມາດໃຊ້ API key ເພື່ອເຂົ້າເຖິງລະບົບ AnythingLLM ນີ້ໄດ້.",
@@ -953,19 +952,56 @@ const TRANSLATIONS = {
         placeholder: "ຕົວຢ່າງ: ການເຊື່ອມຕໍ່ລະບົບຈິງ",
         helper: "ບໍ່ບັງຄັບ. ຕັ້ງຊື່ເພື່ອໃຫ້ທ່ານຈື່ໄດ້ໃນພາຍຫຼັງ.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "ກັອບປີ້ API Key",
-      copied: "ກັອບປີ້ແລ້ວ",
       unnamed: "--",
-      deleteConfirm:
-        "ທ່ານແນ່ໃຈບໍ່ວ່າຕ້ອງການປິດໃຊ້ງານ API key ນີ້?\nຫຼັງຈາກນີ້ມັນຈະໃຊ້ງານບໍ່ໄດ້ອີກ.\n\nການດຳເນີນການນີ້ບໍ່ສາມາດຍົກເລີກໄດ້.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "ຊື່",
       key: "API Key",
       by: "ສ້າງໂດຍ",
       created: "ສ້າງເມື່ອ",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

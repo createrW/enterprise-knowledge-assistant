@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Copy, Check } from "@phosphor-icons/react";
+import React, { useState } from "react";
+import { Copy, Check, WarningCircle } from "@phosphor-icons/react";
 import Admin from "@/models/admin";
 import paths from "@/utils/paths";
 import { userFromStorage } from "@/utils/request";
@@ -12,102 +12,179 @@ import {
   ModalPrimaryButton,
   ModalSecondaryButton,
   ModalInput,
+  ModalLabel,
+  ModalHint,
 } from "@/components/lib/Modal";
 
-export default function NewApiKeyModal({ closeModal, onSuccess }) {
+const SECRET_INPUT_ID = "new-api-key-secret";
+
+async function createWithInstanceEndpoint(data) {
+  const Model = !!userFromStorage() ? Admin : System;
+  return Model.generateApiKey(data);
+}
+
+/**
+ * Create an API key and show its secret exactly once.
+ * The secret cannot be retrieved later, so closing before it was copied asks for
+ * confirmation, and when the clipboard is unavailable the secret stays on screen
+ * selected for manual copying.
+ * @param {Object} props
+ * @param {() => void} props.closeModal
+ * @param {() => void} [props.onSuccess] - called once the key exists
+ * @param {(data: {name: string, userId?: number}) => Promise<{apiKey: object|null, error: string|null}>} [props.createKey]
+ *   defaults to the instance endpoint (admin in multi-user mode, system otherwise)
+ * @param {{id: number, username: string}[]|null} [props.owners] - lets admins issue the key to another user
+ */
+export default function NewApiKeyModal({
+  closeModal,
+  onSuccess,
+  createKey = createWithInstanceEndpoint,
+  owners = null,
+}) {
   const { t } = useTranslation();
   const [apiKey, setApiKey] = useState(null);
   const [name, setName] = useState("");
+  const [ownerId, setOwnerId] = useState("");
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   const handleCreate = async (e) => {
-    setError(null);
     e.preventDefault();
-    const user = userFromStorage();
-    const Model = !!user ? Admin : System;
-
-    const { apiKey: newApiKey, error } = await Model.generateApiKey({
-      name,
-    });
+    // React bubbles events through portals: keep this submit from reaching a form
+    // the modal was opened from (e.g. the account settings form).
+    e.stopPropagation();
+    setError(null);
+    const data = { name };
+    if (owners && ownerId) data.userId = Number(ownerId);
+    const { apiKey: newApiKey, error } = await createKey(data);
     if (!!newApiKey) {
       setApiKey(newApiKey);
-      onSuccess();
+      onSuccess?.();
     }
     setError(error);
   };
 
-  const copyApiKey = () => {
-    if (!apiKey) return false;
-    window.navigator.clipboard.writeText(apiKey.secret);
-    setCopied(true);
+  const copyApiKey = async () => {
+    try {
+      await window.navigator.clipboard.writeText(apiKey.secret);
+      setCopied(true);
+      setCopyFailed(false);
+    } catch {
+      setCopyFailed(true);
+      document.getElementById(SECRET_INPUT_ID)?.select();
+    }
   };
 
-  useEffect(() => {
-    function resetStatus() {
-      if (!copied) return false;
-      setTimeout(() => {
-        setCopied(false);
-      }, 3000);
-    }
-    resetStatus();
-  }, [copied]);
+  const handleClose = () => {
+    if (apiKey && !copied && !window.confirm(t("api.secret.unsavedConfirm")))
+      return;
+    closeModal();
+  };
 
   return (
     <form onSubmit={handleCreate} className="flex flex-col gap-y-5">
-      <ModalHeader title={t("api.modal.title")} onClose={closeModal} />
+      <ModalHeader
+        title={apiKey ? t("api.secret.title") : t("api.modal.title")}
+        onClose={handleClose}
+      />
       <ModalBody>
         {error && (
-          <p className="text-red-400 text-sm">
+          <p className="text-red-400 text-sm" role="alert">
             {t("api.messages.error", { error })}
           </p>
         )}
         {!apiKey && (
-          <ModalInput
-            label={t("api.modal.name.label")}
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("api.modal.name.placeholder")}
-            hint={t("api.modal.name.helper")}
-          />
+          <>
+            <ModalInput
+              label={t("api.modal.name.label")}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t("api.modal.name.placeholder")}
+              hint={t("api.modal.name.helper")}
+            />
+            {owners && (
+              <div className="flex flex-col gap-y-1.5">
+                <ModalLabel htmlFor="api-key-owner">
+                  {t("api.modal.owner.label")}
+                </ModalLabel>
+                <select
+                  id="api-key-owner"
+                  value={ownerId}
+                  onChange={(e) => setOwnerId(e.target.value)}
+                  className="bg-zinc-800 border border-zinc-800 light:bg-white light:border-slate-300 px-3.5 outline-none focus:border-sky-500 text-zinc-100 light:text-slate-900 text-sm rounded-lg block h-[34px]"
+                >
+                  <option value="">{t("api.modal.owner.self")}</option>
+                  {owners.map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {owner.username}
+                    </option>
+                  ))}
+                </select>
+                <ModalHint>{t("api.modal.owner.helper")}</ModalHint>
+              </div>
+            )}
+            <p className="text-xs text-zinc-400 light:text-slate-600">
+              {t("api.modal.helper")}
+            </p>
+          </>
         )}
         {apiKey && (
-          <div className="relative">
-            <input
-              type="text"
-              defaultValue={`${apiKey.secret}`}
-              disabled={true}
-              className="border-none bg-zinc-800 text-zinc-100 placeholder:text-zinc-400 light:bg-white light:text-slate-900 light:placeholder:text-slate-400 text-sm rounded-lg outline-none block w-full p-2.5 pr-10"
-            />
-            <button
-              type="button"
-              onClick={copyApiKey}
-              disabled={copied}
-              className="border-none absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md bg-transparent hover:bg-zinc-800 light:hover:bg-slate-100 transition-all duration-300"
+          <>
+            <p
+              className="flex items-start gap-x-2 text-sm text-amber-300 light:text-amber-700"
+              role="note"
             >
-              {copied ? (
-                <Check size={20} className="text-green-400" weight="bold" />
-              ) : (
-                <Copy
-                  size={20}
-                  className="text-slate-50 light:text-slate-900"
-                  weight="bold"
-                />
+              <WarningCircle size={18} className="shrink-0 mt-0.5" />
+              {t("api.secret.warning")}
+            </p>
+            <div className="relative">
+              <input
+                id={SECRET_INPUT_ID}
+                type="text"
+                readOnly={true}
+                value={apiKey.secret}
+                aria-label={t("api.secret.label")}
+                onFocus={(e) => e.target.select()}
+                className="border-none bg-zinc-800 text-zinc-100 light:bg-white light:text-slate-900 font-mono text-sm rounded-lg outline-none block w-full p-2.5 pr-10"
+              />
+              <button
+                type="button"
+                onClick={copyApiKey}
+                aria-label={t("api.secret.copy")}
+                className="border-none absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md bg-transparent hover:bg-zinc-800 light:hover:bg-slate-100 transition-all duration-300"
+              >
+                {copied ? (
+                  <Check size={20} className="text-green-400" weight="bold" />
+                ) : (
+                  <Copy
+                    size={20}
+                    className="text-slate-50 light:text-slate-900"
+                    weight="bold"
+                  />
+                )}
+              </button>
+            </div>
+            <p className="text-xs" role="status" aria-live="polite">
+              {copied && (
+                <span className="text-green-400">{t("api.secret.copied")}</span>
               )}
-            </button>
-          </div>
+              {copyFailed && (
+                <span className="text-red-400">
+                  {t("api.secret.copyFailed")}
+                </span>
+              )}
+            </p>
+          </>
         )}
-        <p className="text-xs text-zinc-400 light:text-slate-600">
-          {t("api.modal.helper")}
-        </p>
         <a
           href={paths.apiDocs()}
           target="_blank"
           rel="noreferrer"
           className="text-blue-400 hover:underline"
         >
-          Read the API documentation &rarr;
+          {t("api.link")} &rarr;
         </a>
       </ModalBody>
       <ModalFooter className={apiKey ? "justify-end" : undefined}>
@@ -121,9 +198,9 @@ export default function NewApiKeyModal({ closeModal, onSuccess }) {
             </ModalPrimaryButton>
           </>
         ) : (
-          <ModalSecondaryButton onClick={closeModal} type="button">
-            {t("api.modal.close")}
-          </ModalSecondaryButton>
+          <ModalPrimaryButton onClick={handleClose} type="button">
+            {t("api.secret.done")}
+          </ModalPrimaryButton>
         )}
       </ModalFooter>
     </form>

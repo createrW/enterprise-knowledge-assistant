@@ -774,7 +774,6 @@ const TRANSLATIONS = {
     modal: {
       title: "建立新的 API 金鑰",
       cancel: "取消",
-      close: "關閉",
       create: "建立 API 金鑰",
       helper:
         "建立後，API 金鑰可用於以程式方式存取並設定這個 AnythingLLM 執行個體。",
@@ -783,19 +782,56 @@ const TRANSLATIONS = {
         placeholder: "正式環境整合",
         helper: "選填。請使用易於辨識的名稱，方便你之後識別這把金鑰。",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "複製 API 金鑰",
-      copied: "已複製",
       unnamed: "--",
-      deleteConfirm:
-        "確定要停用此 API 金鑰嗎？\n停用後將無法再使用。\n\n此操作無法復原。",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "名稱",
       key: "API 金鑰",
       by: "建立者",
       created: "建立時間",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

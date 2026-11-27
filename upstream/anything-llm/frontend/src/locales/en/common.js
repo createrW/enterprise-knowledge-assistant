@@ -983,7 +983,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Create new API key",
       cancel: "Cancel",
-      close: "Close",
       create: "Create API Key",
       helper:
         "Once created the API key can be used to programmatically access and configure this AnythingLLM instance.",
@@ -993,19 +992,63 @@ const TRANSLATIONS = {
         helper:
           "Optional. Use a friendly name so you can identify this key later.",
       },
+      owner: {
+        label: "Key owner",
+        self: "Myself",
+        helper:
+          "The key acts as this user on the developer API and the CLI, with exactly their permissions.",
+      },
+    },
+    secret: {
+      title: "Copy your new API key",
+      label: "New API key",
+      warning:
+        "This is the only time the key is shown. Store it somewhere safe; it cannot be retrieved later.",
+      copy: "Copy API key",
+      copied: "Copied to clipboard.",
+      copyFailed:
+        "Could not copy automatically. The key is selected above, copy it manually.",
+      unsavedConfirm:
+        "You have not copied this key yet and it will never be shown again. Close anyway?",
+      done: "Done",
     },
     row: {
-      copy: "Copy API Key",
-      copied: "Copied",
       unnamed: "--",
-      deleteConfirm:
-        "Are you sure you want to deactivate this api key?\nAfter you do this it will not longer be useable.\n\nThis action is irreversible.",
+      neverUsed: "Never used",
+      assignOwner: "Confirm owner",
+      revoke: "Revoke",
+      revokeConfirm:
+        "Revoke this API key?\nAny CLI or integration using it will stop working immediately.\n\nThis action is irreversible.",
+      status: {
+        active: "Active",
+        legacy: "Owner not confirmed",
+        unbound: "No owner",
+      },
     },
     table: {
       name: "Name",
       key: "API Key",
+      owner: "Owner",
       by: "Created By",
       created: "Created",
+      lastUsed: "Last used",
+      status: "Status",
+    },
+    assign: {
+      title: "Confirm key owner",
+      description:
+        "This key was created before API keys were tied to users and stays disabled until you confirm who it belongs to. Once enabled it acts as that user.",
+      label: "Owner",
+      placeholder: "Select a user",
+      submit: "Confirm and enable",
+    },
+    mine: {
+      title: "My API keys",
+      description:
+        "Use a personal key with the AnythingLLM CLI or the developer API. It has exactly your permissions.",
+      create: "Create key",
+      empty: "You have no API keys yet.",
+      lastUsed: "Last used {{time}}",
     },
   },
   llm: {

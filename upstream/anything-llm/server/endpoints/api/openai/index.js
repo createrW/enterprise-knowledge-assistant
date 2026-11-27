@@ -4,7 +4,11 @@ const { Telemetry } = require("../../../models/telemetry");
 const { Workspace } = require("../../../models/workspace");
 const { getEmbeddingEngineSelection } = require("../../../utils/helpers");
 const { reqBody } = require("../../../utils/http");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const {
+  apiAccess,
+  apiUser,
+  memberWorkspaceWhere,
+} = require("../../../utils/middleware/apiAccess");
 const { EventLogs } = require("../../../models/eventLogs");
 const {
   OpenAICompatibleChat,
@@ -16,7 +20,7 @@ const { handleImageGenUpload } = require("../../../utils/files/multer");
 function apiOpenAICompatibleEndpoints(app) {
   if (!app) return;
 
-  app.get("/v1/openai/models", [validApiKey], async (_, response) => {
+  app.get("/v1/openai/models", apiAccess.member, async (_, response) => {
     /*
     #swagger.tags = ['OpenAI Compatible Endpoints']
     #swagger.description = 'Get all available "models" which are workspaces you can use for chatting.'
@@ -54,7 +58,7 @@ function apiOpenAICompatibleEndpoints(app) {
     */
     try {
       const data = [];
-      const workspaces = await Workspace.where();
+      const workspaces = await Workspace.where(memberWorkspaceWhere(response));
       for (const workspace of workspaces) {
         data.push({
           id: workspace.slug,
@@ -75,7 +79,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
   app.post(
     "/v1/openai/chat/completions",
-    [validApiKey],
+    apiAccess.workspaceBy((request) => reqBody(request).model),
     async (request, response) => {
       /*
       #swagger.tags = ['OpenAI Compatible Endpoints']
@@ -99,6 +103,12 @@ function apiOpenAICompatibleEndpoints(app) {
             }
           }
         }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -106,14 +116,9 @@ function apiOpenAICompatibleEndpoints(app) {
       }
       */
       try {
-        const {
-          model,
-          messages = [],
-          temperature,
-          stream = false,
-        } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(model) });
-        if (!workspace) return response.status(401).end();
+        const { messages = [], temperature, stream = false } = reqBody(request);
+        // The workspace named by `model`, resolved for a member of it.
+        const workspace = response.locals.workspace;
 
         const userMessage = messages.pop();
         if (userMessage?.role !== "user") {
@@ -137,6 +142,7 @@ function apiOpenAICompatibleEndpoints(app) {
         if (!stream) {
           const chatResult = await OpenAICompatibleChat.chatSync({
             workspace,
+            user: apiUser(response),
             systemPrompt,
             history,
             prompt: extractTextContent(userMessage.content),
@@ -166,6 +172,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
         await OpenAICompatibleChat.streamChat({
           workspace,
+          user: apiUser(response),
           systemPrompt,
           history,
           prompt: extractTextContent(userMessage.content),
@@ -194,7 +201,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
   app.post(
     "/v1/openai/images/generations",
-    [validApiKey, handleImageGenUpload],
+    [apiAccess.admin, handleImageGenUpload],
     async (request, response) => {
       /*
       #swagger.tags = ['OpenAI Compatible Endpoints']
@@ -289,7 +296,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
   app.post(
     "/v1/openai/embeddings",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['OpenAI Compatible Endpoints']
@@ -356,7 +363,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
   app.get(
     "/v1/openai/vector_stores",
-    [validApiKey],
+    apiAccess.member,
     async (request, response) => {
       /*
       #swagger.tags = ['OpenAI Compatible Endpoints']
@@ -402,7 +409,9 @@ function apiOpenAICompatibleEndpoints(app) {
 
         const data = [];
         const VectorDBProvider = process.env.VECTOR_DB || "lancedb";
-        const workspaces = await Workspace.where();
+        const workspaces = await Workspace.where(
+          memberWorkspaceWhere(response)
+        );
 
         for (const workspace of workspaces) {
           data.push({

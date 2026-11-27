@@ -9,7 +9,13 @@ const {
   resolveProviderConnector,
 } = require("../../../utils/helpers");
 const { multiUserMode, reqBody, toBoundedInt } = require("../../../utils/http");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const {
+  apiAccess,
+  apiUser,
+  isAdmin,
+  memberWorkspaceWhere,
+  visibleThreadsWhere,
+} = require("../../../utils/middleware/apiAccess");
 const { VALID_CHAT_MODE } = require("../../../utils/chats/stream");
 const { EventLogs } = require("../../../models/eventLogs");
 const {
@@ -25,7 +31,7 @@ const {
 function apiWorkspaceEndpoints(app) {
   if (!app) return;
 
-  app.post("/v1/workspace/new", [validApiKey], async (request, response) => {
+  app.post("/v1/workspace/new", apiAccess.admin, async (request, response) => {
     /*
     #swagger.tags = ['Workspaces']
     #swagger.description = 'Create a new workspace'
@@ -79,7 +85,7 @@ function apiWorkspaceEndpoints(app) {
       const { name = null, ...additionalFields } = reqBody(request);
       const { workspace, message } = await Workspace.new(
         name,
-        null,
+        apiUser(response)?.id ?? null,
         additionalFields
       );
 
@@ -106,7 +112,7 @@ function apiWorkspaceEndpoints(app) {
     }
   });
 
-  app.get("/v1/workspaces", [validApiKey], async (request, response) => {
+  app.get("/v1/workspaces", apiAccess.member, async (request, response) => {
     /*
     #swagger.tags = ['Workspaces']
     #swagger.description = 'List all current workspaces'
@@ -142,9 +148,10 @@ function apiWorkspaceEndpoints(app) {
     */
     try {
       const workspaces = await Workspace._findMany({
-        where: {},
+        where: memberWorkspaceWhere(response),
         include: {
           threads: {
+            where: visibleThreadsWhere(response),
             select: {
               user_id: true,
               slug: true,
@@ -160,8 +167,11 @@ function apiWorkspaceEndpoints(app) {
     }
   });
 
-  app.get("/v1/workspace/:slug", [validApiKey], async (request, response) => {
-    /*
+  app.get(
+    "/v1/workspace/:slug",
+    apiAccess.workspace,
+    async (request, response) => {
+      /*
     #swagger.tags = ['Workspaces']
     #swagger.description = 'Get a workspace by its unique slug.'
     #swagger.parameters['slug'] = {
@@ -195,39 +205,46 @@ function apiWorkspaceEndpoints(app) {
         }
       }
     }
+    #swagger.responses[404] = {
+      description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+      schema: {
+        "$ref": "#/definitions/NotFound"
+      }
+    }
     #swagger.responses[403] = {
       schema: {
         "$ref": "#/definitions/InvalidAPIKey"
       }
     }
     */
-    try {
-      const { slug } = request.params;
-      const workspace = await Workspace._findMany({
-        where: {
-          slug: String(slug),
-        },
-        include: {
-          documents: true,
-          threads: {
-            select: {
-              user_id: true,
-              slug: true,
+      try {
+        const workspace = await Workspace._findMany({
+          where: {
+            id: response.locals.workspace.id,
+          },
+          include: {
+            documents: true,
+            threads: {
+              where: visibleThreadsWhere(response),
+              select: {
+                user_id: true,
+                slug: true,
+              },
             },
           },
-        },
-      });
+        });
 
-      response.status(200).json({ workspace });
-    } catch (e) {
-      console.error(e.message, e);
-      response.sendStatus(500).end();
+        response.status(200).json({ workspace });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
+      }
     }
-  });
+  );
 
   app.delete(
     "/v1/workspace/:slug",
-    [validApiKey, workspaceDeletionProtection],
+    [apiAccess.admin, workspaceDeletionProtection],
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
@@ -278,7 +295,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/update",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
@@ -359,7 +376,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.get(
     "/v1/workspace/:slug/chats",
-    [validApiKey],
+    apiAccess.workspace,
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
@@ -411,6 +428,12 @@ function apiWorkspaceEndpoints(app) {
         }
       }
     }
+    #swagger.responses[404] = {
+      description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+      schema: {
+        "$ref": "#/definitions/NotFound"
+      }
+    }
     #swagger.responses[403] = {
       schema: {
         "$ref": "#/definitions/InvalidAPIKey"
@@ -418,34 +441,45 @@ function apiWorkspaceEndpoints(app) {
     }
     */
       try {
-        const { slug } = request.params;
         const {
           apiSessionId = null,
           limit = 100,
           orderBy = "asc",
         } = request.query;
-        const workspace = await Workspace.get({ slug: String(slug) });
-
-        if (!workspace) {
-          response.sendStatus(400).end();
-          return;
-        }
+        const workspace = response.locals.workspace;
+        const user = apiUser(response);
 
         const validLimit = toBoundedInt(limit, 100, { min: 1 });
         const validOrderBy = ["asc", "desc"].includes(orderBy)
           ? orderBy
           : "asc";
 
-        const history = apiSessionId
-          ? await WorkspaceChats.forWorkspaceByApiSessionId(
-              workspace.id,
-              apiSessionId,
-              validLimit,
-              { createdAt: validOrderBy }
-            )
-          : await WorkspaceChats.forWorkspace(workspace.id, validLimit, {
+        let history;
+        if (apiSessionId) {
+          history = await WorkspaceChats.forWorkspaceByApiSessionId(
+            workspace.id,
+            apiSessionId,
+            validLimit,
+            { createdAt: validOrderBy },
+            user?.id ?? null
+          );
+        } else if (user && !isAdmin(user)) {
+          // Members only see their own conversation, never their colleagues'.
+          history = await WorkspaceChats.forWorkspaceByUser(
+            workspace.id,
+            user.id,
+            validLimit,
+            { createdAt: validOrderBy }
+          );
+        } else {
+          history = await WorkspaceChats.forWorkspace(
+            workspace.id,
+            validLimit,
+            {
               createdAt: validOrderBy,
-            });
+            }
+          );
+        }
         response.status(200).json({ history: convertToChatHistory(history) });
       } catch (e) {
         console.error(e.message, e);
@@ -456,7 +490,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/update-embeddings",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
@@ -533,7 +567,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/update-pin",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspaces']
@@ -602,7 +636,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/chat",
-    [validApiKey],
+    apiAccess.workspace,
     async (request, response) => {
       /*
    #swagger.tags = ['Workspaces']
@@ -650,6 +684,12 @@ function apiWorkspaceEndpoints(app) {
        }
      }
    }
+   #swagger.responses[404] = {
+     description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+     schema: {
+       "$ref": "#/definitions/NotFound"
+     }
+   }
    #swagger.responses[403] = {
      schema: {
        "$ref": "#/definitions/InvalidAPIKey"
@@ -657,7 +697,6 @@ function apiWorkspaceEndpoints(app) {
    }
    */
       try {
-        const { slug } = request.params;
         const {
           message,
           mode = null,
@@ -665,19 +704,7 @@ function apiWorkspaceEndpoints(app) {
           attachments = [],
           reset = false,
         } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-
-        if (!workspace) {
-          response.status(400).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Workspace ${slug} is not a valid workspace.`,
-          });
-          return;
-        }
+        const workspace = response.locals.workspace;
 
         const resolvedMode = mode ?? workspace.chatMode;
         if (
@@ -701,7 +728,7 @@ function apiWorkspaceEndpoints(app) {
           workspace,
           message,
           mode: resolvedMode,
-          user: null,
+          user: apiUser(response),
           thread: null,
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
@@ -736,7 +763,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/stream-chat",
-    [validApiKey],
+    apiAccess.workspace,
     async (request, response) => {
       /*
    #swagger.tags = ['Workspaces']
@@ -805,6 +832,12 @@ function apiWorkspaceEndpoints(app) {
        }
      }
    }
+   #swagger.responses[404] = {
+     description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+     schema: {
+       "$ref": "#/definitions/NotFound"
+     }
+   }
    #swagger.responses[403] = {
      schema: {
        "$ref": "#/definitions/InvalidAPIKey"
@@ -812,7 +845,6 @@ function apiWorkspaceEndpoints(app) {
    }
    */
       try {
-        const { slug } = request.params;
         const {
           message,
           mode = null,
@@ -820,19 +852,7 @@ function apiWorkspaceEndpoints(app) {
           attachments = [],
           reset = false,
         } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-
-        if (!workspace) {
-          response.status(400).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Workspace ${slug} is not a valid workspace.`,
-          });
-          return;
-        }
+        const workspace = response.locals.workspace;
 
         const resolvedMode = mode ?? workspace.chatMode;
         if (
@@ -863,7 +883,7 @@ function apiWorkspaceEndpoints(app) {
           workspace,
           message,
           mode: resolvedMode,
-          user: null,
+          user: apiUser(response),
           thread: null,
           sessionId: !!sessionId ? String(sessionId) : null,
           attachments,
@@ -898,7 +918,7 @@ function apiWorkspaceEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/vector-search",
-    [validApiKey],
+    apiAccess.workspace,
     async (request, response) => {
       /*
     #swagger.tags = ['Workspaces']
@@ -952,16 +972,16 @@ function apiWorkspaceEndpoints(app) {
         }
       }
     }
+    #swagger.responses[404] = {
+      description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+      schema: {
+        "$ref": "#/definitions/NotFound"
+      }
+    }
     */
       try {
-        const { slug } = request.params;
         const { query, topN, scoreThreshold } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-
-        if (!workspace)
-          return response.status(400).json({
-            message: `Workspace ${slug} is not a valid workspace.`,
-          });
+        const workspace = response.locals.workspace;
 
         if (!query?.length)
           return response.status(400).json({

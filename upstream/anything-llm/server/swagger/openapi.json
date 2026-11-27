@@ -3,7 +3,7 @@
   "info": {
     "version": "1.0.0",
     "title": "AnythingLLM Developer API",
-    "description": "API endpoints that enable programmatic reading, writing, and updating of your AnythingLLM instance. UI supplied by Swagger.io."
+    "description": "API endpoints that enable programmatic reading, writing, and updating of your AnythingLLM instance. UI supplied by Swagger.io.<br/><br/><b>Permissions in multi-user mode:</b> every API key belongs to a user and requests run with that user's permissions. Workspace, chat and thread endpoints only reach workspaces the user is a member of (any other workspace answers <code>404</code>) and threads the user owns. Instance management endpoints (admin, documents, system settings, users, embeds, MCP servers and creating, updating or deleting workspaces) require an administrator's key and answer <code>403</code> otherwise. Keys that are not bound to an active user, or legacy keys whose owner an administrator has not confirmed yet, answer <code>401</code>. In single-user mode any valid key has full access."
   },
   "servers": [
     {
@@ -28,6 +28,16 @@
                   "example": {
                     "authenticated": true
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -67,6 +77,16 @@
                   "example": {
                     "isMultiUser": true
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -755,6 +775,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -881,6 +911,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -984,6 +1024,16 @@
                       }
                     ]
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -1096,6 +1146,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1183,6 +1243,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1258,6 +1328,16 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -1350,6 +1430,16 @@
             },
             "description": "OK"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1409,6 +1499,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1455,6 +1555,16 @@
                       "title": "string"
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -1524,6 +1634,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1572,6 +1692,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -1626,6 +1756,16 @@
                     "success": true,
                     "message": "Folder removed successfully"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -1692,6 +1832,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -1775,6 +1925,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1842,6 +2002,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -1915,6 +2085,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1980,6 +2160,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -1991,6 +2181,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -2022,6 +2227,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -2088,6 +2303,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -2197,8 +2422,15 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request"
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -2211,6 +2443,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -2265,6 +2512,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -2334,9 +2591,6 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden"
-          },
           "404": {
             "description": "Workspace or document not found"
           },
@@ -2401,6 +2655,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -2412,6 +2676,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -2512,6 +2791,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -2523,6 +2812,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -2608,8 +2912,20 @@
           "400": {
             "description": "Bad Request"
           },
-          "403": {
-            "description": "Forbidden"
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal Server Error"
@@ -2640,6 +2956,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -2689,6 +3015,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -2727,6 +3063,16 @@
                   "example": {
                     "vectorCount": 5450
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -2772,6 +3118,16 @@
                     },
                     "error": "error goes here, otherwise null"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -2850,6 +3206,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -2889,6 +3255,16 @@
                     "success": true,
                     "message": "Documents removed successfully"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -2977,6 +3353,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -2988,6 +3374,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -3058,6 +3459,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3074,7 +3485,19 @@
             }
           },
           "404": {
-            "description": "Not Found"
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal Server Error"
@@ -3123,8 +3546,15 @@
           "200": {
             "description": "Thread deleted successfully"
           },
-          "400": {
-            "description": "Bad Request"
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -3137,6 +3567,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -3202,6 +3647,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3218,7 +3673,19 @@
             }
           },
           "404": {
-            "description": "Not Found"
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal Server Error"
@@ -3279,6 +3746,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3295,7 +3772,19 @@
             }
           },
           "404": {
-            "description": "Not Found"
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal Server Error"
@@ -3398,6 +3887,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3414,7 +3913,19 @@
             }
           },
           "404": {
-            "description": "Not Found"
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -3595,6 +4106,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3631,7 +4152,14 @@
             "description": "Bad Request"
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -3644,6 +4172,21 @@
               "application/xml": {
                 "schema": {
                   "$ref": "#/components/schemas/InvalidAPIKey"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace or thread does not exist, or the API key's user cannot access it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
                 }
               }
             }
@@ -3741,6 +4284,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3772,6 +4325,16 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -3836,6 +4399,16 @@
                       }
                     ]
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -3907,6 +4480,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -3970,6 +4553,16 @@
                       }
                     ]
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -4045,6 +4638,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -4108,6 +4711,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -4184,6 +4797,16 @@
                     "success": true,
                     "error": null
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -4265,6 +4888,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -4336,6 +4969,16 @@
               }
             }
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -4393,6 +5036,16 @@
                     "running": false,
                     "startError": null
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -4456,6 +5109,16 @@
                   "example": {
                     "servers": []
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -4527,6 +5190,16 @@
                     "running": false,
                     "startError": null
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
                 }
               }
             }
@@ -4606,6 +5279,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -4664,6 +5347,16 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
           },
           "403": {
             "description": "Forbidden",
@@ -4732,6 +5425,16 @@
           "400": {
             "description": "Bad Request"
           },
+          "401": {
+            "description": "The API key is not associated with an active user (multi-user mode).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnboundAPIKey"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
             "content": {
@@ -4766,6 +5469,42 @@
         },
         "xml": {
           "name": "InvalidAPIKey"
+        }
+      },
+      "UnboundAPIKey": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "This API key is not associated with a user."
+          }
+        },
+        "xml": {
+          "name": "UnboundAPIKey"
+        }
+      },
+      "AdminRequired": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "This endpoint requires an administrator API key."
+          }
+        },
+        "xml": {
+          "name": "AdminRequired"
+        }
+      },
+      "NotFound": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "Workspace my-workspace not found."
+          }
+        },
+        "xml": {
+          "name": "NotFound"
         }
       }
     },

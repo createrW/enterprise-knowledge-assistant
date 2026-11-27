@@ -56,18 +56,24 @@ const WorkspaceChats = {
     }
   },
 
+  /**
+   * Chats of a developer API session. In multi-user mode API chats belong to the
+   * user the API key is bound to, so pass that user's id; single-user API chats
+   * have no user.
+   */
   forWorkspaceByApiSessionId: async function (
     workspaceId = null,
     apiSessionId = null,
     limit = null,
-    orderBy = null
+    orderBy = null,
+    userId = null
   ) {
     if (!workspaceId || !apiSessionId) return [];
     try {
       const chats = await prisma.workspace_chats.findMany({
         where: {
           workspaceId,
-          user_id: null,
+          user_id: userId ? Number(userId) : null,
           api_session_id: String(apiSessionId),
           thread_id: null,
           include: true,

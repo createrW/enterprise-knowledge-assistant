@@ -981,7 +981,6 @@ const TRANSLATIONS = {
     modal: {
       title: "नई API कुंजी बनाएँ",
       cancel: "रद्द करें",
-      close: "बंद करें",
       create: "API कुंजी बनाएँ",
       helper:
         "निर्माण हो जाने के बाद, API कुंजी का उपयोग इस AnythingLLM इंस्टेंस को प्रोग्राम के माध्यम से एक्सेस और कॉन्फ़िगर करने के लिए किया जा सकता है।",
@@ -991,19 +990,56 @@ const TRANSLATIONS = {
         helper:
           "वैकल्पिक। एक साफ़-सुथरा नाम उपयोग करें ताकि आप इस कुंजी को बाद में पहचान सकें।",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "API कुंजी कॉपी करें",
-      copied: "कॉपी किया गया",
       unnamed: "--",
-      deleteConfirm:
-        "क्या आप वाकई इस API कुंजी को अक्षम करना चाहते हैं?\nऐसा करने के बाद यह उपयोग करने योग्य नहीं रहेगी।\n\nयह क्रिया अपरिवर्तनीय है।",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "नाम",
       key: "API कुंजी",
       by: "बनाने वाला",
       created: "बनाया गया",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

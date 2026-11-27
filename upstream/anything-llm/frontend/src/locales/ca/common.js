@@ -1016,7 +1016,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Crea una nova clau API",
       cancel: "Cancel·la",
-      close: "Tanca",
       create: "Crea la clau API",
       helper:
         "Un cop creada, la clau API es pot usar per accedir i configurar programàticament aquesta instància d'AnythingLLM.",
@@ -1026,19 +1025,56 @@ const TRANSLATIONS = {
         helper:
           "Opcional. Usa un nom descriptiu perquè puguis identificar aquesta clau més tard.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Copia la clau API",
-      copied: "Copiada",
       unnamed: "--",
-      deleteConfirm:
-        "Estàs segur que vols desactivar aquesta clau API?\nDesprés d'això, ja no es podrà usar.\n\nAquesta acció és irreversible.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Nom",
       key: "Clau API",
       by: "Creada per",
       created: "Creada",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

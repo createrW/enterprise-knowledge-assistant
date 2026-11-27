@@ -1018,7 +1018,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Crear nueva clave API",
       cancel: "Cancelar",
-      close: "Cerrar",
       create: "Crear clave API",
       helper:
         "Una vez creada, la clave API se puede usar para acceder y configurar esta instancia de AnythingLLM mediante programación.",
@@ -1028,19 +1027,56 @@ const TRANSLATIONS = {
         helper:
           "Opcional. Usa un nombre descriptivo para poder identificar esta clave más adelante.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Copiar clave API",
-      copied: "Copiada",
       unnamed: "--",
-      deleteConfirm:
-        "¿Seguro que deseas desactivar esta clave API?\nDespués de hacerlo ya no se podrá usar.\n\nEsta acción es irreversible.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Nombre",
       key: "Clave de API",
       by: "Creado por",
       created: "Creado",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

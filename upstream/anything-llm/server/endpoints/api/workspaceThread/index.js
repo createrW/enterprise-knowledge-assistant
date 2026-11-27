@@ -1,7 +1,9 @@
 const { v4: uuidv4 } = require("uuid");
 const { WorkspaceThread } = require("../../../models/workspaceThread");
-const { Workspace } = require("../../../models/workspace");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const {
+  apiAccess,
+  actingApiUser,
+} = require("../../../utils/middleware/apiAccess");
 const { reqBody, multiUserMode } = require("../../../utils/http");
 const { VALID_CHAT_MODE } = require("../../../utils/chats/stream");
 const { Telemetry } = require("../../../models/telemetry");
@@ -11,7 +13,6 @@ const {
   convertToChatHistory,
 } = require("../../../utils/helpers/chat/responses");
 const { WorkspaceChats } = require("../../../models/workspaceChats");
-const { User } = require("../../../models/user");
 const { ApiChatHandler } = require("../../../utils/chats/apiChatHandler");
 const { getModelTag } = require("../../utils");
 
@@ -20,7 +21,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/thread/new",
-    [validApiKey],
+    apiAccess.workspace,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspace Threads']
@@ -63,6 +64,12 @@ function apiWorkspaceThreadEndpoints(app) {
           }
         }
       }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -70,23 +77,23 @@ function apiWorkspaceThreadEndpoints(app) {
       }
       */
       try {
-        const wslug = request.params.slug;
-        let { userId = null, name = null, slug = null } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(wslug) });
+        const { userId = null, name = null, slug = null } = reqBody(request);
+        const workspace = response.locals.workspace;
 
-        if (!workspace) {
-          response.sendStatus(400).end();
+        // In multi-user mode the thread belongs to the API key's user. Only
+        // administrators may create a thread on behalf of another user.
+        // In single-user mode there are no users, so threads have no owner.
+        const owner = await actingApiUser(response, userId);
+        if (response.locals.multiUserMode && !owner) {
+          response
+            .status(400)
+            .json({ thread: null, message: "User not found." });
           return;
         }
 
-        // If the system is not multi-user and you pass in a userId
-        // it needs to be nullified as no users exist. This can still fail validation
-        // as we don't check if the userID is valid.
-        if (!response.locals.multiUserMode && !!userId) userId = null;
-
         const { thread, message } = await WorkspaceThread.new(
           workspace,
-          userId ? Number(userId) : null,
+          owner?.id ?? null,
           { name, slug }
         );
 
@@ -110,7 +117,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/thread/:threadSlug/update",
-    [validApiKey],
+    apiAccess.ownThread,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspace Threads']
@@ -157,6 +164,12 @@ function apiWorkspaceThreadEndpoints(app) {
           }
         }
       }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -164,22 +177,8 @@ function apiWorkspaceThreadEndpoints(app) {
       }
       */
       try {
-        const { slug, threadSlug } = request.params;
         const { name } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-        if (!workspace) {
-          response.status(404).json({ message: "Workspace not found" });
-          return;
-        }
-
-        const thread = await WorkspaceThread.get({
-          slug: String(threadSlug),
-          workspace_id: workspace.id,
-        });
-        if (!thread) {
-          response.status(404).json({ message: "Thread not found" });
-          return;
-        }
+        const thread = response.locals.thread;
 
         const { thread: updatedThread, message } = await WorkspaceThread.update(
           thread,
@@ -195,7 +194,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.delete(
     "/v1/workspace/:slug/thread/:threadSlug",
-    [validApiKey],
+    apiAccess.ownThread,
     async (request, response) => {
       /*
     #swagger.tags = ['Workspace Threads']
@@ -215,6 +214,12 @@ function apiWorkspaceThreadEndpoints(app) {
     #swagger.responses[200] = {
       description: 'Thread deleted successfully'
     }
+    #swagger.responses[404] = {
+      description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+      schema: {
+        "$ref": "#/definitions/NotFound"
+      }
+    }
     #swagger.responses[403] = {
       schema: {
         "$ref": "#/definitions/InvalidAPIKey"
@@ -222,16 +227,9 @@ function apiWorkspaceThreadEndpoints(app) {
     }
     */
       try {
-        const { slug, threadSlug } = request.params;
-        const workspace = await Workspace.get({ slug: String(slug) });
-
-        if (!workspace) {
-          response.sendStatus(400).end();
-          return;
-        }
-
+        const { workspace, thread } = response.locals;
         await WorkspaceThread.delete({
-          slug: String(threadSlug),
+          id: thread.id,
           workspace_id: workspace.id,
         });
         response.sendStatus(200).end();
@@ -244,7 +242,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.get(
     "/v1/workspace/:slug/thread/:threadSlug/chats",
-    [validApiKey],
+    apiAccess.ownThread,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspace Threads']
@@ -284,6 +282,12 @@ function apiWorkspaceThreadEndpoints(app) {
           }
         }
       }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -291,22 +295,7 @@ function apiWorkspaceThreadEndpoints(app) {
       }
       */
       try {
-        const { slug, threadSlug } = request.params;
-        const workspace = await Workspace.get({ slug: String(slug) });
-        if (!workspace) {
-          response.status(404).json({ message: "Workspace not found" });
-          return;
-        }
-
-        const thread = await WorkspaceThread.get({
-          slug: String(threadSlug),
-          workspace_id: workspace.id,
-        });
-        if (!thread) {
-          response.status(404).json({ message: "Thread not found" });
-          return;
-        }
-
+        const { workspace, thread } = response.locals;
         const history = await WorkspaceChats.where(
           {
             workspaceId: workspace.id,
@@ -328,7 +317,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/thread/:threadSlug/chat",
-    [validApiKey],
+    apiAccess.ownThread,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspace Threads']
@@ -383,6 +372,12 @@ function apiWorkspaceThreadEndpoints(app) {
           }
         }
       }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -390,7 +385,6 @@ function apiWorkspaceThreadEndpoints(app) {
       }
       */
       try {
-        const { slug, threadSlug } = request.params;
         const {
           message,
           mode = null,
@@ -398,34 +392,7 @@ function apiWorkspaceThreadEndpoints(app) {
           attachments = [],
           reset = false,
         } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-        if (!workspace) {
-          response.status(404).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Workspace ${slug} not found.`,
-          });
-          return;
-        }
-
-        const thread = await WorkspaceThread.get({
-          slug: String(threadSlug),
-          workspace_id: workspace.id,
-        });
-        if (!thread) {
-          response.status(404).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Thread ${threadSlug} not found.`,
-          });
-          return;
-        }
+        const { workspace, thread } = response.locals;
 
         const resolvedMode = mode ?? workspace.chatMode;
         if (
@@ -445,7 +412,9 @@ function apiWorkspaceThreadEndpoints(app) {
           return;
         }
 
-        const user = userId ? await User.get({ id: Number(userId) }) : null;
+        // The chat is recorded for the API key's user; a `userId` in the body is
+        // only honored for administrators.
+        const user = await actingApiUser(response, userId);
         const result = await ApiChatHandler.chatSync({
           workspace,
           message,
@@ -491,7 +460,7 @@ function apiWorkspaceThreadEndpoints(app) {
 
   app.post(
     "/v1/workspace/:slug/thread/:threadSlug/stream-chat",
-    [validApiKey],
+    apiAccess.ownThread,
     async (request, response) => {
       /*
       #swagger.tags = ['Workspace Threads']
@@ -572,6 +541,12 @@ function apiWorkspaceThreadEndpoints(app) {
           }
         }
       }
+      #swagger.responses[404] = {
+        description: "The workspace or thread does not exist, or the API key's user cannot access it.",
+        schema: {
+          "$ref": "#/definitions/NotFound"
+        }
+      }
       #swagger.responses[403] = {
         schema: {
           "$ref": "#/definitions/InvalidAPIKey"
@@ -579,7 +554,6 @@ function apiWorkspaceThreadEndpoints(app) {
       }
       */
       try {
-        const { slug, threadSlug } = request.params;
         const {
           message,
           mode = null,
@@ -587,32 +561,7 @@ function apiWorkspaceThreadEndpoints(app) {
           attachments = [],
           reset = false,
         } = reqBody(request);
-        const workspace = await Workspace.get({ slug: String(slug) });
-        if (!workspace) {
-          return response.status(404).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Workspace ${slug} not found.`,
-          });
-        }
-
-        const thread = await WorkspaceThread.get({
-          slug: String(threadSlug),
-          workspace_id: workspace.id,
-        });
-        if (!thread) {
-          return response.status(404).json({
-            id: uuidv4(),
-            type: "abort",
-            textResponse: null,
-            sources: [],
-            close: true,
-            error: `Thread ${threadSlug} not found.`,
-          });
-        }
+        const { workspace, thread } = response.locals;
 
         const resolvedMode = mode ?? workspace.chatMode;
         if (
@@ -631,7 +580,9 @@ function apiWorkspaceThreadEndpoints(app) {
           });
         }
 
-        const user = userId ? await User.get({ id: Number(userId) }) : null;
+        // The chat is recorded for the API key's user; a `userId` in the body is
+        // only honored for administrators.
+        const user = await actingApiUser(response, userId);
 
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");

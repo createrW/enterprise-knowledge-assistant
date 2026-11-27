@@ -1,13 +1,13 @@
 const { EmbedConfig } = require("../../../models/embedConfig");
 const { EmbedChats } = require("../../../models/embedChats");
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const { apiAccess } = require("../../../utils/middleware/apiAccess");
 const { reqBody } = require("../../../utils/http");
 const { Workspace } = require("../../../models/workspace");
 
 function apiEmbedEndpoints(app) {
   if (!app) return;
 
-  app.get("/v1/embed", [validApiKey], async (request, response) => {
+  app.get("/v1/embed", apiAccess.admin, async (request, response) => {
     /*
       #swagger.tags = ['Embed']
       #swagger.description = 'List all active embeds'
@@ -77,7 +77,7 @@ function apiEmbedEndpoints(app) {
 
   app.get(
     "/v1/embed/:embedUuid/chats",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Embed']
@@ -139,7 +139,7 @@ function apiEmbedEndpoints(app) {
 
   app.get(
     "/v1/embed/:embedUuid/chats/:sessionUuid",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Embed']
@@ -198,7 +198,7 @@ function apiEmbedEndpoints(app) {
     }
   );
 
-  app.post("/v1/embed/new", [validApiKey], async (request, response) => {
+  app.post("/v1/embed/new", apiAccess.admin, async (request, response) => {
     /*
       #swagger.tags = ['Embed']
       #swagger.description = 'Create a new embed configuration'
@@ -284,8 +284,11 @@ function apiEmbedEndpoints(app) {
     }
   });
 
-  app.post("/v1/embed/:embedUuid", [validApiKey], async (request, response) => {
-    /*
+  app.post(
+    "/v1/embed/:embedUuid",
+    apiAccess.admin,
+    async (request, response) => {
+      /*
       #swagger.tags = ['Embed']
       #swagger.description = 'Update an existing embed configuration'
       #swagger.parameters['embedUuid'] = {
@@ -337,26 +340,27 @@ function apiEmbedEndpoints(app) {
         description: "Embed not found"
       }
     */
-    try {
-      const { embedUuid } = request.params;
-      const data = reqBody(request);
+      try {
+        const { embedUuid } = request.params;
+        const data = reqBody(request);
 
-      const embed = await EmbedConfig.get({ uuid: String(embedUuid) });
-      if (!embed) {
-        return response.status(404).json({ error: "Embed not found" });
+        const embed = await EmbedConfig.get({ uuid: String(embedUuid) });
+        if (!embed) {
+          return response.status(404).json({ error: "Embed not found" });
+        }
+
+        const { success, error } = await EmbedConfig.update(embed.id, data);
+        response.status(200).json({ success, error });
+      } catch (e) {
+        console.error(e.message, e);
+        response.sendStatus(500).end();
       }
-
-      const { success, error } = await EmbedConfig.update(embed.id, data);
-      response.status(200).json({ success, error });
-    } catch (e) {
-      console.error(e.message, e);
-      response.sendStatus(500).end();
     }
-  });
+  );
 
   app.delete(
     "/v1/embed/:embedUuid",
-    [validApiKey],
+    apiAccess.admin,
     async (request, response) => {
       /*
       #swagger.tags = ['Embed']

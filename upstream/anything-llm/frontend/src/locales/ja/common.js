@@ -809,7 +809,6 @@ const TRANSLATIONS = {
     modal: {
       title: "新しいAPIキーを作成",
       cancel: "キャンセル",
-      close: "閉じる",
       create: "APIキーを作成",
       helper:
         "作成したAPIキーは、このAnythingLLMインスタンスにプログラムからアクセスして設定するために使用できます。",
@@ -818,19 +817,56 @@ const TRANSLATIONS = {
         placeholder: "本番環境の統合",
         helper: "任意です。後でこのキーを識別しやすい名前を付けてください。",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "APIキーをコピー",
-      copied: "コピー済み",
       unnamed: "--",
-      deleteConfirm:
-        "このAPIキーを無効化してもよろしいですか？\n無効化すると、以後このキーは使用できなくなります。\n\nこの操作は元に戻せません。",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "名前",
       key: "APIキー",
       by: "作成者",
       created: "作成日",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

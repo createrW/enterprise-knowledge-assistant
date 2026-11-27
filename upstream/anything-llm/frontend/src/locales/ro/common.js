@@ -1606,7 +1606,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Creează o cheie API nouă",
       cancel: "Anulează",
-      close: "Închide",
       create: "Creează cheia API",
       helper:
         "După creare, cheia API poate fi folosită pentru a accesa și configura programatic această instanță AnythingLLM.",
@@ -1616,19 +1615,56 @@ const TRANSLATIONS = {
         helper:
           "Opțional. Folosește un nume clar pentru a putea identifica această cheie mai târziu.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Copiază cheia API",
-      copied: "Copiată",
       unnamed: "--",
-      deleteConfirm:
-        "Sigur doriți să dezactivați această cheie API?\nDupă aceea nu va mai putea fi folosită.\n\nAceastă acțiune este ireversibilă.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Nume",
       key: "Cheie API",
       by: "Creat de",
       created: "Creat la",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

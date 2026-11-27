@@ -16,12 +16,22 @@ datasource db {
 }
 
 model api_keys {
-  id            Int      @id @default(autoincrement())
-  name          String?
-  secret        String?  @unique
-  createdBy     Int?
-  createdAt     DateTime @default(now())
-  lastUpdatedAt DateTime @default(now())
+  id             Int       @id @default(autoincrement())
+  name           String?
+  // Legacy plaintext secret. New keys never write it; the boot upgrade moves
+  // existing values into secretHash/secretPrefix and clears this column.
+  secret         String?   @unique
+  secretHash     String?   @unique
+  secretPrefix   String?
+  createdBy      Int?
+  userId         Int?
+  lastUsedAt     DateTime?
+  legacyDisabled Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  lastUpdatedAt  DateTime  @default(now())
+  user           users?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model workspace_documents {
@@ -87,6 +97,7 @@ model users {
   desktop_mobile_devices       desktop_mobile_devices[]
   workspace_parsed_files       workspace_parsed_files[]
   memories                     memories[]
+  api_keys                     api_keys[]
 }
 
 model recovery_codes {

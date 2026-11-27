@@ -233,6 +233,24 @@ const Admin = {
         return false;
       });
   },
+  /**
+   * Confirm (or reassign) the owner of an API key and enable it.
+   * @param {number} apiKeyId
+   * @param {number} userId - the confirmed owner
+   * @returns {Promise<{apiKey: object|null, error: string|null}>}
+   */
+  assignApiKeyOwner: async function (apiKeyId, userId) {
+    return fetch(`${API_BASE}/admin/api-keys/${apiKeyId}/assign-owner`, {
+      method: "POST",
+      headers: baseHeaders(),
+      body: JSON.stringify({ userId }),
+    })
+      .then((res) => res.json())
+      .catch((e) => {
+        console.error(e);
+        return { apiKey: null, error: e.message };
+      });
+  },
 };
 
 export default Admin;

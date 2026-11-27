@@ -12,9 +12,14 @@ import Modal, {
   ModalInput,
   ModalTextarea,
   ModalLabel,
+  ModalHint,
   ModalPrimaryButton,
   ModalSecondaryButton,
 } from "@/components/lib/Modal";
+import moment from "moment";
+import ApiKeys from "@/models/apiKeys";
+import NewApiKeyModal from "@/pages/GeneralSettings/ApiKeys/NewApiKeyModal";
+import { maskedSecret } from "@/pages/GeneralSettings/ApiKeys/ApiKeyRow";
 import { useTheme } from "@/hooks/useTheme";
 import PalettePicker from "@/palettes/PalettePicker";
 import { useTranslation } from "react-i18next";
@@ -170,6 +175,7 @@ export default function AccountModal({ user, hideModal }) {
               <AutoSpeakPreference />
             </div>
           </div>
+          <MyApiKeys />
         </ModalBody>
         <ModalFooter>
           <ModalSecondaryButton type="button" onClick={hideModal}>
@@ -181,6 +187,114 @@ export default function AccountModal({ user, hideModal }) {
         </ModalFooter>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * The user's own developer API keys, e.g. for the AnythingLLM CLI. A key acts
+ * as this user with exactly their permissions; its secret is shown only once.
+ */
+function MyApiKeys() {
+  const { t } = useTranslation();
+  const [apiKeys, setApiKeys] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  const refresh = async () => {
+    const { apiKeys: found = [] } = await ApiKeys.mine();
+    setApiKeys(found);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const revoke = async (apiKey) => {
+    if (!window.confirm(t("api.row.revokeConfirm"))) return;
+    const { success, error } = await ApiKeys.revoke(apiKey.id);
+    if (!success) {
+      showToast(t("api.messages.error", { error }), "error");
+      return;
+    }
+    setApiKeys((keys) => keys.filter((key) => key.id !== apiKey.id));
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-y-2"
+      aria-labelledby="my-api-keys-title"
+    >
+      <div className="flex items-center justify-between">
+        <h3
+          id="my-api-keys-title"
+          className="text-sm font-medium text-zinc-50 light:text-slate-700"
+        >
+          {t("api.mine.title")}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
+          className="flex items-center gap-x-1 text-xs font-medium text-blue-300 light:text-blue-600 hover:underline"
+        >
+          <Plus size={14} weight="bold" />
+          {t("api.mine.create")}
+        </button>
+      </div>
+      <ModalHint>{t("api.mine.description")}</ModalHint>
+      {!loading && apiKeys.length === 0 && (
+        <p className="text-xs text-zinc-400 light:text-slate-500">
+          {t("api.mine.empty")}
+        </p>
+      )}
+      {apiKeys.length > 0 && (
+        <ul className="flex flex-col divide-y divide-zinc-800 light:divide-slate-200 border border-zinc-800 light:border-slate-300 rounded-lg">
+          {apiKeys.map((apiKey) => (
+            <li
+              key={apiKey.id}
+              className="flex items-center justify-between gap-x-4 px-3 py-2 text-xs"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="text-zinc-100 light:text-slate-900 truncate">
+                  {apiKey.name || t("api.row.unnamed")}
+                </span>
+                <code className="font-mono text-zinc-400 light:text-slate-500">
+                  {maskedSecret(apiKey)}
+                </code>
+              </div>
+              <div className="flex items-center gap-x-4 text-zinc-400 light:text-slate-500 whitespace-nowrap">
+                <span>
+                  {apiKey.lastUsedAt
+                    ? t("api.mine.lastUsed", {
+                        time: moment(apiKey.lastUsedAt).fromNow(),
+                      })
+                    : t("api.row.neverUsed")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => revoke(apiKey)}
+                  className="text-red-300 light:text-red-600 hover:underline"
+                >
+                  {t("api.row.revoke")}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/*
+        Escape is swallowed while this modal is open (no-op onClose): otherwise it
+        would close the account modal underneath and skip the "secret not copied"
+        confirmation. The modal closes through its own Done/close buttons.
+      */}
+      <Modal isOpen={creating} onClose={() => {}}>
+        <NewApiKeyModal
+          closeModal={() => setCreating(false)}
+          onSuccess={refresh}
+          createKey={ApiKeys.create}
+        />
+      </Modal>
+    </section>
   );
 }
 

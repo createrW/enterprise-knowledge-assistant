@@ -1071,7 +1071,7 @@ function systemEndpoints(app) {
         }
 
         const { name = null } = reqBody(request);
-        const { apiKey, error } = await ApiKey.create(null, name);
+        const { apiKey, error } = await ApiKey.create({ name });
         await EventLogs.logEvent(
           "api_key_created",
           { name: apiKey?.name },

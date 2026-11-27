@@ -1,9 +1,9 @@
-const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const { apiAccess } = require("../../../utils/middleware/apiAccess");
 
 function apiAuthEndpoints(app) {
   if (!app) return;
 
-  app.get("/v1/auth", [validApiKey], (_, response) => {
+  app.get("/v1/auth", apiAccess.authenticated, (_, response) => {
     /* 
     #swagger.tags = ['Authentication']
     #swagger.description = 'Verify the attached Authentication header contains a valid API token.'

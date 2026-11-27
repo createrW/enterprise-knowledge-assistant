@@ -984,7 +984,6 @@ const TRANSLATIONS = {
     modal: {
       title: "Skapa ny API-nyckel",
       cancel: "Avbryt",
-      close: "Stäng",
       create: "Skapa API-nyckel",
       helper:
         "När API-nyckeln har skapats kan den användas för att programmässigt komma åt och konfigurera denna AnythingLLM-instans.",
@@ -994,19 +993,56 @@ const TRANSLATIONS = {
         helper:
           "Valfritt. Använd ett beskrivande namn så att du kan identifiera nyckeln senare.",
       },
+      owner: {
+        label: null,
+        self: null,
+        helper: null,
+      },
     },
     row: {
-      copy: "Kopiera API-nyckel",
-      copied: "Kopierad",
       unnamed: "--",
-      deleteConfirm:
-        "Är du säker på att du vill inaktivera denna API-nyckel?\nEfter det kan den inte längre användas.\n\nÅtgärden går inte att ångra.",
+      neverUsed: null,
+      assignOwner: null,
+      revoke: null,
+      revokeConfirm: null,
+      status: {
+        active: null,
+        legacy: null,
+        unbound: null,
+      },
     },
     table: {
       name: "Namn",
       key: "API-nyckel",
       by: "Skapad av",
       created: "Skapad",
+      owner: null,
+      lastUsed: null,
+      status: null,
+    },
+    secret: {
+      title: null,
+      label: null,
+      warning: null,
+      copy: null,
+      copied: null,
+      copyFailed: null,
+      unsavedConfirm: null,
+      done: null,
+    },
+    assign: {
+      title: null,
+      description: null,
+      label: null,
+      placeholder: null,
+      submit: null,
+    },
+    mine: {
+      title: null,
+      description: null,
+      create: null,
+      empty: null,
+      lastUsed: null,
     },
   },
   llm: {

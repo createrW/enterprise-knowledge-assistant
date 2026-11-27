@@ -7,6 +7,7 @@ import { PlusCircle } from "@phosphor-icons/react";
 import Admin from "@/models/admin";
 import ApiKeyRow from "./ApiKeyRow";
 import NewApiKeyModal from "./NewApiKeyModal";
+import AssignOwnerModal from "./AssignOwnerModal";
 import paths from "@/utils/paths";
 import { userFromStorage } from "@/utils/request";
 import System from "@/models/system";
@@ -20,10 +21,14 @@ export default function AdminApiKeys() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [apiKeys, setApiKeys] = useState([]);
+  // In multi-user mode every key belongs to a user: admins can issue keys to a
+  // user and confirm the owner of keys created before that was required.
+  const multiUser = !!userFromStorage();
+  const [owners, setOwners] = useState([]);
+  const [assigning, setAssigning] = useState(null);
 
   const fetchExistingKeys = async () => {
-    const user = userFromStorage();
-    const Model = !!user ? Admin : System;
+    const Model = multiUser ? Admin : System;
     const { apiKeys: foundKeys } = await Model.getApiKeys();
     setApiKeys(foundKeys);
     setLoading(false);
@@ -31,6 +36,7 @@ export default function AdminApiKeys() {
 
   useEffect(() => {
     fetchExistingKeys();
+    if (multiUser) Admin.users().then(setOwners);
   }, []);
 
   const removeApiKey = (id) => {
@@ -87,19 +93,32 @@ export default function AdminApiKeys() {
               <table className="w-full text-xs text-left rounded-lg min-w-[720px] border-spacing-0 md:mt-6 mt-0">
                 <thead className="text-theme-text-secondary text-xs leading-[18px] font-bold uppercase border-white/10 border-b">
                   <tr>
-                    <th scope="col" className="px-6 py-3 rounded-tl-lg">
+                    <th scope="col" className="px-4 py-3 rounded-tl-lg">
                       {t("api.table.name")}
                     </th>
-                    <th scope="col" className="px-6 py-3">
+                    <th scope="col" className="px-4 py-3">
                       {t("api.table.key")}
                     </th>
-                    <th scope="col" className="px-6 py-3">
+                    {multiUser && (
+                      <th scope="col" className="px-4 py-3">
+                        {t("api.table.owner")}
+                      </th>
+                    )}
+                    <th scope="col" className="px-4 py-3">
                       {t("api.table.by")}
                     </th>
-                    <th scope="col" className="px-6 py-3">
+                    <th scope="col" className="px-4 py-3">
                       {t("api.table.created")}
                     </th>
-                    <th scope="col" className="px-6 py-3 rounded-tr-lg">
+                    <th scope="col" className="px-4 py-3">
+                      {t("api.table.lastUsed")}
+                    </th>
+                    {multiUser && (
+                      <th scope="col" className="px-4 py-3">
+                        {t("api.table.status")}
+                      </th>
+                    )}
+                    <th scope="col" className="px-4 py-3 rounded-tr-lg">
                       {t("api.actions")}
                     </th>
                   </tr>
@@ -107,7 +126,10 @@ export default function AdminApiKeys() {
                 <tbody>
                   {apiKeys.length === 0 ? (
                     <tr className="bg-transparent text-theme-text-secondary text-sm font-medium">
-                      <td colSpan="5" className="px-6 py-4 text-center">
+                      <td
+                        colSpan={multiUser ? 8 : 6}
+                        className="px-4 py-4 text-center"
+                      >
                         {t("api.empty")}
                       </td>
                     </tr>
@@ -117,6 +139,8 @@ export default function AdminApiKeys() {
                         key={apiKey.id}
                         apiKey={apiKey}
                         removeApiKey={removeApiKey}
+                        multiUser={multiUser}
+                        onAssignOwner={setAssigning}
                       />
                     ))
                   )}
@@ -125,11 +149,23 @@ export default function AdminApiKeys() {
             )}
           </div>
         </div>
-        <Modal isOpen={isOpen} onClose={closeModal}>
+        {/* Escape must not bypass the "secret not copied yet" confirmation. */}
+        <Modal isOpen={isOpen} onClose={closeModal} closeOnEsc={false}>
           <NewApiKeyModal
             closeModal={closeModal}
             onSuccess={fetchExistingKeys}
+            owners={multiUser ? owners : null}
           />
+        </Modal>
+        <Modal isOpen={!!assigning} onClose={() => setAssigning(null)}>
+          {assigning && (
+            <AssignOwnerModal
+              apiKey={assigning}
+              owners={owners}
+              closeModal={() => setAssigning(null)}
+              onSuccess={fetchExistingKeys}
+            />
+          )}
         </Modal>
       </div>
     </div>
