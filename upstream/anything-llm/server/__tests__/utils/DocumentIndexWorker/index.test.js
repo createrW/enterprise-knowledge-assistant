@@ -313,8 +313,50 @@ it("keeps processing the queue when a job throws unexpectedly", async () => {
     await worker.stop();
   }
   expect(byPath("second.json").status).toBe("succeeded");
-  // The job that threw stays claimed; the next start requeues it.
-  expect(byPath("first.json").status).toBe("processing");
+  // 抛错的任务被兜底放回队列（带退避），不会卡在 processing。
+  expect(byPath("first.json")).toMatchObject({
+    status: "queued",
+    lastError: "SQLITE_BUSY",
+  });
+});
+
+it("recovers a job stuck in processing when even the fallback requeue fails", async () => {
+  const { Workspace } = require("../../../models/workspace");
+  Workspace.get.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  const spy = jest
+    .spyOn(DocumentIndexJob, "markAttemptFailed")
+    .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  await enqueue("stuck.json");
+
+  await worker.start();
+  try {
+    const deadline = Date.now() + 2_000;
+    while (prisma.__db.jobs[0].status !== "succeeded" && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+  } finally {
+    await worker.stop();
+    spy.mockRestore();
+  }
+  expect(prisma.__db.jobs[0].status).toBe("succeeded");
+});
+
+it("does not wipe an already recorded document when finishing the job failed once", async () => {
+  const spy = jest
+    .spyOn(DocumentIndexJob, "markSucceeded")
+    .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  const queued = await enqueue();
+  let job = await runNext(worker);
+  spy.mockRestore();
+  expect(job.status).toBe("queued");
+  expect(prisma.__db.docs).toHaveLength(1);
+
+  Document.removeVectors.mockClear();
+  Document.embedDocument.mockClear();
+  job = await runNext(worker);
+  expect(job.status).toBe("succeeded");
+  expect(Document.removeVectors).not.toHaveBeenCalled();
+  expect(Document.embedDocument).not.toHaveBeenCalled();
+  expect(prisma.__db.docs.map((d) => d.docId)).toEqual([queued.targetDocId]);
 });
 
 it("does not retry a missing source document", async () => {
@@ -476,6 +518,31 @@ describe("replace", () => {
     expect(job).toMatchObject({ status: "failed", lastError: "embedder down" });
     expect(prisma.__db.docs.map((d) => d.docId)).toEqual(["doc-v1"]);
     expect(prisma.__db.jobs.some((j) => j.operation === "purge")).toBe(false);
+  });
+
+  it("finishes a retry after the swap already committed without re-embedding", async () => {
+    const spy = jest
+      .spyOn(DocumentIndexJob, "markSucceeded")
+      .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+    const queued = await replaceJob();
+    let job = await runNext(worker);
+    spy.mockRestore();
+    expect(job.status).toBe("queued");
+    expect(prisma.__db.docs.map((d) => d.docId)).toEqual([queued.targetDocId]);
+
+    Document.removeVectors.mockClear();
+    Document.embedDocument.mockClear();
+    await runNext(worker); // 高优先级的 purge 先执行
+    job = await runNext(worker);
+    expect(job).toMatchObject({ operation: "replace", status: "succeeded" });
+    expect(Document.removeVectors).not.toHaveBeenCalledWith(
+      expect.anything(),
+      queued.targetDocId
+    );
+    expect(Document.embedDocument).not.toHaveBeenCalled();
+    expect(
+      prisma.__db.jobs.filter((j) => j.operation === "purge")
+    ).toHaveLength(1);
   });
 });
 

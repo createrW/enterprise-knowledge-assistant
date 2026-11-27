@@ -45,6 +45,8 @@ class DocumentIndexWorker {
     this.running = false;
     this.wakeUp = null;
     this.loopPromise = null;
+    // 兜底改状态也失败时置位，下一轮认领前回收卡在 processing 的任务。
+    this.needsRecovery = false;
   }
 
   log(text, ...args) {
@@ -75,6 +77,15 @@ class DocumentIndexWorker {
   async #loop() {
     while (this.running) {
       let job = null;
+      if (this.needsRecovery) {
+        try {
+          // 单 worker 空闲时，所有 processing 任务都是被中断的。
+          await DocumentIndexJob.requeueInterrupted();
+          this.needsRecovery = false;
+        } catch (error) {
+          this.log("Failed to requeue stuck jobs:", error?.message);
+        }
+      }
       try {
         job = await DocumentIndexJob.claimNext();
       } catch (error) {
@@ -85,8 +96,21 @@ class DocumentIndexWorker {
           await this.runJob(job);
         } catch (error) {
           // Never let one job stop the loop (e.g. a transient database error).
-          // A job left in `processing` is requeued on the next start.
           this.log(`Job ${job.id} stopped unexpectedly:`, error?.message);
+          try {
+            await DocumentIndexJob.markAttemptFailed(
+              job,
+              error?.message || "Unknown error",
+              { retryable: true }
+            );
+          } catch (markError) {
+            // 状态都写不进去：留待下一轮认领前统一回收。
+            this.needsRecovery = true;
+            this.log(
+              `Job ${job.id} could not be requeued:`,
+              markError?.message
+            );
+          }
         }
         continue;
       }
@@ -157,6 +181,8 @@ class DocumentIndexWorker {
     const { Document } = require("../../models/documents");
     switch (job.operation) {
       case DocumentIndexJob.operations.embed: {
+        const recorded = await this.#recordedTarget(job);
+        if (recorded) return recorded;
         await Document.removeVectors(workspace, job.targetDocId);
         return Document.embedDocument(workspace, job.docpath, {
           docId: job.targetDocId,
@@ -168,6 +194,8 @@ class DocumentIndexWorker {
       case DocumentIndexJob.operations.replace: {
         // The new version is embedded under its own docId while the old version
         // keeps serving; only a successful embed swaps them (one transaction).
+        const recorded = await this.#recordedTarget(job);
+        if (recorded) return recorded;
         await Document.removeVectors(workspace, job.targetDocId);
         return Document.embedDocument(workspace, job.docpath, {
           docId: job.targetDocId,
@@ -185,6 +213,24 @@ class DocumentIndexWorker {
           retryable: false,
         };
     }
+  }
+
+  /**
+   * 目标 docId 已入库（上次尝试已提交，只是收尾失败）时返回成功结果，
+   * 重试不得再清向量或重嵌入。
+   */
+  async #recordedTarget(job) {
+    const existing = await this.#findRecorded(job);
+    return existing
+      ? { document: existing, error: null, retryable: false }
+      : null;
+  }
+
+  #findRecorded(job) {
+    const prisma = require("../prisma");
+    return prisma.workspace_documents.findFirst({
+      where: { workspaceId: job.workspaceId, docId: job.targetDocId },
+    });
   }
 
   /**
@@ -247,6 +293,8 @@ class DocumentIndexWorker {
   async #discardTarget(job, workspace) {
     if (job.operation === DocumentIndexJob.operations.purge) return;
     try {
+      // 已入库的文档正在服务，其向量不能删。
+      if (await this.#findRecorded(job)) return;
       const { Document } = require("../../models/documents");
       await Document.removeVectors(workspace, job.targetDocId);
     } catch (error) {

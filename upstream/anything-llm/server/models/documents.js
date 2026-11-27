@@ -173,7 +173,17 @@ const Document = {
       return { document: recorded, error: null, retryable: false };
     } catch (persistError) {
       console.error(persistError.message);
-      await this.removeVectors(workspace, docId);
+      // 记录已存在（如重试撞上 docId 唯一约束）时向量属于生效文档，不能删；
+      // 查询本身失败时也宁可留下孤儿向量，下次尝试开头会清理。
+      let alreadyRecorded = true;
+      try {
+        alreadyRecorded = !!(await prisma.workspace_documents.findFirst({
+          where: { workspaceId: workspace.id, docId },
+        }));
+      } catch (checkError) {
+        console.error(checkError.message);
+      }
+      if (!alreadyRecorded) await this.removeVectors(workspace, docId);
       return {
         document: null,
         error: persistError.message || "Failed to save document record",
