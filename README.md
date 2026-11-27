@@ -42,6 +42,7 @@ env/bin/e2e        # 可选：重置后运行全部端到端测试（约 4 分�
 | [docs/validation/acceptance-report.md](docs/validation/acceptance-report.md) | AE1–AE8 与权限回归矩阵的测试映射和运行结果 |
 | [docs/validation/ui/README.md](docs/validation/ui/README.md) | 界面运行验证的截图对照表 |
 | [docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | 实施计划（需求、关键技术决策、实施单元） |
+| [docs/solutions/](docs/solutions/) | 已解决问题的经验记录，按类别存放，带 YAML frontmatter（`module`、`tags`、`problem_type`）。目前有一篇：[在 ckb devbox 中运行 spec-first 收尾命令](docs/solutions/integration-issues/spec-first-closeout-helpers-in-ckb-devbox.md) |
 
 ## 目录结构
 
