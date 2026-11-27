@@ -13,23 +13,24 @@
 | 上游 | AnythingLLM `b01447009150507ae0cfd1304e3492fcaf2a92d8`（`v1.20.0-32-gb0144700`），加本项目改动 |
 | 官方 CLI | anything-llm-cli `00fcd859`（v0.0.13） |
 | Node（devbox 与测试） | v24.22.3 |
-| 镜像 `ckb/anythingllm:local` | `sha256:95b7c44f592f2089a5117e0799e8f2acb74b70c5b6ca7776c19dcf0b8b1c35e8` |
-| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:877e0fc7e09412f6db6259bc7e37f8f82124e584f71d96b50fd548bcfd383d9f` |
-| 镜像 `ckb/mock-mcp:local` | `sha256:c8df2fe0f8ab892bc9008321d67564f2c75ec566ec98617fc81c9811eb25398b` |
+| 镜像 `ckb/anythingllm:local` | `sha256:b0d79b0b15598aa7008e2917ac35ca0fd17d916a01b3faf54ad9554e50529d55` |
+| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:121ad984815f4edb9e7ee029f20872fe435fe131fabb8b3c9a5d318a935efa8f` |
+| 镜像 `ckb/mock-mcp:local` | `sha256:41b40248ba8b12e52f69b0199410c084796e8ca2aec6cf045bce79804c7504b9` |
 | 镜像 `ckb/devbox:node24` | `sha256:4c3f868cf17db25fad6d5f5c894b37e65ed9f79d9a59c311b99a855cb69b60e0` |
 
 镜像均在本地由 `env/bin/app-up` 按当前源码构建；上表是本地镜像 ID，不是镜像仓库的 digest。
 
 ## 执行的命令与结果
 
-最近一次完整验证在代码审查修复之后执行（2026-11-27，运行 id `mvp-final-20261127091124`）：15 项检查依次运行，退出码全部为 0；检查前后文件树的内容摘要一致（2383 个文件），即所有检查针对的是同一份代码。
+最近一次完整验证在独立代码审查的修复提交之后执行（2026-11-27，运行 id `mvp-fix-20261127120558`，提交 `6260d13`）：16 项检查依次运行，退出码全部为 0。检查开始与结束时 spec-first 的工作树指纹一致（`sha256:f3c606bf…`，工作区干净），spec-first 的结构化结论校验（honest-closeout，按当前工作树）结果为 `verified`。
 
 | 命令 | 结果 |
 |---|---|
-| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 112/112 通过；测试部分用时约 236 秒，加上重建共约 7 分钟 |
+| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 112/112 通过；测试部分用时约 243 秒 |
 | `tests/e2e/restart-recovery.sh` | 通过：嵌入进行中重启容器，任务在重启后完成，chunk 数为 3，与对照一致且没有重复 |
-| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2883 项通过、5 项跳过（共 2888 项；124 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
-| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2883 项通过、5 项跳过，与工作树的结果一致 |
+| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2894 项通过、5 项跳过（共 2899 项；125 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
+| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2894 项通过、5 项跳过，与工作树的结果一致 |
+| `scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`（只应用可提交上游的补丁 0001） | 2704 项通过、5 项跳过 |
 | `yarn lint:ci`、`yarn translations:verify`、前端 `vite build` | 通过 |
 | 重新生成 swagger | `openapi.json` 与路由注释一致（生成前后哈希相同） |
 | mock-llm、mock-mcp 的单元测试 | 通过 |
@@ -43,7 +44,37 @@ U16 时还执行过以下检查，本次没有重复：
 - 第一次在应用栈运行期间执行 jest 时，一个 worker 被 SIGKILL 终止。VM 约 4.8 GiB 内存且没有 swap，推测是内存不足。此后 jest 一律以 `--maxWorkers=2` 运行。
 
 e2e 的 112 项包括：原有 13 个文件的 80 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。
-最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-final-20261127091124/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。
+最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-fix-20261127120558/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后只提交了记录这些结果的文档，代码与补丁没有变化。
+
+## 独立代码审查
+
+在用户授权本地提交后，仓库建立了两条线：`main` 上的基线提交（spec-first 初始化，加上原样导入的 AnythingLLM `b0144700`，与上游 `git ls-files` 逐条一致），以及功能分支 `feat/enterprise-knowledge-assistant-mvp` 上的补丁 0001 与 MVP 其余改动。以 `main` 为基线运行了 spec-code-review（mode:agent，运行 id `cr-20261127114041`，315 个文件）。
+
+- 评审角色 15 个：correctness、testing、maintainability、project-standards、agent-native、learnings（常设），以及按改动内容加派的 security、performance、api-contract、frontend-quality、data-migration、reliability、adversarial、julik-frontend-races、deployment-verification。跨模型对抗评审没有运行：spec-first 标记该路径处于休眠状态，也没有代码外发授权。
+- 结果：13 项发现，全部确认（11 项由独立验证者确认，2 项由机械核对确认），没有 P0/P1；审查前后源码哈希一致，评审没有改动任何文件。结论为“修复后可合并”。
+- 反向需求核对：“管理员经 `/v1` 的 `userId` 以员工身份使用其 per_user 凭证”经独立验证驳回（威胁模型已把管理员列为不受防护），只作为文档补充记入威胁模型的残余风险。
+
+| # | 发现 | 级别 | 处理 |
+|---|---|---|---|
+| 1、2 | `endpoints/api/workspace/index.js` 与 `endpoints/workspaces.js` 已超千行，本次又新增数百行路由 | P2 | 待决定：是否拆分会影响与上游的合并方式 |
+| 3、4 | 索引任务列表、“我的 API Key”加载失败时显示为空状态 | P2 | 已修复（`b09cf77`） |
+| 5 | 创建 API key 没有在途保护，可能生成明文丢失的孤儿密钥 | P2 | 已修复（`b09cf77`） |
+| 6、7 | `/v1` 嵌入改为异步后，update-embeddings 与上传接口的契约没有说明，上传响应不带 jobs | P2 | 已修复（`3f4d71a`） |
+| 8 | 文档已入库但任务收尾失败时，重试会清空已生效文档的向量 | P2 | 已修复（`ee2c611`） |
+| 9 | 收尾阶段遇到数据库错误的任务会卡在 processing 直到重启 | P2 | 已修复（`ee2c611`） |
+| 10、11 | 写锁 `withNamespaceLock` 与工具授权的三个拒绝分支缺少直接测试 | P2 | 已补测试（`ee2c611`、`1f99cb0`） |
+| 12 | `env/bin/app-init` 在随机值生成失败时仍会写出空密钥 | P3 | 已修复（`fb777af`） |
+| 13 | 上游树中新增的代码注释为英文，与 CLAUDE.md 的中文要求不符 | P3 | 待决定（补丁 0001 为便于提交上游使用英文） |
+
+## 部署核查
+
+部署核查角色的结论是有条件通过。`20261127120000_api_key_user_binding` 会重建 `api_keys` 表，启动时把旧的明文开发者 key 不可逆地换成哈希；另外 4 个迁移只新增表或可空列。在已有数据上部署前：
+
+1. 备份整个存储目录（`anythingllm.db`、`lancedb`、`documents`、`originals`），确认备份的数据库 `PRAGMA integrity_check` 为 `ok`。
+2. 多用户模式下所有存量 key 先返回 401，直到管理员确认归属；提前通知使用这些 key 的集成方。
+3. 确认实例是否处于多用户模式（单用户模式下 key 保持可用）。
+
+部署后确认日志出现一次 `[API KEY UPGRADE] Hashed N legacy developer API key secret(s).`，N 等于升级前的 key 数，再次重启不再出现；回滚只能整体恢复备份并换回旧镜像。操作步骤见 [docs/startup.md](../startup.md) 的“升级已有数据”。
 
 ## AE1–AE8
 

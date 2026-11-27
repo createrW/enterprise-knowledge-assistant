@@ -29,7 +29,9 @@
 4. 嵌入失败时：
    - 可重试的失败（嵌入服务报错、网络错误、单次尝试超时）退避 10s、20s、40s 后重试，最多 3 次；
    - 源文件缺失立即失败，不重试；
-   - 任务最终失败后，worker 再按 `targetDocId` 尽力清理一次该任务可能已写入的 chunk。这些 chunk 不属于活动文档，检索本来就不会命中，清理只是回收存储；
+   - 任务最终失败后，worker 再按 `targetDocId` 尽力清理一次该任务可能已写入的 chunk（已入库的文档除外）。这些 chunk 不属于活动文档，检索本来就不会命中，清理只是回收存储；
+   - 文档已入库、只是任务收尾（标记成功）失败时，重试会先发现该 `targetDocId` 已有记录，直接判定成功，不再清理或重新嵌入；
+   - worker 处理任务时遇到意外异常（例如数据库瞬时错误），会把这次尝试记为可重试的失败；连这一步也写不进去时，在下一轮认领任务前把卡在 processing 的任务放回队列，不必等到重启；
    - 管理员可以手动重试失败的任务。
 
 ### 替换（上传新版本）
@@ -107,7 +109,7 @@
 | 行为 | 测试 |
 |---|---|
 | 任务状态机：领取、重试退避、上限、取消、恢复、手动重试 | `server/__tests__/models/documentIndexJob.test.js` |
-| worker：清理后嵌入、超时、处理中取消、替换成功与失败、最终失败后的清理、意外异常后继续处理队列、purge 的引用改写与缓存规则、purge 重试 | `server/__tests__/utils/DocumentIndexWorker/index.test.js` |
+| worker：清理后嵌入、超时、处理中取消、替换成功与失败、最终失败后的清理、意外异常后继续处理队列、收尾失败后的幂等重试与卡住任务的回收、purge 的引用改写与缓存规则、purge 重试；按命名空间串行写入的锁 | `server/__tests__/utils/DocumentIndexWorker/index.test.js` |
 | 移除与替换的事务 | `server/__tests__/models/documents.lifecycle.test.js` |
 | 真实 LanceDB 上的 `docId` 写入、按 `docId` 删除、旧表补列、活动文档预过滤与映射回退 | `server/__tests__/utils/vectorDbProviders/lance/index.test.js` |
 | 墓碑与已存引用改写 | `server/__tests__/utils/helpers/chat/sources.test.js` |

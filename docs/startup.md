@@ -98,6 +98,15 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 
 测试分层与口径见 [docs/testing.md](testing.md)，最近一次验收结果见 [docs/validation/acceptance-report.md](validation/acceptance-report.md)。
 
+## 升级已有数据
+
+本节适用于在已有的 AnythingLLM 数据上部署本项目。演示环境直接用 `env/bin/app-reset` 重建即可，不需要这些步骤。
+
+- 先停止应用并备份整个存储目录（其中有 `anythingllm.db`、`lancedb`、`documents`、`originals`），确认备份的数据库 `PRAGMA integrity_check` 返回 `ok`。
+- 迁移 `20261127120000_api_key_user_binding` 会重建 `api_keys` 表，启动时把旧的明文开发者 key 换成哈希。这一步不可逆：回滚只能整体恢复备份并换回旧镜像，单独回退代码会让所有已有 key 失效。
+- 多用户模式下，所有已有 key 先停用（返回 401），直到管理员在“设置 -> Developer API”确认归属；部署前通知使用这些 key 的集成方。单用户模式下 key 保持可用。
+- 部署后在日志中确认出现一次 `[API KEY UPGRADE] Hashed N legacy developer API key secret(s).`，N 等于升级前的 key 数，再次重启不应再出现。若出现 `Failed to hash legacy developer API keys`，旧 key 会一直不可用，排除原因后重启即会重试。
+
 ## 常见问题
 
 | 现象 | 原因与处理 |
