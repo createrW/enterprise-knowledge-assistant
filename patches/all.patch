@@ -14610,18 +14610,22 @@ index ee692de..cbd1221 100644
  
 diff --git a/server/__tests__/endpoints/api/routeAccessInventory.test.js b/server/__tests__/endpoints/api/routeAccessInventory.test.js
 new file mode 100644
-index 0000000..af8d879
+index 0000000..5b5384d
 --- /dev/null
 +++ b/server/__tests__/endpoints/api/routeAccessInventory.test.js
-@@ -0,0 +1,200 @@
+@@ -0,0 +1,210 @@
 +/* eslint-env jest */
 +// 所有开发者 API 路由及其必须声明的访问级别清单。
 +// 新增、删除或调整 /v1 路由的级别时都需要更新此清单，
 +// 这样任何路由都不会在没有明确决定谁可以调用的情况下上线。
 +
 +// 部分 endpoint 模块在加载时解析存储路径。
-+process.env.STORAGE_DIR = require("fs").mkdtempSync(
++const STORAGE_DIR = require("fs").mkdtempSync(
 +  require("path").join(require("os").tmpdir(), "route-inventory-")
++);
++process.env.STORAGE_DIR = STORAGE_DIR;
++afterAll(() =>
++  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 +);
 +
 +// pkce-challenge（MCP SDK 的 OAuth 支持所用）仅提供 ESM，
@@ -14647,6 +14651,9 @@ index 0000000..af8d879
 +} = require("../../../endpoints/api/openai");
 +const { apiEmbedEndpoints } = require("../../../endpoints/api/embed");
 +const { apiMCPServerEndpoints } = require("../../../endpoints/api/mcpServers");
++const {
++  apiToolCallLogEndpoints,
++} = require("../../../endpoints/api/toolCallLogs");
 +
 +const EXPECTED_ACCESS = {
 +  "GET /v1/auth": "authenticated",
@@ -14733,6 +14740,8 @@ index 0000000..af8d879
 +  "GET /v1/workspace/:slug/thread/:threadSlug/chats": "self",
 +  "POST /v1/workspace/:slug/thread/:threadSlug/chat": "self",
 +  "POST /v1/workspace/:slug/thread/:threadSlug/stream-chat": "self",
++
++  "GET /v1/tool-call-logs": "self",
 +};
 +
 +// 有意完全不需要 API key 的路由（见该路由上的注释）。
@@ -14766,6 +14775,7 @@ index 0000000..af8d879
 +    apiOpenAICompatibleEndpoints,
 +    apiEmbedEndpoints,
 +    apiMCPServerEndpoints,
++    apiToolCallLogEndpoints,
 +  ].forEach((register) => register(router));
 +  return routes.filter((route) => route.key.split(" ")[1].startsWith("/v1"));
 +}
@@ -14812,6 +14822,230 @@ index 0000000..af8d879
 +    const handlers = byKey[key]?.handlers || [];
 +    expect(handlers.includes(validApiKey)).toBe(false);
 +    expect(handlers.some((fn) => fn && fn.apiAccessLevel)).toBe(false);
++  });
++});
+diff --git a/server/__tests__/endpoints/api/toolCallLogs.test.js b/server/__tests__/endpoints/api/toolCallLogs.test.js
+new file mode 100644
+index 0000000..f4ce352
+--- /dev/null
++++ b/server/__tests__/endpoints/api/toolCallLogs.test.js
+@@ -0,0 +1,218 @@
++/* eslint-env jest */
++// 通过真实 HTTP、真实中间件链（validApiKey + apiAccess）和真实的 ToolCallLog 模型，
++// 验证 GET /v1/tool-call-logs 的可见性规则。只有数据库和 key 的查找使用桩。
++const express = require("express");
++
++jest.mock("../../../models/systemSettings", () => ({
++  SystemSettings: { isMultiUserMode: jest.fn() },
++}));
++jest.mock("../../../models/apiKeys", () => ({
++  ApiKey: {
++    findBySecret: jest.fn(),
++    filterFields: jest.fn((apiKey) => apiKey),
++    touchLastUsed: jest.fn(),
++  },
++}));
++jest.mock("../../../models/user", () => ({
++  User: {
++    get: jest.fn(),
++    where: jest.fn(),
++    filterFields: jest.fn(({ password: _password, ...user }) => user),
++  },
++}));
++jest.mock("../../../models/workspace", () => ({
++  Workspace: { get: jest.fn(), getWithUser: jest.fn() },
++}));
++jest.mock("../../../models/workspaceThread", () => ({
++  WorkspaceThread: { get: jest.fn() },
++}));
++jest.mock("../../../utils/prisma", () => {
++  const rows = [];
++  const matches = (row, where = {}) =>
++    Object.entries(where).every(([field, value]) => row[field] === value);
++  return {
++    __rows: rows,
++    tool_call_logs: {
++      count: jest.fn(
++        async ({ where }) => rows.filter((r) => matches(r, where)).length
++      ),
++      findMany: jest.fn(async ({ where, skip = 0, take = 50 }) =>
++        rows
++          .filter((r) => matches(r, where))
++          .sort((a, b) => b.id - a.id)
++          .slice(skip, skip + take)
++      ),
++    },
++  };
++});
++
++const prisma = require("../../../utils/prisma");
++const { SystemSettings } = require("../../../models/systemSettings");
++const { ApiKey } = require("../../../models/apiKeys");
++const { User } = require("../../../models/user");
++const {
++  apiToolCallLogEndpoints,
++} = require("../../../endpoints/api/toolCallLogs");
++
++const USERS = {
++  admin: { id: 1, username: "admin", role: "admin", suspended: 0 },
++  alice: { id: 2, username: "alice", role: "default", suspended: 0 },
++  bob: { id: 3, username: "bob", role: "default", suspended: 0 },
++};
++const KEYS = {
++  "admin-key": USERS.admin,
++  "alice-key": USERS.alice,
++  "bob-key": USERS.bob,
++};
++const LOGS = [
++  { id: 1, userId: 2, channel: "web", status: "succeeded" },
++  { id: 2, userId: 3, channel: "web", status: "succeeded" },
++  { id: 3, userId: 2, channel: "api", status: "approval_required" },
++  { id: 4, userId: 1, channel: "web", status: "failed" },
++].map((log) => ({
++  workspaceId: 10,
++  serverName: "tickets",
++  toolName: "ticket_lookup",
++  approved: false,
++  arguments: "{}",
++  resultPreview: null,
++  error: null,
++  durationMs: 5,
++  apiKeyPrefix: log.channel === "api" ? "abcd1234" : null,
++  createdAt: new Date(2026, 10, 27, 8, log.id),
++  ...log,
++}));
++
++let server;
++let baseUrl;
++
++beforeAll(async () => {
++  const app = express();
++  apiToolCallLogEndpoints(app);
++  server = app.listen(0);
++  await new Promise((resolve) => server.once("listening", resolve));
++  baseUrl = `http://127.0.0.1:${server.address().port}`;
++});
++afterAll(() => new Promise((resolve) => server.close(resolve)));
++
++beforeEach(() => {
++  jest.clearAllMocks();
++  prisma.__rows.splice(0, prisma.__rows.length, ...LOGS);
++  SystemSettings.isMultiUserMode.mockResolvedValue(true);
++  ApiKey.findBySecret.mockImplementation(async (secret) => {
++    if (secret === "unbound-key") return { id: 9, userId: null, user: null };
++    const user = KEYS[secret];
++    return user ? { id: user.id, userId: user.id, user: { ...user } } : null;
++  });
++  User.where.mockImplementation(async ({ id }) =>
++    Object.values(USERS).filter((user) => id.in.includes(user.id))
++  );
++});
++
++async function logs(key, query = "") {
++  const res = await fetch(`${baseUrl}/v1/tool-call-logs${query}`, {
++    headers: key ? { Authorization: `Bearer ${key}` } : {},
++  });
++  const text = await res.text();
++  let body = null;
++  try {
++    body = text ? JSON.parse(text) : null;
++  } catch {
++    body = text;
++  }
++  return { status: res.status, body };
++}
++
++const userIds = (body) => body.logs.map((log) => log.userId);
++
++describe("GET /v1/tool-call-logs", () => {
++  it("gives a regular user's key only that user's records, newest first", async () => {
++    const { status, body } = await logs("alice-key");
++    expect(status).toBe(200);
++    expect(body.scope).toBe("mine");
++    expect(body.logs.map((log) => log.id)).toEqual([3, 1]);
++    expect(body.total).toBe(2);
++    expect(body.pageSize).toBe(50);
++    expect(body.logs.every((log) => !("username" in log))).toBe(true);
++    expect(body.logs[0].apiKeyPrefix).toBe("abcd1234");
++    expect(Array.isArray(body.statuses)).toBe(true);
++  });
++
++  it("ignores a regular user's attempt to read someone else's records", async () => {
++    const asBob = await logs("alice-key", "?userId=3&scope=all");
++    expect(asBob.status).toBe(200);
++    expect(asBob.body.scope).toBe("mine");
++    expect(userIds(asBob.body)).toEqual([2, 2]);
++
++    const bob = await logs("bob-key", "?userId=2");
++    expect(userIds(bob.body)).toEqual([3]);
++  });
++
++  it("gives an administrator's key everyone's records with usernames and filters", async () => {
++    const all = await logs("admin-key");
++    expect(all.body.scope).toBe("all");
++    expect(all.body.total).toBe(4);
++    expect(all.body.logs.map((log) => [log.userId, log.username])).toEqual([
++      [1, "admin"],
++      [2, "alice"],
++      [3, "bob"],
++      [2, "alice"],
++    ]);
++
++    expect(userIds((await logs("admin-key", "?userId=2")).body)).toEqual([
++      2, 2,
++    ]);
++    const required = await logs("admin-key", "?status=approval_required");
++    expect(required.body.logs.map((log) => log.id)).toEqual([3]);
++
++    const own = await logs("admin-key", "?scope=mine");
++    expect(own.body.scope).toBe("mine");
++    expect(userIds(own.body)).toEqual([1]);
++  });
++
++  it("answers a non-numeric or out-of-range user filter with an empty page, not an error", async () => {
++    for (const userId of ["abc", "1e20", "2.5"]) {
++      const { status, body } = await logs("admin-key", `?userId=${userId}`);
++      expect(status).toBe(200);
++      expect(body.logs).toEqual([]);
++      expect(body.total).toBe(0);
++    }
++  });
++
++  it("keeps a regular user's view to their own records when query parameters are repeated", async () => {
++    const { status, body } = await logs(
++      "alice-key",
++      "?userId=3&userId=1&scope=all&scope=mine&status=failed&status=succeeded&page=1&page=2"
++    );
++    expect(status).toBe(200);
++    expect(body.scope).toBe("mine");
++    expect(userIds(body).every((id) => id === 2)).toBe(true);
++    expect(body.total).toBe(2);
++  });
++
++  it("answers 500 when the records cannot be read", async () => {
++    const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
++    prisma.tool_call_logs.count.mockRejectedValueOnce(
++      new Error("database is locked")
++    );
++    expect((await logs("alice-key")).status).toBe(500);
++    quiet.mockRestore();
++  });
++
++  it("rejects requests without a usable key", async () => {
++    expect((await logs(null)).status).toBe(403);
++    expect((await logs("unknown-key")).status).toBe(403);
++    expect((await logs("unbound-key")).status).toBe(401);
++    expect(prisma.tool_call_logs.findMany).not.toHaveBeenCalled();
++  });
++
++  it("shows every record in single-user mode, where keys have no user", async () => {
++    SystemSettings.isMultiUserMode.mockResolvedValue(false);
++    ApiKey.findBySecret.mockResolvedValue({ id: 5, userId: null, user: null });
++    const { status, body } = await logs("instance-key");
++    expect(status).toBe(200);
++    expect(body.scope).toBe("all");
++    expect(body.total).toBe(4);
++    expect(body.logs.every((log) => !("username" in log))).toBe(true);
 +  });
 +});
 diff --git a/server/__tests__/endpoints/api/workspaceAccess.test.js b/server/__tests__/endpoints/api/workspaceAccess.test.js
@@ -15092,14 +15326,18 @@ index 0000000..c94cda3
 +});
 diff --git a/server/__tests__/endpoints/api/workspaceRetryAndModels.test.js b/server/__tests__/endpoints/api/workspaceRetryAndModels.test.js
 new file mode 100644
-index 0000000..890a41d
+index 0000000..ed7f06f
 --- /dev/null
 +++ b/server/__tests__/endpoints/api/workspaceRetryAndModels.test.js
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,177 @@
 +/* eslint-env jest */
 +// /v1 的失败任务重试与模型发现：直接调用路由的处理函数，数据库模型与 worker 均被替换。
-+process.env.STORAGE_DIR = require("fs").mkdtempSync(
++const STORAGE_DIR = require("fs").mkdtempSync(
 +  require("path").join(require("os").tmpdir(), "retry-models-")
++);
++process.env.STORAGE_DIR = STORAGE_DIR;
++afterAll(() =>
++  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 +);
 +
 +jest.mock("pkce-challenge", () => ({
@@ -15271,18 +15509,22 @@ index 0000000..890a41d
 +});
 diff --git a/server/__tests__/endpoints/userApiKeys.test.js b/server/__tests__/endpoints/userApiKeys.test.js
 new file mode 100644
-index 0000000..be9193e
+index 0000000..5522ba5
 --- /dev/null
 +++ b/server/__tests__/endpoints/userApiKeys.test.js
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,327 @@
 +/* eslint-env jest */
 +// 通过真实 HTTP 验证自助与管理员的 key 管理，使用真实的 ApiKey model，
 +// 底层由内存中的 prisma 替身支撑。
 +const express = require("express");
 +const bodyParser = require("body-parser");
 +
-+process.env.STORAGE_DIR = require("fs").mkdtempSync(
++const STORAGE_DIR = require("fs").mkdtempSync(
 +  require("path").join(require("os").tmpdir(), "user-api-keys-")
++);
++process.env.STORAGE_DIR = STORAGE_DIR;
++afterAll(() =>
++  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 +);
 +
 +const mockState = { multiUser: true };
@@ -15942,10 +16184,10 @@ index 0000000..fe423a6
 +});
 diff --git a/server/__tests__/models/documentIndexJob.test.js b/server/__tests__/models/documentIndexJob.test.js
 new file mode 100644
-index 0000000..d5e00f8
+index 0000000..c84e7ce
 --- /dev/null
 +++ b/server/__tests__/models/documentIndexJob.test.js
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,470 @@
 +/* eslint-env jest */
 +// 持久化索引任务队列的状态机，基于内存中的 prisma 替身，
 +// 该替身实现了 model 所依赖的条件更新。
@@ -16357,12 +16599,13 @@ index 0000000..d5e00f8
 +    );
 +  });
 +
-+  it("treats a non-numeric job id as not found without querying", async () => {
++  it("treats a non-numeric or out-of-range job id as not found without querying", async () => {
 +    prisma.document_index_jobs.findFirst.mockClear();
-+    expect(await DocumentIndexJob.retry("abc", WS)).toEqual({
-+      job: null,
-+      error: "Job not found.",
-+    });
++    for (const id of ["abc", "1e20"])
++      expect(await DocumentIndexJob.retry(id, WS)).toEqual({
++        job: null,
++        error: "Job not found.",
++      });
 +    expect(prisma.document_index_jobs.findFirst).not.toHaveBeenCalled();
 +  });
 +});
@@ -16723,10 +16966,10 @@ index 0000000..0331100
 +});
 diff --git a/server/__tests__/models/toolCallLog.test.js b/server/__tests__/models/toolCallLog.test.js
 new file mode 100644
-index 0000000..a45c1ca
+index 0000000..6c3e0c7
 --- /dev/null
 +++ b/server/__tests__/models/toolCallLog.test.js
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,376 @@
 +/* eslint-env jest */
 +// MCP 工具调用记录：存储的内容（脱敏后的参数、简短的
 +// 脱敏结果预览）以及谁可以读取哪些记录。
@@ -16761,6 +17004,17 @@ index 0000000..a45c1ca
 +    },
 +  };
 +});
++
++jest.mock("../../models/user", () => ({
++  User: {
++    where: jest.fn(async ({ id }) =>
++      [
++        { id: 2, username: "alice" },
++        { id: 3, username: "bob" },
++      ].filter((user) => id.in.includes(user.id))
++    ),
++  },
++}));
 +
 +const prisma = require("../../utils/prisma");
 +const { ToolCallLog } = require("../../models/toolCallLog");
@@ -16991,6 +17245,105 @@ index 0000000..a45c1ca
 +      second.page,
 +      first.pageSize,
 +    ]).toEqual([50, 10, 60, 2, 50]);
++  });
++
++  it("answers a non-numeric user filter with an empty page without querying", async () => {
++    prisma.tool_call_logs.count.mockClear();
++    const page = await ToolCallLog.list({
++      user: { id: 1 },
++      isAdmin: true,
++      userId: "abc",
++      page: "2",
++    });
++    expect(page).toEqual({ logs: [], total: 0, page: 2, pageSize: 50 });
++    // 超出安全整数范围的值同样不交给 Prisma（它会抛错）。
++    expect(
++      (
++        await ToolCallLog.list({
++          user: { id: 1 },
++          isAdmin: true,
++          userId: "1e20",
++        })
++      ).total
++    ).toBe(0);
++    expect(prisma.tool_call_logs.count).not.toHaveBeenCalled();
++  });
++
++  describe("as a caller", () => {
++    const admin = { id: 1, username: "admin", role: "admin" };
++    const alice = { id: 2, username: "alice", role: "default" };
++
++    it("limits a regular user to their own records whatever the query asks for", async () => {
++      const view = await ToolCallLog.listVisibleTo({
++        user: alice,
++        multiUser: true,
++        query: { userId: "3", scope: "all" },
++      });
++      expect(view.scope).toBe("mine");
++      expect(view.logs.map((l) => l.userId)).toEqual([2, 2]);
++      expect(view.logs.every((l) => !("username" in l))).toBe(true);
++      expect(view.statuses).toBe(ToolCallLog.statuses);
++      expect(view.total).toBe(2);
++    });
++
++    it("shows administrators everyone's records with usernames, a user filter, and only their own on request", async () => {
++      const all = await ToolCallLog.listVisibleTo({
++        user: admin,
++        multiUser: true,
++      });
++      expect(all.scope).toBe("all");
++      expect(all.logs.map((l) => [l.userId, l.username])).toEqual([
++        [3, "bob"],
++        [2, "alice"],
++        [3, "bob"],
++        [2, "alice"],
++      ]);
++
++      const bob = await ToolCallLog.listVisibleTo({
++        user: admin,
++        multiUser: true,
++        query: { userId: "3", status: "failed" },
++      });
++      expect(bob.logs.map((l) => [l.userId, l.status])).toEqual([
++        [3, "failed"],
++      ]);
++
++      const own = await ToolCallLog.listVisibleTo({
++        user: admin,
++        multiUser: true,
++        query: { scope: "mine" },
++      });
++      expect(own.scope).toBe("mine");
++      expect(own.total).toBe(0);
++    });
++
++    it("lists nothing in multi-user mode when there is no caller", async () => {
++      prisma.tool_call_logs.findMany.mockClear();
++      const view = await ToolCallLog.listVisibleTo({
++        user: null,
++        multiUser: true,
++        query: { userId: "2", scope: "all" },
++      });
++      expect(view).toEqual({
++        logs: [],
++        total: 0,
++        page: 1,
++        pageSize: 50,
++        scope: "mine",
++        statuses: ToolCallLog.statuses,
++      });
++      expect(prisma.tool_call_logs.findMany).not.toHaveBeenCalled();
++    });
++
++    it("shows everything without usernames in single-user mode, where there is no caller", async () => {
++      const view = await ToolCallLog.listVisibleTo({
++        user: null,
++        multiUser: false,
++      });
++      expect(view.scope).toBe("all");
++      expect(view.total).toBe(4);
++      expect(view.logs.every((l) => !("username" in l))).toBe(true);
++    });
 +  });
 +});
 diff --git a/server/__tests__/models/userMcpCredential.test.js b/server/__tests__/models/userMcpCredential.test.js
@@ -21420,6 +21773,26 @@ index dba6020..819e58a 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Embed']
+diff --git a/server/endpoints/api/index.js b/server/endpoints/api/index.js
+index 3844e83..85917af 100644
+--- a/server/endpoints/api/index.js
++++ b/server/endpoints/api/index.js
+@@ -9,6 +9,7 @@ const { apiUserManagementEndpoints } = require("./userManagement");
+ const { apiOpenAICompatibleEndpoints } = require("./openai");
+ const { apiEmbedEndpoints } = require("./embed");
+ const { apiMCPServerEndpoints } = require("./mcpServers");
++const { apiToolCallLogEndpoints } = require("./toolCallLogs");
+ 
+ // All endpoints must be documented and pass through the validApiKey Middleware.
+ // How to JSDoc an endpoint
+@@ -26,6 +27,7 @@ function developerEndpoints(app, router) {
+   apiOpenAICompatibleEndpoints(router);
+   apiEmbedEndpoints(router);
+   apiMCPServerEndpoints(router);
++  apiToolCallLogEndpoints(router);
+ }
+ 
+ module.exports = { developerEndpoints };
 diff --git a/server/endpoints/api/mcpServers/index.js b/server/endpoints/api/mcpServers/index.js
 index cda6015..3819e5c 100644
 --- a/server/endpoints/api/mcpServers/index.js
@@ -21735,6 +22108,109 @@ index d19fc2a..53744df 100644
      async (request, response) => {
        /*
        #swagger.tags = ['System Settings']
+diff --git a/server/endpoints/api/toolCallLogs/index.js b/server/endpoints/api/toolCallLogs/index.js
+new file mode 100644
+index 0000000..242e960
+--- /dev/null
++++ b/server/endpoints/api/toolCallLogs/index.js
+@@ -0,0 +1,97 @@
++// 本项目新增的 /v1 工具调用记录读取路由，与 Web 端的 /tool-call-logs 行为一致。
++const { ToolCallLog } = require("../../../models/toolCallLog");
++const { apiAccess, apiUser } = require("../../../utils/middleware/apiAccess");
++
++function apiToolCallLogEndpoints(app) {
++  if (!app) return;
++
++  app.get(
++    "/v1/tool-call-logs",
++    apiAccess.ownRecords,
++    async (request, response) => {
++      /*
++      #swagger.tags = ['Tool Call Logs']
++      #swagger.description = 'Audit records of MCP tool calls, newest first, 50 per page. The API key of a regular user only returns the records of that user, and the userId and scope parameters cannot widen that. The API key of an administrator returns the records of every user with usernames, can filter by user, and can pass scope=mine to see only its own records. Arguments and result previews are stored redacted.'
++      #swagger.parameters['page'] = {
++          in: 'query',
++          description: 'Page number, starting at 1.',
++          required: false,
++          type: 'integer'
++      }
++      #swagger.parameters['status'] = {
++          in: 'query',
++          description: 'Only records with this status, one of the values listed in the statuses field of the response. Unknown values are ignored.',
++          required: false,
++          type: 'string'
++      }
++      #swagger.parameters['userId'] = {
++          in: 'query',
++          description: 'Administrators only. Only records of this user. Ignored for other callers.',
++          required: false,
++          type: 'integer'
++      }
++      #swagger.parameters['scope'] = {
++          in: 'query',
++          description: 'Administrators only. Pass mine to limit the result to the records of the caller.',
++          required: false,
++          type: 'string'
++      }
++      #swagger.responses[200] = {
++        content: {
++          "application/json": {
++            schema: {
++              type: 'object',
++              example: {
++                logs: [
++                  {
++                    id: 12,
++                    userId: 2,
++                    workspaceId: 1,
++                    channel: "api",
++                    serverName: "tickets",
++                    toolName: "ticket_comment",
++                    status: "approval_required",
++                    approved: false,
++                    arguments: "{\"ticketId\":\"TKT-RD-1042\",\"comment\":\"...\"}",
++                    resultPreview: null,
++                    error: null,
++                    durationMs: null,
++                    apiKeyPrefix: "a1b2c3d4",
++                    createdAt: "2026-11-27T08:36:48.230Z"
++                  }
++                ],
++                total: 1,
++                page: 1,
++                pageSize: 50,
++                scope: "mine",
++                statuses: ["succeeded", "failed", "denied", "credential_missing", "approval_required", "approval_rejected", "approval_timeout", "timeout"]
++              }
++            }
++          }
++        }
++      }
++      #swagger.responses[401] = {
++        description: "The API key is not tied to an active user."
++      }
++      #swagger.responses[403] = {
++        schema: {
++          "$ref": "#/definitions/InvalidAPIKey"
++        }
++      }
++      */
++      try {
++        const result = await ToolCallLog.listVisibleTo({
++          user: apiUser(response),
++          multiUser: !!response.locals.multiUserMode,
++          query: request.query,
++        });
++        response.status(200).json(result);
++      } catch (e) {
++        console.error(e.message, e);
++        response.sendStatus(500).end();
++      }
++    }
++  );
++}
++
++module.exports = { apiToolCallLogEndpoints };
 diff --git a/server/endpoints/api/userManagement/index.js b/server/endpoints/api/userManagement/index.js
 index 733e1d3..6051c16 100644
 --- a/server/endpoints/api/userManagement/index.js
@@ -23475,12 +23951,11 @@ index eebf4cc..ada2f09 100644
            { name: apiKey?.name },
 diff --git a/server/endpoints/toolCallLogs.js b/server/endpoints/toolCallLogs.js
 new file mode 100644
-index 0000000..71202b0
+index 0000000..09c2dc1
 --- /dev/null
 +++ b/server/endpoints/toolCallLogs.js
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,38 @@
 +const { ToolCallLog } = require("../models/toolCallLog");
-+const { User } = require("../models/user");
 +const { userFromSession, multiUserMode } = require("../utils/http");
 +const { validatedRequest } = require("../utils/middleware/validatedRequest");
 +const {
@@ -23492,6 +23967,7 @@ index 0000000..71202b0
 + * MCP 工具调用的调用记录（KTD10）。用户只能读取自己的记录；
 + * 管理员可读取所有人的记录（可按用户和状态过滤），
 + * 或用 `scope=mine` 只读取自己的记录。
++ * 可见性规则在 `ToolCallLog.listVisibleTo` 中，`/v1/tool-call-logs` 共用同一实现。
 + */
 +function toolCallLogEndpoints(app) {
 +  if (!app) return;
@@ -23502,41 +23978,12 @@ index 0000000..71202b0
 +    async (request, response) => {
 +      try {
 +        const user = await userFromSession(request, response);
-+        const multiUser = multiUserMode(response);
-+        const {
-+          page = 1,
-+          status = null,
-+          userId = null,
-+          scope = null,
-+        } = request.query;
-+        const isAdmin =
-+          (!multiUser || user?.role === ROLES.admin) && scope !== "mine";
-+        const result = await ToolCallLog.list({
-+          user: multiUser ? user : null,
-+          isAdmin,
-+          userId: isAdmin ? userId : null,
-+          status,
-+          page,
++        const result = await ToolCallLog.listVisibleTo({
++          user,
++          multiUser: !!multiUserMode(response),
++          query: request.query,
 +        });
-+
-+        let logs = result.logs;
-+        if (isAdmin && multiUser) {
-+          const ids = [
-+            ...new Set(logs.map((log) => log.userId).filter(Boolean)),
-+          ];
-+          const users = ids.length ? await User.where({ id: { in: ids } }) : [];
-+          const usernames = new Map(users.map((u) => [u.id, u.username]));
-+          logs = logs.map((log) => ({
-+            ...log,
-+            username: usernames.get(log.userId) ?? null,
-+          }));
-+        }
-+        response.status(200).json({
-+          ...result,
-+          logs,
-+          scope: isAdmin ? "all" : "mine",
-+          statuses: ToolCallLog.statuses,
-+        });
++        response.status(200).json(result);
 +      } catch (e) {
 +        console.error(e.message, e);
 +        response.sendStatus(500).end();
@@ -24321,10 +24768,10 @@ index 856c73f..80a888e 100644
          if (!apiKey.createdBy) continue;
 diff --git a/server/models/documentIndexJob.js b/server/models/documentIndexJob.js
 new file mode 100644
-index 0000000..59513b4
+index 0000000..4f321f8
 --- /dev/null
 +++ b/server/models/documentIndexJob.js
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,521 @@
 +const { v4: uuidv4 } = require("uuid");
 +const prisma = require("../utils/prisma");
 +const { writeTransaction } = require("../utils/prisma/writeTransaction");
@@ -24698,8 +25145,9 @@ index 0000000..59513b4
 +   * @returns {Promise<{job: object|null, error: string|null}>}
 +   */
 +  retry: async function (id, workspaceId) {
-+    // 非整数的 id 不会对应任何任务：按“不存在”处理，不把 NaN 交给 Prisma（否则会抛错成 500）。
-+    if (!Number.isInteger(Number(id)))
++    // 不是安全整数的 id 不会对应任何任务：按“不存在”处理，不交给 Prisma
++    //（NaN 和过大的值都会让它抛错，接口返回 500）。
++    if (!Number.isSafeInteger(Number(id)))
 +      return { job: null, error: "Job not found." };
 +    return writeTransaction(async (tx) => {
 +      const job = await tx.document_index_jobs.findFirst({
@@ -25250,12 +25698,14 @@ index 42dbdb5..978abb7 100644
  };
 diff --git a/server/models/toolCallLog.js b/server/models/toolCallLog.js
 new file mode 100644
-index 0000000..b87c7e1
+index 0000000..2204702
 --- /dev/null
 +++ b/server/models/toolCallLog.js
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,282 @@
 +const prisma = require("../utils/prisma");
 +const { toBoundedInt } = require("../utils/http");
++const { ROLES } = require("../utils/middleware/multiUserProtected");
++const { User } = require("./user");
 +
 +/**
 + * MCP 工具调用的调用记录，调用方为 agent（KTD10）。每次调用最终恰好处于
@@ -25362,6 +25812,16 @@ index 0000000..b87c7e1
 +  return truncate(shown, MAX_PREVIEW_LENGTH);
 +}
 +
++/** 没有任何记录的一页；页码仍按请求规整。 */
++function emptyPage(page) {
++  return {
++    logs: [],
++    total: 0,
++    page: toBoundedInt(page, 1, { min: 1 }),
++    pageSize: PAGE_SIZE,
++  };
++}
++
 +const ToolCallLog = {
 +  statuses: TOOL_CALL_STATUSES,
 +  redact,
@@ -25446,10 +25906,15 @@ index 0000000..b87c7e1
 +    page = 1,
 +  }) {
 +    const where = {};
-+    if (user && !isAdmin) where.userId = user.id;
-+    else if (userId) where.userId = Number(userId);
-+    if (status && TOOL_CALL_STATUSES.includes(status)) where.status = status;
 +    const current = toBoundedInt(page, 1, { min: 1 });
++    if (user && !isAdmin) where.userId = user.id;
++    else if (userId) {
++      // 不是安全整数的用户 id 不会匹配任何记录，直接返回空页，不交给 Prisma：
++      // NaN 会被它当成 null（匹配没有用户的记录），过大的值会让它抛错。
++      if (!Number.isSafeInteger(Number(userId))) return emptyPage(page);
++      where.userId = Number(userId);
++    }
++    if (status && TOOL_CALL_STATUSES.includes(status)) where.status = status;
 +    const [total, rows] = await Promise.all([
 +      prisma.tool_call_logs.count({ where }),
 +      prisma.tool_call_logs.findMany({
@@ -25460,6 +25925,61 @@ index 0000000..b87c7e1
 +      }),
 +    ]);
 +    return { logs: rows, total, page: current, pageSize: PAGE_SIZE };
++  },
++
++  /**
++   * 按调用方的身份返回一页日志。Web 端点与 `/v1` 端点共用这一条可见性规则：
++   * 普通用户只能看到本人的记录，查询里的 `userId` 被忽略；管理员看到所有人的
++   * 记录（附带用户名），可以按用户过滤，也可以用 `scope=mine` 只看本人的。
++   * 单用户模式下没有调用方，返回全部记录。
++   * @param {Object} params
++   * @param {object|null} params.user - 调用方；单用户模式下为 null
++   * @param {boolean} params.multiUser
++   * @param {{page?: any, status?: string, userId?: any, scope?: string}} [params.query]
++   * @returns {Promise<{logs: object[], total: number, page: number, pageSize: number, scope: "all"|"mine", statuses: string[]}>}
++   */
++  listVisibleTo: async function ({ user = null, multiUser = false, query }) {
++    const {
++      page = 1,
++      status = null,
++      userId = null,
++      scope = null,
++    } = query || {};
++    // 多用户模式下必须有调用方。两个入口的中间件都会先拒绝没有用户的请求，
++    // 这里再默认拒绝一次，避免以后的调用方绕过中间件时读到全部记录。
++    if (multiUser && !user)
++      return {
++        ...emptyPage(page),
++        scope: "mine",
++        statuses: TOOL_CALL_STATUSES,
++      };
++
++    const seesAll =
++      (!multiUser || user?.role === ROLES.admin) && scope !== "mine";
++    const result = await this.list({
++      user: multiUser ? user : null,
++      isAdmin: seesAll,
++      userId: seesAll ? userId : null,
++      status,
++      page,
++    });
++
++    let logs = result.logs;
++    if (seesAll && multiUser) {
++      const ids = [...new Set(logs.map((log) => log.userId).filter(Boolean))];
++      const users = ids.length ? await User.where({ id: { in: ids } }) : [];
++      const usernames = new Map(users.map((u) => [u.id, u.username]));
++      logs = logs.map((log) => ({
++        ...log,
++        username: usernames.get(log.userId) ?? null,
++      }));
++    }
++    return {
++      ...result,
++      logs,
++      scope: seesAll ? "all" : "mine",
++      statuses: TOOL_CALL_STATUSES,
++    };
 +  },
 +};
 +
@@ -26002,7 +26522,7 @@ index 65cfd6c..d69c11a 100644
    id        Int                  @id @default(autoincrement())
    queueId   Int
 diff --git a/server/swagger/init.js b/server/swagger/init.js
-index c7c7d18..6df20eb 100644
+index c7c7d18..f66c95f 100644
 --- a/server/swagger/init.js
 +++ b/server/swagger/init.js
 @@ -7,7 +7,12 @@ const doc = {
@@ -26035,7 +26555,7 @@ index c7c7d18..6df20eb 100644
    },
  };
  
-@@ -34,6 +48,8 @@ const endpointsFiles = [
+@@ -34,12 +48,15 @@ const endpointsFiles = [
    "../endpoints/api/admin/index.js",
    "../endpoints/api/document/index.js",
    "../endpoints/api/workspace/index.js",
@@ -26044,7 +26564,14 @@ index c7c7d18..6df20eb 100644
    "../endpoints/api/system/index.js",
    "../endpoints/api/workspaceThread/index.js",
    "../endpoints/api/userManagement/index.js",
-@@ -64,6 +80,24 @@ swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {
+   "../endpoints/api/openai/index.js",
+   "../endpoints/api/embed/index.js",
+   "../endpoints/api/mcpServers/index.js",
++  "../endpoints/api/toolCallLogs/index.js",
+ ];
+ 
+ swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {
+@@ -64,6 +81,24 @@ swaggerAutogen(outputFile, endpointsFiles, doc).then(({ data }) => {
      }
    }
  
@@ -26070,7 +26597,7 @@ index c7c7d18..6df20eb 100644
      ...data,
      servers: [
 diff --git a/server/swagger/openapi.json b/server/swagger/openapi.json
-index 646cb68..e9dc04f 100644
+index 646cb68..45f6663 100644
 --- a/server/swagger/openapi.json
 +++ b/server/swagger/openapi.json
 @@ -3,7 +3,7 @@
@@ -26740,7 +27267,7 @@ index 646cb68..e9dc04f 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2526,42 +2879,657 @@
+@@ -2526,10 +2879,25 @@
                  }
                }
              }
@@ -26759,29 +27286,19 @@ index 646cb68..e9dc04f 100644
 +                }
 +              }
 +            }
-+          }
-+        },
-+        "requestBody": {
+           }
+         },
+         "requestBody": {
+-          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.",
 +          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.<br/><b>Model:</b> optional <code>{provider, model}</code> from the workspace allowed models; when omitted the workspace default model answers. A model that is not allowed is refused with 403 and the list of allowed models (<code>allowedModels</code>); a malformed one with 400.",
-+          "required": true,
-+          "content": {
-+            "application/json": {
-+              "example": {
-+                "message": "What is AnythingLLM?",
-+                "mode": "automatic | query | chat",
-+                "sessionId": "identifier-to-partition-chats-by-external-id",
-+                "attachments": [
-+                  {
-+                    "name": "image.png",
-+                    "mime": "image/png",
-+                    "contentString": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
-+                  },
-+                  {
-+                    "name": "this is a document.pdf",
-+                    "mime": "application/anythingllm-document",
-+                    "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
-+                  }
-+                ],
+           "required": true,
+           "content": {
+             "application/json": {
+@@ -2549,19 +2917,619 @@
+                     "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+                   }
+                 ],
+-                "reset": false
 +                "reset": false,
 +                "model": {
 +                  "provider": "litellm",
@@ -27309,30 +27826,7 @@ index 646cb68..e9dc04f 100644
 +          },
 +          "500": {
 +            "description": "Internal Server Error"
-           }
--        },
--        "requestBody": {
--          "description": "Send a prompt to the workspace and the type of conversation (automatic, query or chat).<br/><b>Query:</b> Will not use LLM unless there are relevant sources from vectorDB & does not recall chat history.<br/><b>Automatic:</b> Will use tool-calling if the provider supports native tool calling without needing to invoke @agent.<br/><b>Chat:</b> Uses LLM general knowledge w/custom embeddings to produce output, uses rolling chat history.<br/><b>Attachments:</b> Can include images and documents.<br/><b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Document attachments:</b> must have the mime type <code>application/anythingllm-document</code> - otherwise it will be passed to the LLM as an image and may fail to process. This uses the built-in document processor to first parse the document to text before injecting it into the context window.",
--          "required": true,
--          "content": {
--            "application/json": {
--              "example": {
--                "message": "What is AnythingLLM?",
--                "mode": "automatic | query | chat",
--                "sessionId": "identifier-to-partition-chats-by-external-id",
--                "attachments": [
--                  {
--                    "name": "image.png",
--                    "mime": "image/png",
--                    "contentString": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
--                  },
--                  {
--                    "name": "this is a document.pdf",
--                    "mime": "application/anythingllm-document",
--                    "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
--                  }
--                ],
--                "reset": false
++          }
 +        }
 +      }
 +    },
@@ -28217,7 +28711,7 @@ index 646cb68..e9dc04f 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4732,6 +6103,16 @@
+@@ -4732,6 +6103,129 @@
            "400": {
              "description": "Bad Request"
            },
@@ -28231,10 +28725,123 @@ index 646cb68..e9dc04f 100644
 +              }
 +            }
 +          },
++          "403": {
++            "description": "Forbidden",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/InvalidAPIKey"
++                }
++              },
++              "application/xml": {
++                "schema": {
++                  "$ref": "#/components/schemas/InvalidAPIKey"
++                }
++              }
++            }
++          },
++          "500": {
++            "description": "Internal Server Error"
++          }
++        }
++      }
++    },
++    "/v1/tool-call-logs": {
++      "get": {
++        "tags": [
++          "Tool Call Logs"
++        ],
++        "description": "Audit records of MCP tool calls, newest first, 50 per page. The API key of a regular user only returns the records of that user, and the userId and scope parameters cannot widen that. The API key of an administrator returns the records of every user with usernames, can filter by user, and can pass scope=mine to see only its own records. Arguments and result previews are stored redacted.",
++        "parameters": [
++          {
++            "name": "page",
++            "in": "query",
++            "description": "Page number, starting at 1.",
++            "required": false,
++            "schema": {
++              "type": "integer"
++            }
++          },
++          {
++            "name": "status",
++            "in": "query",
++            "description": "Only records with this status, one of the values listed in the statuses field of the response. Unknown values are ignored.",
++            "required": false,
++            "schema": {
++              "type": "string"
++            }
++          },
++          {
++            "name": "userId",
++            "in": "query",
++            "description": "Administrators only. Only records of this user. Ignored for other callers.",
++            "required": false,
++            "schema": {
++              "type": "integer"
++            }
++          },
++          {
++            "name": "scope",
++            "in": "query",
++            "description": "Administrators only. Pass mine to limit the result to the records of the caller.",
++            "required": false,
++            "schema": {
++              "type": "string"
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "OK",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "object",
++                  "example": {
++                    "logs": [
++                      {
++                        "id": 12,
++                        "userId": 2,
++                        "workspaceId": 1,
++                        "channel": "api",
++                        "serverName": "tickets",
++                        "toolName": "ticket_comment",
++                        "status": "approval_required",
++                        "approved": false,
++                        "arguments": "{\"ticketId\":\"TKT-RD-1042\",\"comment\":\"...\"}",
++                        "resultPreview": null,
++                        "error": null,
++                        "durationMs": null,
++                        "apiKeyPrefix": "a1b2c3d4",
++                        "createdAt": "2026-11-27T08:36:48.230Z"
++                      }
++                    ],
++                    "total": 1,
++                    "page": 1,
++                    "pageSize": 50,
++                    "scope": "mine",
++                    "statuses": [
++                      "succeeded",
++                      "failed",
++                      "denied",
++                      "credential_missing",
++                      "approval_required",
++                      "approval_rejected",
++                      "approval_timeout",
++                      "timeout"
++                    ]
++                  }
++                }
++              }
++            }
++          },
++          "401": {
++            "description": "The API key is not tied to an active user."
++          },
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4767,6 +6148,42 @@
+@@ -4767,6 +6261,42 @@
          "xml": {
            "name": "InvalidAPIKey"
          }
@@ -30963,10 +31570,10 @@ index 7435173..fe154a3 100644
      // Legacy provider overrides that are still read when set
 diff --git a/server/utils/middleware/apiAccess.js b/server/utils/middleware/apiAccess.js
 new file mode 100644
-index 0000000..5519dd4
+index 0000000..1fe4db1
 --- /dev/null
 +++ b/server/utils/middleware/apiAccess.js
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,222 @@
 +const { Workspace } = require("../../models/workspace");
 +const { validApiKey } = require("./validApiKey");
 +const { WorkspaceThread } = require("../../models/workspaceThread");
@@ -30979,7 +31586,7 @@ index 0000000..5519dd4
 + * `validApiKey` 已经解析出调用方（`response.locals.user`）：
 + * - `authenticated`：绑定到活跃用户的任意有效 key。
 + * - `member`：数据限定在调用方所属的工作区内。
-+ * - `self`：调用方在此类工作区内拥有的资源（对话线程）。
++ * - `self`：调用方本人拥有的资源（对话线程、工具调用记录）。
 + * - `admin`：实例管理；仅限管理员。
 + *
 + * 单用户模式下没有按用户区分的身份，只要 key 本身有效，所有级别都放行
@@ -31048,6 +31655,17 @@ index 0000000..5519dd4
 +      return;
 +    }
 +    next();
++  }
++);
++
++/**
++ * 由路由处理函数把结果限定为调用方本人的记录（管理员可以看到全部）。
++ * 前置条件与 `apiMemberScoped` 相同：多用户模式下 key 必须解析出用户。
++ */
++const apiSelfScoped = withLevel(
++  API_ACCESS_LEVELS.self,
++  function apiSelfScoped(request, response, next) {
++    return apiMemberScoped(request, response, next);
 +  }
 +);
 +
@@ -31159,6 +31777,8 @@ index 0000000..5519dd4
 +  workspaceBy: (getSlug) => [validApiKey, apiWorkspaceMember(getSlug)],
 +  /** `:slug/thread/:threadSlug` 必须是调用方自己的线程。 */
 +  ownThread: [validApiKey, apiThreadOwner],
++  /** 由处理函数把结果限定为调用方本人记录的列表。 */
++  ownRecords: [validApiKey, apiSelfScoped],
 +};
 +
 +module.exports = {
@@ -31167,6 +31787,7 @@ index 0000000..5519dd4
 +  apiAuthenticated,
 +  apiAdminOnly,
 +  apiMemberScoped,
++  apiSelfScoped,
 +  apiWorkspaceMember,
 +  apiThreadOwner,
 +  actingApiUser,

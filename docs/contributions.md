@@ -7,7 +7,7 @@
 
 | 项目 | 数量 |
 |---|---|
-| 相对上游的改动（`patches/all.patch`） | 174 个文件，新增 23321 行、删除 1298 行；其中 server 100 个、frontend 69 个（含 32 个语言文件）、collector 5 个 |
+| 相对上游的改动（`patches/all.patch`） | 177 个文件，新增 23918 行、删除 1277 行；其中 server 103 个、frontend 69 个（含 32 个语言文件）、collector 5 个 |
 | 新增数据库迁移 | 5 个：`api_key_user_binding`、`document_index_jobs`、`workspace_allowed_models`、`mcp_credentials_and_workspace_tools`、`tool_call_logs` |
 | 新增测试 | jest 335 项（上游基线 2567 项通过，现在 2902 项通过）；e2e 114 项；UI 截图 58 张 |
 | 上游之外的项目代码 | `env/`（隔离环境与编排）、`services/mock-llm`、`services/mock-mcp`、`demo/`、`tests/e2e`、`cli/`（官方 CLI 的构建与包装）、`scripts/`（补丁导出与验证） |
@@ -68,6 +68,7 @@ PR 说明（问题、方案、兼容性、迁移、测试）见 [contributions/u
 | 收尾 | 代码审查修复：确认卡完整展示将要发送的参数（只遮蔽凭证）；工具调用的授权、凭证与确认步骤出错时记为 failed 并审计；索引 worker 遇到意外异常后继续处理队列，任务最终失败时清理目标向量；聊天记录读取在引用校验失败时回退为空；原件下载兼容位于隐藏目录下的存储 | `server/models/toolCallLog.js`、`server/utils/MCP/toolCall.js`、`server/utils/MCP/index.js`、`server/utils/DocumentIndexWorker/index.js`、`server/models/workspaceChats.js`、`server/utils/documentAccess.js` |
 | 独立审查修复 | 以基线提交 `b766993` 为基准的独立 spec-code-review（15 个评审角色）确认 13 项发现，修复其中 10 项：索引任务收尾失败后的幂等重试与卡住任务回收；`/v1` 上传与 update-embeddings 返回索引任务并说明异步语义；加载失败提示与创建 API key 防重复提交；app-init 的随机值校验；写锁与工具授权拒绝分支的测试 | `server/utils/DocumentIndexWorker/index.js`、`server/models/documents.js`、`server/endpoints/api/document/index.js`、前端 `IndexJobs`、`AccountModal`、`NewApiKeyModal`、`env/bin/app-init` |
 | 审查跟进 | 处理第一轮审查的遗留项：新增的文档生命周期与引用路由拆到独立文件（#1、#2）；`/v1` 新增索引任务重试与模型发现接口；上游树中新增的注释改为简体中文（#13）。第二轮审查之后，重试接口把非数字的任务 id 按任务不存在处理 | `server/endpoints/workspaceDocuments.js`、`server/endpoints/api/workspace/documents.js`、`server/endpoints/api/workspace/models.js`、`server/models/documentIndexJob.js`、`tests/e2e/30-indexing.test.mjs`、`tests/e2e/50-models.test.mjs` |
+| v0.1.1 跟进 | `/v1` 增加工具调用记录的读取入口，可见性规则放进模型层，由 Web 与 `/v1` 共用；管理员按用户筛选时传入的 id 不是合法整数时返回空页（此前非数字的 id 会匹配到没有用户的记录，过大的值会报错）；多用户模式下没有调用方时模型层默认不返回任何记录；三个 jest 文件在结束后删除各自的临时存储目录；devbox 镜像写入系统级的 `safe.directory`，容器内的 git 不再需要调用方另带配置 | `server/endpoints/api/toolCallLogs/index.js`、`server/models/toolCallLog.js`、`server/utils/middleware/apiAccess.js`、`server/endpoints/toolCallLogs.js`、`tests/e2e/61-mcp-approval-audit.test.mjs`、`env/devbox/Dockerfile` |
 
 每个单元的验证证据（测试数量、截图）见 [validation/acceptance-report.md](validation/acceptance-report.md) 与 [validation/ui/README.md](validation/ui/README.md)。
 
@@ -99,8 +100,6 @@ Web 端的角色校验失败沿用上游，返回 401；部分路由对非成员
 - 同一部门内的文档级权限，以及"管理员也受部门约束"的可选模式。
 - 速率限制、TLS 部署说明，以及调用记录的保留期限与导出。
 - API key 的过期时间与轮换策略。
-- `/v1` 补充工具调用记录的读取入口（目前只有 Web 入口；索引任务重试与模型发现已经补上）。
-- 四个新增的 jest 文件（`routeAccessInventory`、`userApiKeys`、`socketAuth`、`workspaceRetryAndModels`）用 `mkdtemp` 建的临时存储目录在测试结束后没有删除，每次运行会在系统临时目录各留下一个空目录；上游自己的测试会清理。不影响测试结果。
 - 索引 worker 的横向扩展（外部队列）与 LanceDB 预过滤的性能评估。
 - 原件保留扩展到 docx 等更多格式，并为它们提供页码或段落定位。
 - 接入真实模型后，按 [docs/testing.md](testing.md) 的方法做模型效果评测。
