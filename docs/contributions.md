@@ -7,9 +7,9 @@
 
 | 项目 | 数量 |
 |---|---|
-| 相对上游的改动（`patches/all.patch`） | 170 个文件，新增 22682 行、删除 1243 行；其中 server 96 个、frontend 69 个（含 32 个语言文件）、collector 5 个 |
+| 相对上游的改动（`patches/all.patch`） | 174 个文件，新增 23321 行、删除 1298 行；其中 server 100 个、frontend 69 个（含 32 个语言文件）、collector 5 个 |
 | 新增数据库迁移 | 5 个：`api_key_user_binding`、`document_index_jobs`、`workspace_allowed_models`、`mcp_credentials_and_workspace_tools`、`tool_call_logs` |
-| 新增测试 | jest 327 项（上游基线 2567 项通过，现在 2894 项通过）；e2e 112 项；UI 截图 58 张 |
+| 新增测试 | jest 335 项（上游基线 2567 项通过，现在 2902 项通过）；e2e 114 项；UI 截图 58 张 |
 | 上游之外的项目代码 | `env/`（隔离环境与编排）、`services/mock-llm`、`services/mock-mcp`、`demo/`、`tests/e2e`、`cli/`（官方 CLI 的构建与包装）、`scripts/`（补丁导出与验证） |
 
 ## 复用清单：上游已有、原样使用的能力
@@ -40,7 +40,7 @@
 - 升级前的旧 key 在管理员确认归属之前停用。
 
 这部分在后续单元改动同一批文件之前，就单独导出为 `patches/0001-user-scoped-api-keys.patch`（72 个文件），可以直接应用到上游固定 commit，并通过全部 jest（`scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`）。
-PR 说明（问题、方案、兼容性、迁移、测试）见 [contributions/upstream-pr-user-scoped-api-keys.md](contributions/upstream-pr-user-scoped-api-keys.md)，界面截图在 `docs/contributions/screenshots/`。正式提交需要英文版本，目前还没有提交。
+PR 说明（问题、方案、兼容性、迁移、测试）见 [contributions/upstream-pr-user-scoped-api-keys.md](contributions/upstream-pr-user-scoped-api-keys.md)，界面截图在 `docs/contributions/screenshots/`。正式提交需要英文版本，目前还没有提交。补丁 0001 中的代码注释是英文；工作树里对应的注释后来按 CLAUDE.md 的要求改成了中文（审查 #13），这个冻结的补丁文件没有随之改动。
 
 `patches/all.patch` 是相对上游的全部改动（包含 0001 的内容），用于完整复现本仓库的上游树。后续单元（索引任务、一致性、引用定位、模型白名单、MCP 授权与审计）是为本项目的企业场景设计的，没有拆成独立的上游补丁。
 
@@ -67,6 +67,7 @@ PR 说明（问题、方案、兼容性、迁移、测试）见 [contributions/u
 | U17 | 启动、演示、架构、威胁模型、测试口径与贡献记录文档；导出全量补丁 | `README.md`、`docs/*.md`、`docs/architecture/*.md`、`patches/all.patch` |
 | 收尾 | 代码审查修复：确认卡完整展示将要发送的参数（只遮蔽凭证）；工具调用的授权、凭证与确认步骤出错时记为 failed 并审计；索引 worker 遇到意外异常后继续处理队列，任务最终失败时清理目标向量；聊天记录读取在引用校验失败时回退为空；原件下载兼容位于隐藏目录下的存储 | `server/models/toolCallLog.js`、`server/utils/MCP/toolCall.js`、`server/utils/MCP/index.js`、`server/utils/DocumentIndexWorker/index.js`、`server/models/workspaceChats.js`、`server/utils/documentAccess.js` |
 | 独立审查修复 | 以 `main` 为基线的独立 spec-code-review（15 个评审角色）确认 13 项发现，修复其中 10 项：索引任务收尾失败后的幂等重试与卡住任务回收；`/v1` 上传与 update-embeddings 返回索引任务并说明异步语义；加载失败提示与创建 API key 防重复提交；app-init 的随机值校验；写锁与工具授权拒绝分支的测试 | `server/utils/DocumentIndexWorker/index.js`、`server/models/documents.js`、`server/endpoints/api/document/index.js`、前端 `IndexJobs`、`AccountModal`、`NewApiKeyModal`、`env/bin/app-init` |
+| 审查跟进 | 按用户的决定处理第一轮审查的遗留项：新增的文档生命周期与引用路由拆到独立文件（#1、#2）；`/v1` 新增索引任务重试与模型发现接口；上游树中新增的注释改为简体中文（#13）。第二轮审查之后，重试接口把非数字的任务 id 按任务不存在处理 | `server/endpoints/workspaceDocuments.js`、`server/endpoints/api/workspace/documents.js`、`server/endpoints/api/workspace/models.js`、`server/models/documentIndexJob.js`、`tests/e2e/30-indexing.test.mjs`、`tests/e2e/50-models.test.mjs` |
 
 每个单元的验证证据（测试数量、截图）见 [validation/acceptance-report.md](validation/acceptance-report.md) 与 [validation/ui/README.md](validation/ui/README.md)。
 
@@ -98,9 +99,8 @@ Web 端的角色校验失败沿用上游，返回 401；部分路由对非成员
 - 同一部门内的文档级权限，以及"管理员也受部门约束"的可选模式。
 - 速率限制、TLS 部署说明，以及调用记录的保留期限与导出。
 - API key 的过期时间与轮换策略。
-- `/v1` 补充索引任务重试、模型发现与工具调用记录的读取入口（独立审查的 agent-native 评审指出，目前只有 Web 入口）。
-- 决定是否把新增的文档生命周期与引用路由从已超千行的 `endpoints/workspaces.js`、`endpoints/api/workspace/index.js` 拆到独立文件（审查 #1、#2）。
-- 决定上游树中新增注释的语言（审查 #13）：CLAUDE.md 要求中文，补丁 0001 为便于提交上游使用英文。
+- `/v1` 补充工具调用记录的读取入口（目前只有 Web 入口；索引任务重试与模型发现已经补上）。
+- 四个新增的 jest 文件（`routeAccessInventory`、`userApiKeys`、`socketAuth`、`workspaceRetryAndModels`）用 `mkdtemp` 建的临时存储目录在测试结束后没有删除，每次运行会在系统临时目录各留下一个空目录；上游自己的测试会清理。不影响测试结果。
 - 索引 worker 的横向扩展（外部队列）与 LanceDB 预过滤的性能评估。
 - 原件保留扩展到 docx 等更多格式，并为它们提供页码或段落定位。
 - 接入真实模型后，按 [docs/testing.md](testing.md) 的方法做模型效果评测。

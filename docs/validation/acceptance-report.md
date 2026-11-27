@@ -13,38 +13,40 @@
 | 上游 | AnythingLLM `b01447009150507ae0cfd1304e3492fcaf2a92d8`（`v1.20.0-32-gb0144700`），加本项目改动 |
 | 官方 CLI | anything-llm-cli `00fcd859`（v0.0.13） |
 | Node（devbox 与测试） | v24.22.3 |
-| 镜像 `ckb/anythingllm:local` | `sha256:b0d79b0b15598aa7008e2917ac35ca0fd17d916a01b3faf54ad9554e50529d55` |
-| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:121ad984815f4edb9e7ee029f20872fe435fe131fabb8b3c9a5d318a935efa8f` |
-| 镜像 `ckb/mock-mcp:local` | `sha256:41b40248ba8b12e52f69b0199410c084796e8ca2aec6cf045bce79804c7504b9` |
+| 镜像 `ckb/anythingllm:local` | `sha256:d267b086eb9e2317eca3d4f2b8abfaf754d41214d954df21129492b9cc731ec1` |
+| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:9655c4a975eac9da236033a4c8a9a6b4eb00e56c988c43aa66d3733e6a4ecafa` |
+| 镜像 `ckb/mock-mcp:local` | `sha256:055c60e3d4f20937302955e655273d4c858eaf9c9f2bbd55297018e8541867c1` |
 | 镜像 `ckb/devbox:node24` | `sha256:4c3f868cf17db25fad6d5f5c894b37e65ed9f79d9a59c311b99a855cb69b60e0` |
 
-镜像均在本地由 `env/bin/app-up` 按当前源码构建；上表是本地镜像 ID，不是镜像仓库的 digest。
+镜像均在本地由 `env/bin/app-up` 按当前源码构建；上表是最近一次验证所用的本地镜像 ID，不是镜像仓库的 digest。每次验证前镜像都会重建，ID 随之变化：两个 mock 镜像的源码自上一轮验证以来没有改动，重建后的 ID 也与上一轮不同。
 
 ## 执行的命令与结果
 
-最近一次完整验证在独立代码审查的修复提交之后执行（2026-11-27，运行 id `mvp-fix-20261127120558`，提交 `6260d13`）：16 项检查依次运行，退出码全部为 0。检查开始与结束时 spec-first 的工作树指纹一致（`sha256:f3c606bf…`，工作区干净），spec-first 的结构化结论校验（honest-closeout，按当前工作树）结果为 `verified`。
+最近一次完整验证在审查跟进的全部代码提交之后执行（2026-11-27，运行 id `mvp-close-20261127132102`，提交 `97a91e7`）：16 项检查依次运行，退出码全部为 0。检查开始与结束时 spec-first 的工作树指纹一致（`sha256:489164c4…`，工作区干净），spec-first 的结构化结论校验（honest-closeout，按当前工作树）结果为 `verified`。
+
+上一轮完整验证在独立代码审查的修复提交之后执行（运行 id `mvp-fix-20261127120558`，提交 `6260d13`），同样是 16 项全部通过、结论 `verified`；当时 jest 为 2894 项通过，e2e 为 112/112。
 
 | 命令 | 结果 |
 |---|---|
-| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 112/112 通过；测试部分用时约 243 秒 |
+| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 114/114 通过；测试部分用时约 334 秒 |
 | `tests/e2e/restart-recovery.sh` | 通过：嵌入进行中重启容器，任务在重启后完成，chunk 数为 3，与对照一致且没有重复 |
-| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2894 项通过、5 项跳过（共 2899 项；125 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
-| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2894 项通过、5 项跳过，与工作树的结果一致 |
+| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2902 项通过、5 项跳过（共 2907 项；126 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
+| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2902 项通过、5 项跳过，与工作树的结果一致 |
 | `scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`（只应用可提交上游的补丁 0001） | 2704 项通过、5 项跳过 |
 | `yarn lint:ci`、`yarn translations:verify`、前端 `vite build` | 通过 |
 | 重新生成 swagger | `openapi.json` 与路由注释一致（生成前后哈希相同） |
 | mock-llm、mock-mcp 的单元测试 | 通过 |
 | `env/bin/verify-isolation` | 通过 |
 | 容器日志检查 | anythingllm、mock-mcp、mock-llm-a/b 的日志中都没有 JWT 样式的字符串，也没有 MCP 凭证原文 |
-| 文档路径检查（README、启动、演示、架构、威胁模型、一致性策略、测试、贡献与本报告） | 没有失效的引用。脚本未能自动解析的引用逐一人工核实：除 1 处是容器内的运行时目录 `storage/originals/` 外，其余都是省略了目录的文件名，文件均存在 |
+| 文档路径检查（README、启动、演示、架构、威胁模型、一致性策略、测试、贡献与本报告） | 没有失效的引用。脚本未能自动解析的 15 处引用逐一人工核实：2 处是容器内的运行时目录 `storage/originals/`，1 处是分支名，其余都是省略了目录的文件名，文件均存在 |
 
 U16 时还执行过以下检查，本次没有重复：
-- 在全新环境上连续执行两次 `env/bin/e2e`，各 112/112 通过。重置后旧的演示 key 失效，播种会自动重新签发。
+- 在全新环境上连续执行两次 `env/bin/e2e`，各 112/112 通过（当时共 112 项）。重置后旧的演示 key 失效，播种会自动重新签发。
 - 在已播种的环境上再执行一次 `env/bin/seed`，结果是幂等的：文档"已存在"，演示 key"仍然有效"，没有产生重复数据。
 - 第一次在应用栈运行期间执行 jest 时，一个 worker 被 SIGKILL 终止。VM 约 4.8 GiB 内存且没有 swap，推测是内存不足。此后 jest 一律以 `--maxWorkers=2` 运行。
 
-e2e 的 112 项包括：原有 13 个文件的 80 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。
-最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-fix-20261127120558/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后只提交了记录这些结果的文档，代码与补丁没有变化。
+e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。比上一轮多出的 2 项是 `/v1` 的索引任务重试与模型发现。
+最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-close-20261127132102/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后的提交只改文档和计划状态，代码与补丁没有变化。
 
 ## 独立代码审查
 
@@ -56,7 +58,7 @@ e2e 的 112 项包括：原有 13 个文件的 80 项，以及 `90-acceptance-ma
 
 | # | 发现 | 级别 | 处理 |
 |---|---|---|---|
-| 1、2 | `endpoints/api/workspace/index.js` 与 `endpoints/workspaces.js` 已超千行，本次又新增数百行路由 | P2 | 待决定：是否拆分会影响与上游的合并方式 |
+| 1、2 | `endpoints/api/workspace/index.js` 与 `endpoints/workspaces.js` 已超千行，本次又新增数百行路由 | P2 | 已拆分（`b5bb741`），见下文 |
 | 3、4 | 索引任务列表、“我的 API Key”加载失败时显示为空状态 | P2 | 已修复（`b09cf77`） |
 | 5 | 创建 API key 没有在途保护，可能生成明文丢失的孤儿密钥 | P2 | 已修复（`b09cf77`） |
 | 6、7 | `/v1` 嵌入改为异步后，update-embeddings 与上传接口的契约没有说明，上传响应不带 jobs | P2 | 已修复（`3f4d71a`） |
@@ -64,7 +66,22 @@ e2e 的 112 项包括：原有 13 个文件的 80 项，以及 `90-acceptance-ma
 | 9 | 收尾阶段遇到数据库错误的任务会卡在 processing 直到重启 | P2 | 已修复（`ee2c611`） |
 | 10、11 | 写锁 `withNamespaceLock` 与工具授权的三个拒绝分支缺少直接测试 | P2 | 已补测试（`ee2c611`、`1f99cb0`） |
 | 12 | `env/bin/app-init` 在随机值生成失败时仍会写出空密钥 | P3 | 已修复（`fb777af`） |
-| 13 | 上游树中新增的代码注释为英文，与 CLAUDE.md 的中文要求不符 | P3 | 待决定（补丁 0001 为便于提交上游使用英文） |
+| 13 | 上游树中新增的代码注释为英文，与 CLAUDE.md 的中文要求不符 | P3 | 已改为中文（`8cfb041`），见下文 |
+
+### 遗留项的处理与第二轮审查
+
+第一轮留下的三项按用户的决定处理：
+
+- #1、#2：拆分。新增的文档生命周期与引用路由原样移到 `endpoints/workspaceDocuments.js`（Web）与 `endpoints/api/workspace/documents.js`（`/v1`），仍在原来的位置注册（`b5bb741`）。重新生成的 `openapi.json` 中，路径集合与拆分前相同。
+- #13：注释改为中文（`8cfb041`，110 个文件）。只改注释文字：逐文件比较翻译前后去掉注释后的词法单元，全部一致。补丁 0001 是为提交上游准备的冻结导出，其中的注释保留英文。
+- agent-native 评审指出的 `/v1` 入口缺口补上了两项（`f305d68`）：`POST /v1/workspace/:slug/index-jobs/:id/retry`（管理员重试失败的索引任务），以及 `GET /v1/workspace/:slug/models`（成员读取本工作区可选的模型与默认模型，不含白名单原文与服务商列表）。工具调用记录仍然只有 Web 入口。
+
+这三个提交以 `5e470ce` 为基线（它在上一轮已验证的 `6260d13` 之上只多一个文档提交），做了第二轮 spec-code-review（mode:agent，运行 id `cr-20261127133009`，116 个文件）：
+
+- 评审角色 10 个：correctness、security、adversarial、api-contract、testing、data-migration、maintainability、project-standards、agent-native、learnings。跨模型对抗评审同样没有运行。
+- 结果：没有达到门槛的发现；审查前后源码哈希一致。结论为“可以合并”。
+- correctness 评审有一条置信度低于门槛的建议（P3）：重试接口遇到非数字的任务 id 会返回 500，而 swagger 声明的是 400。它不计入发现，但已按建议修复并补了测试（`f6ab671`）。这个修复没有再经过独立评审，由定向测试和本次最终验证覆盖。
+- 评审记录的残余风险：模型发现接口会略过服务商未配置的白名单条目，成员看到的列表可能比管理员配置的短；Web 与 `/v1` 两套文档路由的处理逻辑平行重复，改动时需要同步两处；迁移文件的注释变更见“部署核查”。
 
 ## 部署核查
 
@@ -75,6 +92,8 @@ e2e 的 112 项包括：原有 13 个文件的 80 项，以及 `90-acceptance-ma
 3. 确认实例是否处于多用户模式（单用户模式下 key 保持可用）。
 
 部署后确认日志出现一次 `[API KEY UPGRADE] Hashed N legacy developer API key secret(s).`，N 等于升级前的 key 数，再次重启不再出现；回滚只能整体恢复备份并换回旧镜像。操作步骤见 [docs/startup.md](../startup.md) 的“升级已有数据”。
+
+第二轮审查另外指出，注释改为中文时（`8cfb041`）有 4 个迁移文件的 SQL 注释随之变化，语句本身没有变化；而 Prisma 按文件内容记录已应用迁移的校验和。为此做了一次实测：先用翻译之前的迁移文件建库，再用当前的迁移文件执行容器启动时使用的 `prisma migrate deploy`，结果是没有待应用的迁移，正常退出，`prisma migrate status` 也显示数据库是最新的。开发命令 `prisma migrate dev` 没有实测，按 Prisma 的校验和机制，它在这种旧库上会提示迁移被修改；容器启动不使用这个命令，演示环境每次由 `env/bin/app-reset` 从空库重建。
 
 ## AE1–AE8
 

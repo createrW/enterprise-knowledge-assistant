@@ -83,10 +83,10 @@ flowchart TB
 | 工作区、检索与聊天 | `Workspace.getWithUser` 成员校验 | `apiAccess` 的 member 级别，同样经 `getWithUser` | 向量查询之前完成：`utils/chats/stream.js`、`apiChatHandler.js`、`openaiCompatible.js`；namespace = 工作区 |
 | 模型上下文 | 只保留活动文档的 chunk（`docId` 过滤），回填同样过滤 | 同左 | `utils/helpers/chat/sources.js`、`fillSourceWindow` |
 | 引用与历史 | 非活动文档的引用一律转成墓碑 `{docId, title, deleted: true}` | 同左 | `WorkspaceChats` 的读取方法，以及 `sources.js` |
-| 文档内容与原件 | `canAccessDocument`：成员 + 文档处于活动状态，否则统一 404 | 同左 | `utils/documentAccess.js`；`endpoints/workspaces.js`、`endpoints/api/workspace/index.js` |
+| 文档内容与原件 | `canAccessDocument`：成员 + 文档处于活动状态，否则统一 404 | 同左 | `utils/documentAccess.js`；`endpoints/workspaceDocuments.js`、`endpoints/api/workspace/documents.js` |
 | 模型选择 | `pickModelOrReject`：选择必须在白名单内，否则 403 并附允许列表 | 同左 | `utils/helpers/modelSelection.js`；选择只作用于本次请求，不写回工作区 |
 | 管理类操作 | 角色中间件 `flexUserRoleValid` | `apiAccess` 的 admin 级别 | 路由级 |
-| 索引任务 | 成员可以看到任务状态，但看不到错误详情；只有管理员能重试与替换 | 同左 | `endpoints/workspaces.js`、`models/documentIndexJob.js` |
+| 索引任务 | 成员可以看到任务状态，但看不到错误详情；只有管理员能重试与替换 | 同左 | `endpoints/workspaceDocuments.js`、`endpoints/api/workspace/documents.js`、`models/documentIndexJob.js` |
 | Agent 会话 | 握手 JWT 必须属于 invocation 的用户，否则在挂接任何监听之前以 4401 关闭 | 不经 WebSocket（`/v1` 使用临时 agent） | `utils/agents/socketAuth.js`，由 `AgentHandler.init()` 调用 |
 | MCP 工具 | 部门白名单过滤工具；每次调用复核成员关系与白名单；注入调用者本人的凭证；非只读工具必须经确认 | 同左；非只读工具一律拒绝（`approval_required`） | `utils/MCP/index.js`、`utils/MCP/access.js`、`utils/MCP/toolCall.js` |
 | 工具凭证 | 只写不回显；管理员只能看到"是否已配置" | 不开放 | `endpoints/mcpCredentials.js`、`models/userMcpCredential.js`（EncryptionManager 加密） |
@@ -171,8 +171,8 @@ sequenceDiagram
 | 索引任务与 worker | `server/models/documentIndexJob.js`、`server/utils/DocumentIndexWorker/`、迁移 `20261127130000_document_index_jobs` |
 | 一致性与墓碑 | `server/utils/helpers/chat/sources.js`、`server/models/workspaceChats.js`、`server/utils/prisma/writeTransaction.js` |
 | 原件与偏移 | `collector/utils/files/index.js`、`collector/processSingleFile/convert/asPDF/index.js`、`server/utils/TextSplitter/index.js`、`server/utils/vectorDbProviders/lance/index.js` |
-| 文档内容与原件接口 | `server/utils/documentAccess.js`；前端 `ChatHistory/Citation/DocumentViewerModal.jsx` |
-| 模型白名单 | `server/utils/helpers/modelSelection.js`、迁移 `20261127140000_workspace_allowed_models`；前端 `WorkspaceModelPicker`、`ChatSettings/AllowedModelsSelection` |
+| 文档内容与原件接口、索引任务与替换接口 | `server/utils/documentAccess.js`、`server/endpoints/workspaceDocuments.js`（Web）、`server/endpoints/api/workspace/documents.js`（`/v1`）；前端 `ChatHistory/Citation/DocumentViewerModal.jsx` |
+| 模型白名单 | `server/utils/helpers/modelSelection.js`、`server/endpoints/api/workspace/models.js`（`/v1` 的模型发现）、迁移 `20261127140000_workspace_allowed_models`；前端 `WorkspaceModelPicker`、`ChatSettings/AllowedModelsSelection` |
 | MCP 授权与凭证 | `server/utils/MCP/access.js`、`server/models/userMcpCredential.js`、`server/endpoints/mcpCredentials.js`、迁移 `20261127150000_mcp_credentials_and_workspace_tools` |
 | 工具调用、确认与审计 | `server/utils/MCP/toolCall.js`、`server/models/toolCallLog.js`、`server/endpoints/toolCallLogs.js`、迁移 `20261127160000_tool_call_logs`；前端 `ChatHistory/ToolCallStatus`、`ChatHistory/ToolApprovalRequest`、`pages/ToolCallLogs` |
 | WebSocket 握手 | `server/utils/agents/socketAuth.js`、`server/utils/agents/index.js`、`server/endpoints/agentWebsocket.js`；前端 `utils/chat/agent.js` |
