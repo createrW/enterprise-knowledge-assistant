@@ -1,7 +1,11 @@
 /* eslint-env jest */
 // /v1 的失败任务重试与模型发现：直接调用路由的处理函数，数据库模型与 worker 均被替换。
-process.env.STORAGE_DIR = require("fs").mkdtempSync(
+const STORAGE_DIR = require("fs").mkdtempSync(
   require("path").join(require("os").tmpdir(), "retry-models-")
+);
+process.env.STORAGE_DIR = STORAGE_DIR;
+afterAll(() =>
+  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 );
 
 jest.mock("pkce-challenge", () => ({

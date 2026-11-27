@@ -4,8 +4,12 @@
 const express = require("express");
 const bodyParser = require("body-parser");
 
-process.env.STORAGE_DIR = require("fs").mkdtempSync(
+const STORAGE_DIR = require("fs").mkdtempSync(
   require("path").join(require("os").tmpdir(), "user-api-keys-")
+);
+process.env.STORAGE_DIR = STORAGE_DIR;
+afterAll(() =>
+  require("fs").rmSync(STORAGE_DIR, { recursive: true, force: true })
 );
 
 const mockState = { multiUser: true };
