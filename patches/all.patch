@@ -556,10 +556,10 @@ index a31ad8b..dfa4670 100644
                <button
 diff --git a/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/IndexJobs/index.jsx b/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/IndexJobs/index.jsx
 new file mode 100644
-index 0000000..3c5f0a5
+index 0000000..9672486
 --- /dev/null
 +++ b/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/IndexJobs/index.jsx
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,270 @@
 +import { useCallback, useEffect, useId, useRef, useState } from "react";
 +import { useTranslation } from "react-i18next";
 +import {
@@ -587,8 +587,12 @@ index 0000000..3c5f0a5
 + */
 +export function useIndexJobs(workspace, liveProgress = null) {
 +  const [jobs, setJobs] = useState([]);
++  const [loadFailed, setLoadFailed] = useState(false);
 +  const refresh = useCallback(async () => {
-+    setJobs(await Workspace.indexJobs(workspace.slug));
++    const found = await Workspace.indexJobs(workspace.slug);
++    // 请求失败时保留上一次的任务列表，避免失败行与重试入口被清空。
++    setLoadFailed(found === null);
++    if (found !== null) setJobs(found);
 +  }, [workspace.slug]);
 +
 +  // Refetch when a file's status changes, not on every chunk progress event.
@@ -608,7 +612,7 @@ index 0000000..3c5f0a5
 +    return () => clearInterval(timer);
 +  }, [refresh]);
 +
-+  return { jobs, refresh };
++  return { jobs, refresh, loadFailed };
 +}
 +
 +/** Newest job per docpath, without finished, cancelled or internal (purge) jobs. */
@@ -897,7 +901,7 @@ index 04ecd76..856c53c 100644
                workspace={workspace}
                docPath={`${folderName}/${item.name}`}
 diff --git a/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/index.jsx b/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/index.jsx
-index bdc7711..833aedf 100644
+index bdc7711..dbc6c9d 100644
 --- a/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/index.jsx
 +++ b/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/index.jsx
 @@ -23,6 +23,12 @@ import {
@@ -913,14 +917,15 @@ index bdc7711..833aedf 100644
  
  function WorkspaceDirectory({
    workspace,
-@@ -42,6 +48,40 @@ function WorkspaceDirectory({
+@@ -42,6 +48,41 @@ function WorkspaceDirectory({
    const { embeddingProgressMap, removeQueuedFile } = useEmbeddingProgress();
    const embeddingProgress = embeddingProgressMap[workspace.slug] || null;
    const [selectedItems, setSelectedItems] = useState({});
-+  const { jobs, refresh: refreshJobs } = useIndexJobs(
-+    workspace,
-+    embeddingProgress
-+  );
++  const {
++    jobs,
++    refresh: refreshJobs,
++    loadFailed: jobsLoadFailed,
++  } = useIndexJobs(workspace, embeddingProgress);
 +  const [announcement, setAnnouncement] = useState("");
 +  const lastStatuses = useRef(null);
 +
@@ -954,7 +959,7 @@ index bdc7711..833aedf 100644
    const embeddedDocCount = (files?.items ?? []).reduce(
      (sum, folder) => sum + (folder.items?.length ?? 0),
      0
-@@ -64,6 +104,33 @@ function WorkspaceDirectory({
+@@ -64,6 +105,33 @@ function WorkspaceDirectory({
    }, [files, movedItems, workspace.id]);
    const rangeAnchor = useRef(null);
  
@@ -988,7 +993,7 @@ index bdc7711..833aedf 100644
    const setItems = (items, on) => {
      setSelectedItems((prevSelectedItems) => {
        const newSelectedItems = { ...prevSelectedItems };
-@@ -224,6 +291,7 @@ function WorkspaceDirectory({
+@@ -224,6 +292,7 @@ function WorkspaceDirectory({
                <EmbeddingFileRow
                  key={filename}
                  filename={filename}
@@ -996,13 +1001,28 @@ index bdc7711..833aedf 100644
                  status={fileStatus}
                  onRemove={
                    fileStatus.status === "pending"
-@@ -307,7 +375,18 @@ function WorkspaceDirectory({
+@@ -307,7 +376,33 @@ function WorkspaceDirectory({
                  </p>
                )}
              </div>
 +            <p role="status" aria-live="polite" className="sr-only">
 +              {announcement}
 +            </p>
++            {jobsLoadFailed && (
++              <div
++                role="alert"
++                className="flex items-center justify-between gap-x-2 px-3.5 py-1 text-xs text-red-300 light:text-red-600"
++              >
++                <span>{t("connectors.index.load_failed")}</span>
++                <button
++                  type="button"
++                  onClick={refreshJobs}
++                  className="underline whitespace-nowrap hover:text-theme-text-primary"
++                >
++                  {t("connectors.index.reload")}
++                </button>
++              </div>
++            )}
              <div className="overflow-y-auto h-[calc(100%-40px)] select-none">
 +              {pendingJobs.map((job) => (
 +                <IndexJobRow
@@ -1015,7 +1035,7 @@ index bdc7711..833aedf 100644
                {orderedFiles.length > 0 ? (
                  orderedFiles.map(({ item, folder }) => (
                    <WorkspaceFileRow
-@@ -324,9 +403,11 @@ function WorkspaceDirectory({
+@@ -324,9 +419,11 @@ function WorkspaceDirectory({
                      toggleSelection={(event) => handleRowClick(item, event)}
                      disableSelection={hasChanges}
                      setSelectedItems={setSelectedItems}
@@ -1046,7 +1066,7 @@ index c55af3f..7e8b015 100644
                btnText: t("settings.scheduled-jobs"),
                href: paths.settings.scheduledJobs(),
 diff --git a/frontend/src/components/UserMenu/AccountModal/index.jsx b/frontend/src/components/UserMenu/AccountModal/index.jsx
-index b1d6f66..8ac80ea 100644
+index b1d6f66..4bef354 100644
 --- a/frontend/src/components/UserMenu/AccountModal/index.jsx
 +++ b/frontend/src/components/UserMenu/AccountModal/index.jsx
 @@ -12,13 +12,19 @@ import Modal, {
@@ -1099,7 +1119,7 @@ index b1d6f66..8ac80ea 100644
          </ModalBody>
          <ModalFooter>
            <ModalSecondaryButton type="button" onClick={hideModal}>
-@@ -184,6 +203,315 @@ export default function AccountModal({ user, hideModal }) {
+@@ -184,6 +203,332 @@ export default function AccountModal({ user, hideModal }) {
    );
  }
  
@@ -1112,9 +1132,11 @@ index b1d6f66..8ac80ea 100644
 +  const [apiKeys, setApiKeys] = useState([]);
 +  const [loading, setLoading] = useState(true);
 +  const [creating, setCreating] = useState(false);
++  const [failed, setFailed] = useState(false);
 +
 +  const refresh = async () => {
-+    const { apiKeys: found = [] } = await ApiKeys.mine();
++    const { apiKeys: found = [], error } = await ApiKeys.mine();
++    setFailed(!!error);
 +    setApiKeys(found);
 +    setLoading(false);
 +  };
@@ -1155,7 +1177,22 @@ index b1d6f66..8ac80ea 100644
 +        </button>
 +      </div>
 +      <ModalHint>{t("api.mine.description")}</ModalHint>
-+      {!loading && apiKeys.length === 0 && (
++      {failed && (
++        <p
++          role="alert"
++          className="flex items-center gap-x-2 text-xs text-red-400 light:text-red-600"
++        >
++          {t("api.mine.load_failed")}
++          <button
++            type="button"
++            onClick={refresh}
++            className="underline hover:no-underline"
++          >
++            {t("api.mine.reload")}
++          </button>
++        </p>
++      )}
++      {!loading && !failed && apiKeys.length === 0 && (
 +        <p className="text-xs text-zinc-400 light:text-slate-500">
 +          {t("api.mine.empty")}
 +        </p>
@@ -2829,7 +2866,7 @@ index 59b0fa1..9ad1f2d 100644
              <div className="flex flex-col h-full w-full pb-20 md:pb-0">
                <div className="contents">
 diff --git a/frontend/src/locales/ar/common.js b/frontend/src/locales/ar/common.js
-index 4c9d3e8..8d73eee 100644
+index 4c9d3e8..182248a 100644
 --- a/frontend/src/locales/ar/common.js
 +++ b/frontend/src/locales/ar/common.js
 @@ -112,6 +112,7 @@ const TRANSLATIONS = {
@@ -2888,7 +2925,7 @@ index 4c9d3e8..8d73eee 100644
        create: "إنشاء مفتاح API",
        helper:
          "بمجرد إنشائه، يمكن استخدام مفتاح API للوصول إلى مثيل AnythingLLM هذا وإدارته برمجيًا.",
-@@ -826,19 +852,56 @@ const TRANSLATIONS = {
+@@ -826,19 +852,58 @@ const TRANSLATIONS = {
          helper:
            "اختياري. استخدم اسمًا واضحًا حتى تتمكن من التعرف على هذا المفتاح لاحقًا.",
        },
@@ -2946,10 +2983,12 @@ index 4c9d3e8..8d73eee 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1185,6 +1248,25 @@ const TRANSLATIONS = {
+@@ -1185,6 +1250,27 @@ const TRANSLATIONS = {
        token_information:
          "بدون إدخال رمز الوصول <b> الخاص بـ Gitea، فإن هذا الموصل للبيانات سيكون قادرًا فقط على جمع الملفات من المستودعات التي يمكن قراءتها بشكل <b> علني على مثيل Gitea الخاص بك.",
      },
@@ -2971,11 +3010,13 @@ index 4c9d3e8..8d73eee 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "جارٍ تحميل سجل الدردشة...",
-@@ -1304,6 +1386,9 @@ const TRANSLATIONS = {
+@@ -1304,6 +1390,9 @@ const TRANSLATIONS = {
          show_preview: "عرض البريد",
          hide_preview: "إخفاء البريد",
        },
@@ -2985,7 +3026,7 @@ index 4c9d3e8..8d73eee 100644
      },
      custom_skills: "المهارات المخصصة",
      agent_flows: "تدفقات الوكلاء",
-@@ -1366,6 +1451,34 @@ const TRANSLATIONS = {
+@@ -1366,6 +1455,34 @@ const TRANSLATIONS = {
        cancel: "إلغاء",
        confirm: "استمر",
      },
@@ -3020,7 +3061,7 @@ index 4c9d3e8..8d73eee 100644
    },
    profile_settings: {
      edit_account: "تحرير الحساب",
-@@ -2092,6 +2205,95 @@ const TRANSLATIONS = {
+@@ -2092,6 +2209,95 @@ const TRANSLATIONS = {
        aborted: "تم إلغاء عملية إنشاء الصورة.",
      },
    },
@@ -3117,7 +3158,7 @@ index 4c9d3e8..8d73eee 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/bg/common.js b/frontend/src/locales/bg/common.js
-index 3504910..a0db3bc 100644
+index 3504910..2ddaee7 100644
 --- a/frontend/src/locales/bg/common.js
 +++ b/frontend/src/locales/bg/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -3176,7 +3217,7 @@ index 3504910..a0db3bc 100644
        create: "Създай API ключ",
        helper:
          "След създаването си API ключът може да се използва за програмен достъп и конфигуриране на тази инсталация на AnythingLLM.",
-@@ -1008,19 +1034,56 @@ const TRANSLATIONS = {
+@@ -1008,19 +1034,58 @@ const TRANSLATIONS = {
          helper:
            "По желание. Използвайте разбираемо име, за да разпознаете ключа по-късно.",
        },
@@ -3234,10 +3275,12 @@ index 3504910..a0db3bc 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1658,6 +1721,25 @@ const TRANSLATIONS = {
+@@ -1658,6 +1723,27 @@ const TRANSLATIONS = {
        watch_explained_block3_end: ".",
        accept: "Добре, разбрах",
      },
@@ -3259,11 +3302,13 @@ index 3504910..a0db3bc 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Зареждане на историята на чата...",
-@@ -1800,6 +1882,9 @@ const TRANSLATIONS = {
+@@ -1800,6 +1886,9 @@ const TRANSLATIONS = {
          show_preview: "Показване на имейла",
          hide_preview: "Скриване на имейла",
        },
@@ -3273,7 +3318,7 @@ index 3504910..a0db3bc 100644
      },
      memories: {
        title: "Спомени",
-@@ -1844,6 +1929,34 @@ const TRANSLATIONS = {
+@@ -1844,6 +1933,34 @@ const TRANSLATIONS = {
        cancel: "Отказ",
        confirm: "Продължи",
      },
@@ -3308,7 +3353,7 @@ index 3504910..a0db3bc 100644
    },
    profile_settings: {
      edit_account: "Редакция на акаунта",
-@@ -2130,6 +2243,95 @@ const TRANSLATIONS = {
+@@ -2130,6 +2247,95 @@ const TRANSLATIONS = {
        },
      },
    },
@@ -3405,7 +3450,7 @@ index 3504910..a0db3bc 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/ca/common.js b/frontend/src/locales/ca/common.js
-index 4b28bc5..5e46563 100644
+index 4b28bc5..77a025f 100644
 --- a/frontend/src/locales/ca/common.js
 +++ b/frontend/src/locales/ca/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -3464,7 +3509,7 @@ index 4b28bc5..5e46563 100644
        create: "Crea la clau API",
        helper:
          "Un cop creada, la clau API es pot usar per accedir i configurar programàticament aquesta instància d'AnythingLLM.",
-@@ -1026,19 +1052,56 @@ const TRANSLATIONS = {
+@@ -1026,19 +1052,58 @@ const TRANSLATIONS = {
          helper:
            "Opcional. Usa un nom descriptiu perquè puguis identificar aquesta clau més tard.",
        },
@@ -3522,10 +3567,12 @@ index 4b28bc5..5e46563 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1475,6 +1538,25 @@ const TRANSLATIONS = {
+@@ -1475,6 +1540,27 @@ const TRANSLATIONS = {
        token_information:
          "Sense introduir el token d'accés de Gitea, aquest connector de dades només podrà obtenir fitxers de repositoris que siguin accessibles per a tots els usuaris en la vostra instància de Gitea.",
      },
@@ -3547,11 +3594,13 @@ index 4b28bc5..5e46563 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "S'està carregant l'historial del xat...",
-@@ -1600,6 +1682,9 @@ const TRANSLATIONS = {
+@@ -1600,6 +1686,9 @@ const TRANSLATIONS = {
          show_preview: "Mostra el correu",
          hide_preview: "Amaga el correu",
        },
@@ -3561,7 +3610,7 @@ index 4b28bc5..5e46563 100644
      },
      custom_skills: "Habilitats personalitzades",
      agent_flows: "Fluxos d'agents",
-@@ -1664,6 +1749,34 @@ const TRANSLATIONS = {
+@@ -1664,6 +1753,34 @@ const TRANSLATIONS = {
        cancel: "Cancelar",
        confirm: "Segueix",
      },
@@ -3596,7 +3645,7 @@ index 4b28bc5..5e46563 100644
    },
    profile_settings: {
      edit_account: "Edita el compte",
-@@ -2150,6 +2263,95 @@ const TRANSLATIONS = {
+@@ -2150,6 +2267,95 @@ const TRANSLATIONS = {
        aborted: "La generació d'imatges va ser interrompuda.",
      },
    },
@@ -3693,7 +3742,7 @@ index 4b28bc5..5e46563 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/cs/common.js b/frontend/src/locales/cs/common.js
-index ee5226e..53f6143 100644
+index ee5226e..88dba72 100644
 --- a/frontend/src/locales/cs/common.js
 +++ b/frontend/src/locales/cs/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -3752,7 +3801,7 @@ index ee5226e..53f6143 100644
        create: "Vytvořit API klíč",
        helper:
          "Po vytvoření lze API klíč použít pro programový přístup k této instanci AnythingLLM a její správu.",
-@@ -1003,19 +1029,56 @@ const TRANSLATIONS = {
+@@ -1003,19 +1029,58 @@ const TRANSLATIONS = {
          helper:
            "Volitelné. Použijte přívětivý název, abyste klíč později snadno rozpoznali.",
        },
@@ -3810,10 +3859,12 @@ index ee5226e..53f6143 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1385,6 +1448,25 @@ const TRANSLATIONS = {
+@@ -1385,6 +1450,27 @@ const TRANSLATIONS = {
        token_information:
          "Bez vyplnění <b>Token pro přístup do Gitea</b>, tento datový konektor bude schopen získávat pouze soubory z repozitářů, které jsou <b>dostupné veřejně</b> ve vaší instanci Gitea.",
      },
@@ -3835,11 +3886,13 @@ index ee5226e..53f6143 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Načítání historie chatu...",
-@@ -1506,6 +1588,9 @@ const TRANSLATIONS = {
+@@ -1506,6 +1592,9 @@ const TRANSLATIONS = {
          show_preview: "Zobrazit e-mail",
          hide_preview: "Skrýt e-mail",
        },
@@ -3849,7 +3902,7 @@ index ee5226e..53f6143 100644
      },
      custom_skills: "Vlastní dovednosti",
      agent_flows: "Toky agentů",
-@@ -1569,6 +1654,34 @@ const TRANSLATIONS = {
+@@ -1569,6 +1658,34 @@ const TRANSLATIONS = {
        cancel: "Zrušit",
        confirm: "Pokračujte",
      },
@@ -3884,7 +3937,7 @@ index ee5226e..53f6143 100644
    },
    profile_settings: {
      edit_account: "Upravit účet",
-@@ -2119,6 +2232,95 @@ const TRANSLATIONS = {
+@@ -2119,6 +2236,95 @@ const TRANSLATIONS = {
        aborted: "Generování obrázku bylo přerušeno.",
      },
    },
@@ -3981,7 +4034,7 @@ index ee5226e..53f6143 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/da/common.js b/frontend/src/locales/da/common.js
-index 23b1308..45540c8 100644
+index 23b1308..14a2f6e 100644
 --- a/frontend/src/locales/da/common.js
 +++ b/frontend/src/locales/da/common.js
 @@ -115,6 +115,7 @@ const TRANSLATIONS = {
@@ -4040,7 +4093,7 @@ index 23b1308..45540c8 100644
        create: "Opret API-nøgle",
        helper:
          "Når API-nøglen er oprettet, kan den bruges til programmatisk at få adgang til og konfigurere denne AnythingLLM-instans.",
-@@ -829,19 +855,56 @@ const TRANSLATIONS = {
+@@ -829,19 +855,58 @@ const TRANSLATIONS = {
          helper:
            "Valgfrit. Brug et sigende navn, så du nemt kan kende nøglen senere.",
        },
@@ -4098,10 +4151,12 @@ index 23b1308..45540c8 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1192,6 +1255,25 @@ const TRANSLATIONS = {
+@@ -1192,6 +1257,27 @@ const TRANSLATIONS = {
        token_information:
          "Uden at udfylde <b>Gitea-adgangstokenet</b>, vil denne dataforbindelse kun være i stand til at hente filer fra repositories, der er <b>offentligt tilgængelige</b> på din Gitea-instans.",
      },
@@ -4123,11 +4178,13 @@ index 23b1308..45540c8 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Indlæser chathistorik...",
-@@ -1318,6 +1400,9 @@ const TRANSLATIONS = {
+@@ -1318,6 +1404,9 @@ const TRANSLATIONS = {
          show_preview: "Vis e-mail",
          hide_preview: "Skjul e-mail",
        },
@@ -4137,7 +4194,7 @@ index 23b1308..45540c8 100644
      },
      custom_skills: "Skræddersyede færdigheder",
      agent_flows: "Agentstrømme",
-@@ -1381,6 +1466,34 @@ const TRANSLATIONS = {
+@@ -1381,6 +1470,34 @@ const TRANSLATIONS = {
        cancel: "Annullér",
        confirm: "Fortsæt",
      },
@@ -4172,7 +4229,7 @@ index 23b1308..45540c8 100644
    },
    profile_settings: {
      edit_account: "Rediger konto",
-@@ -2122,6 +2235,95 @@ const TRANSLATIONS = {
+@@ -2122,6 +2239,95 @@ const TRANSLATIONS = {
        aborted: "Genereringen af billedet blev afbrudt.",
      },
    },
@@ -4269,7 +4326,7 @@ index 23b1308..45540c8 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/de/common.js b/frontend/src/locales/de/common.js
-index ec60819..bb64d68 100644
+index ec60819..fbb99a5 100644
 --- a/frontend/src/locales/de/common.js
 +++ b/frontend/src/locales/de/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -4328,7 +4385,7 @@ index ec60819..bb64d68 100644
        create: "API-Schlüssel erstellen",
        helper:
          "Nach der Erstellung kann der API-Schlüssel verwendet werden, um programmgesteuert auf diese AnythingLLM-Instanz zuzugreifen und sie zu konfigurieren.",
-@@ -1017,19 +1043,56 @@ const TRANSLATIONS = {
+@@ -1017,19 +1043,58 @@ const TRANSLATIONS = {
          helper:
            "Optional. Verwenden Sie einen leicht verständlichen Namen, damit Sie diesen Schlüssel später wiedererkennen.",
        },
@@ -4386,10 +4443,12 @@ index ec60819..bb64d68 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1384,6 +1447,25 @@ const TRANSLATIONS = {
+@@ -1384,6 +1449,27 @@ const TRANSLATIONS = {
        token_information:
          "Ohne Eingabe des <b>Gitea-Zugriffstokens</b> kann dieser Daten-Connector nur Dateien aus Repositories sammeln, die <b>öffentlich lesbar</b> auf Ihrer Gitea-Instanz sind.",
      },
@@ -4411,11 +4470,13 @@ index ec60819..bb64d68 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Chatverlauf wird geladen...",
-@@ -1509,6 +1591,9 @@ const TRANSLATIONS = {
+@@ -1509,6 +1595,9 @@ const TRANSLATIONS = {
          show_preview: "E-Mail anzeigen",
          hide_preview: "E-Mail ausblenden",
        },
@@ -4425,7 +4486,7 @@ index ec60819..bb64d68 100644
      },
      custom_skills: "Individuelle Fähigkeiten",
      agent_flows: "Datenströme",
-@@ -1574,6 +1659,34 @@ const TRANSLATIONS = {
+@@ -1574,6 +1663,34 @@ const TRANSLATIONS = {
        cancel: "Abbrechen",
        confirm: "Weiter",
      },
@@ -4460,7 +4521,7 @@ index ec60819..bb64d68 100644
    },
    profile_settings: {
      edit_account: "Account bearbeiten",
-@@ -2166,6 +2279,95 @@ const TRANSLATIONS = {
+@@ -2166,6 +2283,95 @@ const TRANSLATIONS = {
        aborted: "Die Bildgenerierung wurde abgebrochen.",
      },
    },
@@ -4557,7 +4618,7 @@ index ec60819..bb64d68 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/en/common.js b/frontend/src/locales/en/common.js
-index 379a709..865078a 100644
+index 379a709..e0e882b 100644
 --- a/frontend/src/locales/en/common.js
 +++ b/frontend/src/locales/en/common.js
 @@ -97,6 +97,7 @@ const TRANSLATIONS = {
@@ -4722,7 +4783,7 @@ index 379a709..865078a 100644
        create: "Create API Key",
        helper:
          "Once created the API key can be used to programmatically access and configure this AnythingLLM instance.",
-@@ -993,19 +1124,63 @@ const TRANSLATIONS = {
+@@ -993,19 +1124,65 @@ const TRANSLATIONS = {
          helper:
            "Optional. Use a friendly name so you can identify this key later.",
        },
@@ -4786,11 +4847,13 @@ index 379a709..865078a 100644
 +        "Use a personal key with the AnythingLLM CLI or the developer API. It has exactly your permissions.",
 +      create: "Create key",
 +      empty: "You have no API keys yet.",
++      load_failed: "Could not load your API keys.",
++      reload: "Reload",
 +      lastUsed: "Last used {{time}}",
      },
    },
    llm: {
-@@ -1401,6 +1576,26 @@ const TRANSLATIONS = {
+@@ -1401,6 +1578,29 @@ const TRANSLATIONS = {
      anonymous: "Anonymous Telemetry Enabled",
    },
    connectors: {
@@ -4800,6 +4863,9 @@ index 379a709..865078a 100644
 +      details: "Details",
 +      retry: "Retry",
 +      retry_failed: "Retry failed: {{error}}",
++      load_failed:
++        "Could not load indexing jobs. Showing the last known state.",
++      reload: "Reload",
 +      replace: "Upload a new version",
 +      replace_queued:
 +        "New version queued. The current version keeps answering until it is indexed.",
@@ -4817,7 +4883,7 @@ index 379a709..865078a 100644
      "search-placeholder": "Search data connectors",
      "no-connectors": "No data connectors found.",
      obsidian: {
-@@ -1635,6 +1830,18 @@ const TRANSLATIONS = {
+@@ -1635,6 +1835,18 @@ const TRANSLATIONS = {
      },
    },
    chat_window: {
@@ -4836,7 +4902,7 @@ index 379a709..865078a 100644
      loading_chat_history: "Loading chat history...",
      loading_chat_recalling: "Recalling our conversation...",
      loading_chat_remembering: "Remembering what we talked about...",
-@@ -1666,6 +1873,25 @@ const TRANSLATIONS = {
+@@ -1666,6 +1878,25 @@ const TRANSLATIONS = {
      source_count_other: "{{count}} references",
      document: "Document",
      similarity_match: "match",
@@ -4862,7 +4928,7 @@ index 379a709..865078a 100644
      fork: "Fork",
      delete: "Delete",
      cancel: "Cancel",
-@@ -1729,6 +1955,10 @@ const TRANSLATIONS = {
+@@ -1729,6 +1960,10 @@ const TRANSLATIONS = {
        always_allow: "Always allow {{skillName}}",
        tool_call_was_approved: "Tool call was approved",
        tool_call_was_rejected: "Tool call was rejected",
@@ -4874,7 +4940,7 @@ index 379a709..865078a 100644
        clarifying_submit: "Submit",
        clarifying_skipped: "You let the agent decide.",
 diff --git a/frontend/src/locales/es/common.js b/frontend/src/locales/es/common.js
-index c6c3c4c..301fc7e 100644
+index c6c3c4c..6bcc098 100644
 --- a/frontend/src/locales/es/common.js
 +++ b/frontend/src/locales/es/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -4933,7 +4999,7 @@ index c6c3c4c..301fc7e 100644
        create: "Crear clave API",
        helper:
          "Una vez creada, la clave API se puede usar para acceder y configurar esta instancia de AnythingLLM mediante programación.",
-@@ -1028,19 +1054,56 @@ const TRANSLATIONS = {
+@@ -1028,19 +1054,58 @@ const TRANSLATIONS = {
          helper:
            "Opcional. Usa un nombre descriptivo para poder identificar esta clave más adelante.",
        },
@@ -4991,10 +5057,12 @@ index c6c3c4c..301fc7e 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1394,6 +1457,25 @@ const TRANSLATIONS = {
+@@ -1394,6 +1459,27 @@ const TRANSLATIONS = {
        token_information:
          "Sin completar el token de acceso de <b>Gitea</b>, este conector de datos solo podrá recopilar archivos de repositorios que sean accesibles públicamente en su instancia de <b>Gitea.</b>",
      },
@@ -5016,11 +5084,13 @@ index c6c3c4c..301fc7e 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Cargando historial del chat...",
-@@ -1521,6 +1603,9 @@ const TRANSLATIONS = {
+@@ -1521,6 +1607,9 @@ const TRANSLATIONS = {
          show_preview: "Mostrar correo",
          hide_preview: "Ocultar correo",
        },
@@ -5030,7 +5100,7 @@ index c6c3c4c..301fc7e 100644
      },
      custom_skills: "Habilidades personalizadas",
      agent_flows: "Flujos de agentes",
-@@ -1586,6 +1671,34 @@ const TRANSLATIONS = {
+@@ -1586,6 +1675,34 @@ const TRANSLATIONS = {
        cancel: "Cancelar",
        confirm: "Continúa",
      },
@@ -5065,7 +5135,7 @@ index c6c3c4c..301fc7e 100644
    },
    profile_settings: {
      edit_account: "Editar cuenta",
-@@ -2170,6 +2283,95 @@ const TRANSLATIONS = {
+@@ -2170,6 +2287,95 @@ const TRANSLATIONS = {
        aborted: "La generación de imágenes se ha cancelado.",
      },
    },
@@ -5162,7 +5232,7 @@ index c6c3c4c..301fc7e 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/et/common.js b/frontend/src/locales/et/common.js
-index 209cba8..3a57009 100644
+index 209cba8..364ecd1 100644
 --- a/frontend/src/locales/et/common.js
 +++ b/frontend/src/locales/et/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -5221,7 +5291,7 @@ index 209cba8..3a57009 100644
        create: "Loo API võti",
        helper:
          "Pärast loomist saab API võtit kasutada sellele AnythingLLM-i instantsile programmiga ligi pääsemiseks ja selle seadistamiseks.",
-@@ -980,19 +1006,56 @@ const TRANSLATIONS = {
+@@ -980,19 +1006,58 @@ const TRANSLATIONS = {
          helper:
            "Valikuline. Kasuta sõbralikku nime, et saaksid võtme hiljem hõlpsasti ära tunda.",
        },
@@ -5279,10 +5349,12 @@ index 209cba8..3a57009 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1330,6 +1393,25 @@ const TRANSLATIONS = {
+@@ -1330,6 +1395,27 @@ const TRANSLATIONS = {
        token_information:
          "Kui <b>Gitea andmeühenduse avatuse võti</b> pole täidetud, siis see andmekoguri võib saada failid ainult neist repositoriumidest, mis on <b>avalikult loetavad</b> teie Gitea instantsis.",
      },
@@ -5304,11 +5376,13 @@ index 209cba8..3a57009 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Vestluse ajaloo laadimine...",
-@@ -1449,6 +1531,9 @@ const TRANSLATIONS = {
+@@ -1449,6 +1535,9 @@ const TRANSLATIONS = {
          show_preview: "Näita e-kirja",
          hide_preview: "Peida e-kiri",
        },
@@ -5318,7 +5392,7 @@ index 209cba8..3a57009 100644
      },
      custom_skills: "Kohandatud oskused",
      agent_flows: "Agentide liiklus",
-@@ -1511,6 +1596,34 @@ const TRANSLATIONS = {
+@@ -1511,6 +1600,34 @@ const TRANSLATIONS = {
        cancel: "Katkuda",
        confirm: "Jätka",
      },
@@ -5353,7 +5427,7 @@ index 209cba8..3a57009 100644
    },
    profile_settings: {
      edit_account: "Muuda kontot",
-@@ -2079,6 +2192,95 @@ const TRANSLATIONS = {
+@@ -2079,6 +2196,95 @@ const TRANSLATIONS = {
        aborted: "Pildi genereerimine katkestati.",
      },
    },
@@ -5450,7 +5524,7 @@ index 209cba8..3a57009 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/fa/common.js b/frontend/src/locales/fa/common.js
-index 5d98eeb..1861b09 100644
+index 5d98eeb..e13d6bb 100644
 --- a/frontend/src/locales/fa/common.js
 +++ b/frontend/src/locales/fa/common.js
 @@ -115,6 +115,7 @@ const TRANSLATIONS = {
@@ -5509,7 +5583,7 @@ index 5d98eeb..1861b09 100644
        create: "ایجاد کلید API",
        helper:
          "پس از ایجاد، می‌توان از این کلید API برای دسترسی و پیکربندی برنامه‌نویسی‌شده این نمونه AnythingLLM استفاده کرد.",
-@@ -825,19 +851,56 @@ const TRANSLATIONS = {
+@@ -825,19 +851,58 @@ const TRANSLATIONS = {
          helper:
            "اختیاری است. از یک نام قابل‌فهم استفاده کنید تا بعداً بتوانید این کلید را تشخیص دهید.",
        },
@@ -5567,10 +5641,12 @@ index 5d98eeb..1861b09 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1188,6 +1251,25 @@ const TRANSLATIONS = {
+@@ -1188,6 +1253,27 @@ const TRANSLATIONS = {
        token_information:
          "بدون وارد کردن کلید دسترسی <b>Gitea</b>، این اتصال داده فقط می‌تواند فایل‌ها را از مخازنی که در نمونه Gitea شما به صورت عمومی قابل دسترسی هستند، جمع‌آوری کند.",
      },
@@ -5592,11 +5668,13 @@ index 5d98eeb..1861b09 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "در حال بارگذاری تاریخچه گفتگو...",
-@@ -1310,6 +1392,9 @@ const TRANSLATIONS = {
+@@ -1310,6 +1396,9 @@ const TRANSLATIONS = {
          show_preview: "نمایش ایمیل",
          hide_preview: "پنهان کردن ایمیل",
        },
@@ -5606,7 +5684,7 @@ index 5d98eeb..1861b09 100644
      },
      custom_skills: "مهارت‌های تخصصی",
      agent_flows: "جریان‌های نمایندگی",
-@@ -1373,6 +1458,34 @@ const TRANSLATIONS = {
+@@ -1373,6 +1462,34 @@ const TRANSLATIONS = {
        cancel: "لغو کردن",
        confirm: "ادامه بده",
      },
@@ -5641,7 +5719,7 @@ index 5d98eeb..1861b09 100644
    },
    profile_settings: {
      edit_account: "ویرایش حساب",
-@@ -2110,6 +2223,95 @@ const TRANSLATIONS = {
+@@ -2110,6 +2227,95 @@ const TRANSLATIONS = {
        aborted: "تولید تصویر متوقف شد.",
      },
    },
@@ -5738,7 +5816,7 @@ index 5d98eeb..1861b09 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/fr/common.js b/frontend/src/locales/fr/common.js
-index 44a0ca3..fe91b4f 100644
+index 44a0ca3..5e77fbd 100644
 --- a/frontend/src/locales/fr/common.js
 +++ b/frontend/src/locales/fr/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -5797,7 +5875,7 @@ index 44a0ca3..fe91b4f 100644
        create: "Créer une clé API",
        helper:
          "Une fois créée, la clé API peut être utilisée pour accéder à cette instance AnythingLLM et la configurer de manière programmatique.",
-@@ -855,19 +881,56 @@ const TRANSLATIONS = {
+@@ -855,19 +881,58 @@ const TRANSLATIONS = {
          helper:
            "Facultatif. Utilisez un nom explicite pour pouvoir retrouver facilement cette clé plus tard.",
        },
@@ -5855,10 +5933,12 @@ index 44a0ca3..fe91b4f 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1219,6 +1282,25 @@ const TRANSLATIONS = {
+@@ -1219,6 +1284,27 @@ const TRANSLATIONS = {
        token_information:
          "Sans saisir le jeton d'accès <b>Gitea</b>, ce connecteur de données ne pourra collecter que les fichiers provenant de dépôts accessibles publiquement sur votre instance Gitea.",
      },
@@ -5880,11 +5960,13 @@ index 44a0ca3..fe91b4f 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Chargement de l'historique du chat...",
-@@ -1345,6 +1427,9 @@ const TRANSLATIONS = {
+@@ -1345,6 +1431,9 @@ const TRANSLATIONS = {
          show_preview: "Afficher l'e-mail",
          hide_preview: "Masquer l'e-mail",
        },
@@ -5894,7 +5976,7 @@ index 44a0ca3..fe91b4f 100644
      },
      custom_skills: "Compétences spécifiques",
      agent_flows: "Flux des agents",
-@@ -1410,6 +1495,34 @@ const TRANSLATIONS = {
+@@ -1410,6 +1499,34 @@ const TRANSLATIONS = {
        cancel: "Annuler",
        confirm: "Continuer",
      },
@@ -5929,7 +6011,7 @@ index 44a0ca3..fe91b4f 100644
    },
    profile_settings: {
      edit_account: "Modifier le compte",
-@@ -2151,6 +2264,95 @@ const TRANSLATIONS = {
+@@ -2151,6 +2268,95 @@ const TRANSLATIONS = {
        aborted: "La génération d'images a été interrompue.",
      },
    },
@@ -6026,7 +6108,7 @@ index 44a0ca3..fe91b4f 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/he/common.js b/frontend/src/locales/he/common.js
-index 139ace1..ef53613 100644
+index 139ace1..e6cd7e8 100644
 --- a/frontend/src/locales/he/common.js
 +++ b/frontend/src/locales/he/common.js
 @@ -111,6 +111,7 @@ const TRANSLATIONS = {
@@ -6085,7 +6167,7 @@ index 139ace1..ef53613 100644
        create: "צור מפתח API",
        helper:
          "לאחר יצירתו, ניתן להשתמש במפתח ה-API כדי לגשת למופע AnythingLLM זה ולהגדיר אותו באופן תכנותי.",
-@@ -964,19 +990,56 @@ const TRANSLATIONS = {
+@@ -964,19 +990,58 @@ const TRANSLATIONS = {
          placeholder: "אינטגרציית ייצור",
          helper: "אופציונלי. השתמש בשם ברור כדי שתוכל לזהות את המפתח הזה בהמשך.",
        },
@@ -6143,10 +6225,12 @@ index 139ace1..ef53613 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1315,6 +1378,25 @@ const TRANSLATIONS = {
+@@ -1315,6 +1380,27 @@ const TRANSLATIONS = {
        token_information:
          "ללא מילוי של <b>מזהה גישה ל-Gitea</b>, חיבור הנתונים הזה יהיה מסוגל לאסוף קבצים רק ממאגרי קוד שניתן לגשת אליהם באופן <b>ציבורי</b> בתוך המופע של Gitea שלך.",
      },
@@ -6168,11 +6252,13 @@ index 139ace1..ef53613 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "טוען היסטוריית צ'אט...",
-@@ -1434,6 +1516,9 @@ const TRANSLATIONS = {
+@@ -1434,6 +1520,9 @@ const TRANSLATIONS = {
          show_preview: "הצגת האימייל",
          hide_preview: "הסתרת האימייל",
        },
@@ -6182,7 +6268,7 @@ index 139ace1..ef53613 100644
      },
      custom_skills: "כישורים מותאמים אישית",
      agent_flows: "זרימת סוכנים",
-@@ -1496,6 +1581,34 @@ const TRANSLATIONS = {
+@@ -1496,6 +1585,34 @@ const TRANSLATIONS = {
        cancel: "ביטול",
        confirm: "המשך",
      },
@@ -6217,7 +6303,7 @@ index 139ace1..ef53613 100644
    },
    profile_settings: {
      edit_account: "ערוך חשבון",
-@@ -2054,6 +2167,95 @@ const TRANSLATIONS = {
+@@ -2054,6 +2171,95 @@ const TRANSLATIONS = {
        aborted: "יצירת התמונה בוטלה.",
      },
    },
@@ -6314,7 +6400,7 @@ index 139ace1..ef53613 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/hi/common.js b/frontend/src/locales/hi/common.js
-index 95e258e..c3f9958 100644
+index 95e258e..de4cd4a 100644
 --- a/frontend/src/locales/hi/common.js
 +++ b/frontend/src/locales/hi/common.js
 @@ -120,6 +120,7 @@ const TRANSLATIONS = {
@@ -6373,7 +6459,7 @@ index 95e258e..c3f9958 100644
        create: "API कुंजी बनाएँ",
        helper:
          "निर्माण हो जाने के बाद, API कुंजी का उपयोग इस AnythingLLM इंस्टेंस को प्रोग्राम के माध्यम से एक्सेस और कॉन्फ़िगर करने के लिए किया जा सकता है।",
-@@ -991,19 +1017,56 @@ const TRANSLATIONS = {
+@@ -991,19 +1017,58 @@ const TRANSLATIONS = {
          helper:
            "वैकल्पिक। एक साफ़-सुथरा नाम उपयोग करें ताकि आप इस कुंजी को बाद में पहचान सकें।",
        },
@@ -6431,10 +6517,12 @@ index 95e258e..c3f9958 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1614,6 +1677,25 @@ const TRANSLATIONS = {
+@@ -1614,6 +1679,27 @@ const TRANSLATIONS = {
        token_information:
          "<b>Gitea एक्सेस टोकन</b> न भरने पर यह डेटा कनेक्टर केवल आपके Gitea इंस्टेंस की <b>सार्वजनिक रूप से पढ़ने योग्य</b> रिपॉजिटरी से फ़ाइलें एकत्र कर पाएगा।",
      },
@@ -6456,11 +6544,13 @@ index 95e258e..c3f9958 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "चैट इतिहास लोड हो रहा है...",
-@@ -1749,6 +1831,9 @@ const TRANSLATIONS = {
+@@ -1749,6 +1835,9 @@ const TRANSLATIONS = {
          show_preview: "ईमेल दिखाएँ",
          hide_preview: "ईमेल छिपाएँ",
        },
@@ -6470,7 +6560,7 @@ index 95e258e..c3f9958 100644
      },
      memories: {
        title: "स्मृतियाँ",
-@@ -1800,6 +1885,34 @@ const TRANSLATIONS = {
+@@ -1800,6 +1889,34 @@ const TRANSLATIONS = {
        cancel: "रद्द करें",
        confirm: "जारी रखें",
      },
@@ -6505,7 +6595,7 @@ index 95e258e..c3f9958 100644
    },
    profile_settings: {
      edit_account: "खाता संपादित करें",
-@@ -2099,6 +2212,95 @@ const TRANSLATIONS = {
+@@ -2099,6 +2216,95 @@ const TRANSLATIONS = {
        aborted: "चित्र निर्माण रद्द कर दी गई।",
      },
    },
@@ -6602,7 +6692,7 @@ index 95e258e..c3f9958 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/hr/common.js b/frontend/src/locales/hr/common.js
-index 3a5fb88..a2af359 100644
+index 3a5fb88..3f76cb7 100644
 --- a/frontend/src/locales/hr/common.js
 +++ b/frontend/src/locales/hr/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -6661,7 +6751,7 @@ index 3a5fb88..a2af359 100644
        create: "Stvori API ključ",
        helper:
          "Nakon stvaranja, API ključ se može koristiti za programski pristup i konfiguraciju ove AnythingLLM instance.",
-@@ -1006,19 +1032,56 @@ const TRANSLATIONS = {
+@@ -1006,19 +1032,58 @@ const TRANSLATIONS = {
          helper:
            "Neobavezno. Koristite prijateljski naziv da biste kasnije lakše identificirali ovaj ključ.",
        },
@@ -6719,10 +6809,12 @@ index 3a5fb88..a2af359 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1632,6 +1695,25 @@ const TRANSLATIONS = {
+@@ -1632,6 +1697,27 @@ const TRANSLATIONS = {
        token_information:
          "Bez unosa <b>Token za pristup Gitei</b>, ovaj konektor neće moći prikupljati datove samo iz repozitorija koja su <b>otvorena za čitanje</b> na vašoj instanci Gitea.",
      },
@@ -6744,11 +6836,13 @@ index 3a5fb88..a2af359 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Učitavanje povijesti razgovora...",
-@@ -1767,6 +1849,9 @@ const TRANSLATIONS = {
+@@ -1767,6 +1853,9 @@ const TRANSLATIONS = {
          show_preview: "Prikaži e-poštu",
          hide_preview: "Sakrij e-poštu",
        },
@@ -6758,7 +6852,7 @@ index 3a5fb88..a2af359 100644
      },
      memories: {
        title: "Memorije",
-@@ -1817,6 +1902,34 @@ const TRANSLATIONS = {
+@@ -1817,6 +1906,34 @@ const TRANSLATIONS = {
        cancel: "Otkazati",
        confirm: "Nastavite",
      },
@@ -6793,7 +6887,7 @@ index 3a5fb88..a2af359 100644
    },
    profile_settings: {
      edit_account: "Uredi račun",
-@@ -2117,6 +2230,95 @@ const TRANSLATIONS = {
+@@ -2117,6 +2234,95 @@ const TRANSLATIONS = {
        aborted: "Generiranje slike je prekinuto.",
      },
    },
@@ -6890,7 +6984,7 @@ index 3a5fb88..a2af359 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/hu/common.js b/frontend/src/locales/hu/common.js
-index 385f44b..2e03fb3 100644
+index 385f44b..a881c38 100644
 --- a/frontend/src/locales/hu/common.js
 +++ b/frontend/src/locales/hu/common.js
 @@ -122,6 +122,7 @@ const TRANSLATIONS = {
@@ -6949,7 +7043,7 @@ index 385f44b..2e03fb3 100644
        create: "API-kulcs létrehozása",
        helper:
          "Létrehozás után az API-kulccsal programozottan érhető el és konfigurálható ez az AnythingLLM-példány.",
-@@ -999,19 +1025,56 @@ const TRANSLATIONS = {
+@@ -999,19 +1025,58 @@ const TRANSLATIONS = {
          helper:
            "Nem kötelező. Adjon beszédes nevet, hogy később azonosítani tudja a kulcsot.",
        },
@@ -7007,10 +7101,12 @@ index 385f44b..2e03fb3 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1644,6 +1707,25 @@ const TRANSLATIONS = {
+@@ -1644,6 +1709,27 @@ const TRANSLATIONS = {
        watch_explained_block3_end: " adminisztrátori nézetben kezelheti.",
        accept: "Rendben, értem",
      },
@@ -7032,11 +7128,13 @@ index 385f44b..2e03fb3 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Csevegési előzmények betöltése...",
-@@ -1786,6 +1868,9 @@ const TRANSLATIONS = {
+@@ -1786,6 +1872,9 @@ const TRANSLATIONS = {
          show_preview: "E-mail megjelenítése",
          hide_preview: "E-mail elrejtése",
        },
@@ -7046,7 +7144,7 @@ index 385f44b..2e03fb3 100644
      },
      memories: {
        title: "Emlékek",
-@@ -1831,6 +1916,34 @@ const TRANSLATIONS = {
+@@ -1831,6 +1920,34 @@ const TRANSLATIONS = {
        cancel: "Mégse",
        confirm: "Folytatás",
      },
@@ -7081,7 +7179,7 @@ index 385f44b..2e03fb3 100644
    },
    profile_settings: {
      edit_account: "Fiók szerkesztése",
-@@ -2117,6 +2230,95 @@ const TRANSLATIONS = {
+@@ -2117,6 +2234,95 @@ const TRANSLATIONS = {
        },
      },
    },
@@ -7178,7 +7276,7 @@ index 385f44b..2e03fb3 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/id/common.js b/frontend/src/locales/id/common.js
-index 227e460..2af2a2c 100644
+index 227e460..0e5f9df 100644
 --- a/frontend/src/locales/id/common.js
 +++ b/frontend/src/locales/id/common.js
 @@ -122,6 +122,7 @@ const TRANSLATIONS = {
@@ -7237,7 +7335,7 @@ index 227e460..2af2a2c 100644
        create: "Buat Kunci API",
        helper:
          "Setelah dibuat, kunci API dapat digunakan untuk mengakses dan mengonfigurasi instance AnythingLLM ini secara terprogram.",
-@@ -1000,19 +1026,56 @@ const TRANSLATIONS = {
+@@ -1000,19 +1026,58 @@ const TRANSLATIONS = {
          helper:
            "Opsional. Gunakan nama yang mudah dikenali sehingga Anda dapat mengidentifikasi kunci ini nanti.",
        },
@@ -7295,10 +7393,12 @@ index 227e460..2af2a2c 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1629,6 +1692,25 @@ const TRANSLATIONS = {
+@@ -1629,6 +1694,27 @@ const TRANSLATIONS = {
        token_information:
          "Tanpa mengisi <b>Token Akses Gitea</b>, konektor data ini hanya akan dapat mengumpulkan file dari repositori yang bersifat <b>dapat dibaca secara publik</b> pada instansi Gitea Anda.",
      },
@@ -7320,11 +7420,13 @@ index 227e460..2af2a2c 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Memuat riwayat obrolan...",
-@@ -1764,6 +1846,9 @@ const TRANSLATIONS = {
+@@ -1764,6 +1850,9 @@ const TRANSLATIONS = {
          show_preview: "Tampilkan email",
          hide_preview: "Sembunyikan email",
        },
@@ -7334,7 +7436,7 @@ index 227e460..2af2a2c 100644
      },
      memories: {
        title: "Memori",
-@@ -1815,6 +1900,34 @@ const TRANSLATIONS = {
+@@ -1815,6 +1904,34 @@ const TRANSLATIONS = {
        cancel: "Batalkan",
        confirm: "Lanjutkan",
      },
@@ -7369,7 +7471,7 @@ index 227e460..2af2a2c 100644
    },
    profile_settings: {
      edit_account: "Edit Akun",
-@@ -2120,6 +2233,95 @@ const TRANSLATIONS = {
+@@ -2120,6 +2237,95 @@ const TRANSLATIONS = {
        aborted: "Pembuatan gambar telah dihentikan.",
      },
    },
@@ -7466,7 +7568,7 @@ index 227e460..2af2a2c 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/it/common.js b/frontend/src/locales/it/common.js
-index c221aec..f0dc641 100644
+index c221aec..413248f 100644
 --- a/frontend/src/locales/it/common.js
 +++ b/frontend/src/locales/it/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -7525,7 +7627,7 @@ index c221aec..f0dc641 100644
        create: "Crea chiave API",
        helper:
          "Una volta creata, la chiave API può essere usata per accedere e configurare questa istanza AnythingLLM in modo programmatico.",
-@@ -852,19 +878,56 @@ const TRANSLATIONS = {
+@@ -852,19 +878,58 @@ const TRANSLATIONS = {
          helper:
            "Facoltativo. Usa un nome descrittivo così potrai riconoscere questa chiave in seguito.",
        },
@@ -7583,10 +7685,12 @@ index c221aec..f0dc641 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1216,6 +1279,25 @@ const TRANSLATIONS = {
+@@ -1216,6 +1281,27 @@ const TRANSLATIONS = {
        token_information:
          "Senza inserire il token di accesso <b>Gitea</b>, questo connettore dati sarà in grado di raccogliere file solo da repository che sono <b>accessibili pubblicamente</b> nella tua istanza di Gitea.",
      },
@@ -7608,11 +7712,13 @@ index c221aec..f0dc641 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Caricamento della cronologia chat...",
-@@ -1347,6 +1429,9 @@ const TRANSLATIONS = {
+@@ -1347,6 +1433,9 @@ const TRANSLATIONS = {
          show_preview: "Mostra email",
          hide_preview: "Nascondi email",
        },
@@ -7622,7 +7728,7 @@ index c221aec..f0dc641 100644
      },
      custom_skills: "Competenze personalizzate",
      agent_flows: "Flussi di agenti",
-@@ -1411,6 +1496,34 @@ const TRANSLATIONS = {
+@@ -1411,6 +1500,34 @@ const TRANSLATIONS = {
        cancel: "Annulla",
        confirm: "Continua",
      },
@@ -7657,7 +7763,7 @@ index c221aec..f0dc641 100644
    },
    profile_settings: {
      edit_account: "Modifica account",
-@@ -2170,6 +2283,95 @@ const TRANSLATIONS = {
+@@ -2170,6 +2287,95 @@ const TRANSLATIONS = {
        aborted: "La generazione dell'immagine è stata interrotta.",
      },
    },
@@ -7754,7 +7860,7 @@ index c221aec..f0dc641 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/ja/common.js b/frontend/src/locales/ja/common.js
-index 4680b0c..1286f5d 100644
+index 4680b0c..a462fc9 100644
 --- a/frontend/src/locales/ja/common.js
 +++ b/frontend/src/locales/ja/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -7813,7 +7919,7 @@ index 4680b0c..1286f5d 100644
        create: "APIキーを作成",
        helper:
          "作成したAPIキーは、このAnythingLLMインスタンスにプログラムからアクセスして設定するために使用できます。",
-@@ -818,19 +844,56 @@ const TRANSLATIONS = {
+@@ -818,19 +844,58 @@ const TRANSLATIONS = {
          placeholder: "本番環境の統合",
          helper: "任意です。後でこのキーを識別しやすい名前を付けてください。",
        },
@@ -7871,10 +7977,12 @@ index 4680b0c..1286f5d 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1176,6 +1239,25 @@ const TRANSLATIONS = {
+@@ -1176,6 +1241,27 @@ const TRANSLATIONS = {
        token_information:
          "<b>Giteaアクセストークン</b>を入力しない場合、このデータコネクタは、あなたのGiteaインスタンス上の公開で読み取り可能なリポジトリからのみファイルを収集できます。",
      },
@@ -7896,11 +8004,13 @@ index 4680b0c..1286f5d 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "チャット履歴を読み込み中...",
-@@ -1299,6 +1381,9 @@ const TRANSLATIONS = {
+@@ -1299,6 +1385,9 @@ const TRANSLATIONS = {
          show_preview: "メールを表示",
          hide_preview: "メールを非表示",
        },
@@ -7910,7 +8020,7 @@ index 4680b0c..1286f5d 100644
      },
      custom_skills: "カスタマイズ可能なスキル",
      agent_flows: "エージェント間の流れ",
-@@ -1363,6 +1448,34 @@ const TRANSLATIONS = {
+@@ -1363,6 +1452,34 @@ const TRANSLATIONS = {
        cancel: "キャンセル",
        confirm: "続き",
      },
@@ -7945,7 +8055,7 @@ index 4680b0c..1286f5d 100644
    },
    profile_settings: {
      edit_account: "アカウントを編集",
-@@ -2109,6 +2222,95 @@ const TRANSLATIONS = {
+@@ -2109,6 +2226,95 @@ const TRANSLATIONS = {
        aborted: "画像の生成は中止されました。",
      },
    },
@@ -8042,7 +8152,7 @@ index 4680b0c..1286f5d 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/ko/common.js b/frontend/src/locales/ko/common.js
-index fe62842..9af799c 100644
+index fe62842..ad599bb 100644
 --- a/frontend/src/locales/ko/common.js
 +++ b/frontend/src/locales/ko/common.js
 @@ -112,6 +112,7 @@ const TRANSLATIONS = {
@@ -8101,7 +8211,7 @@ index fe62842..9af799c 100644
        create: "API 키 만들기",
        helper:
          "생성된 API 키는 이 AnythingLLM 인스턴스에 프로그래밍 방식으로 접근하고 구성하는 데 사용할 수 있습니다.",
-@@ -972,19 +998,56 @@ const TRANSLATIONS = {
+@@ -972,19 +998,58 @@ const TRANSLATIONS = {
          helper:
            "선택 사항입니다. 나중에 쉽게 식별할 수 있도록 알아보기 쉬운 이름을 사용하세요.",
        },
@@ -8159,10 +8269,12 @@ index fe62842..9af799c 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1328,6 +1391,25 @@ const TRANSLATIONS = {
+@@ -1328,6 +1393,27 @@ const TRANSLATIONS = {
        token_information:
          "<b>Gitea 접근 토큰</b>을 입력하지 않으면, 이 데이터 연결기는 귀하의 Gitea 인스턴스에서 <b>공개적으로 읽을 수 있는</b> 저장소에서만 파일을 수집할 수 있습니다.",
      },
@@ -8184,11 +8296,13 @@ index fe62842..9af799c 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "채팅 기록을 불러오는 중...",
-@@ -1449,6 +1531,9 @@ const TRANSLATIONS = {
+@@ -1449,6 +1535,9 @@ const TRANSLATIONS = {
          show_preview: "이메일 보기",
          hide_preview: "이메일 숨기기",
        },
@@ -8198,7 +8312,7 @@ index fe62842..9af799c 100644
      },
      custom_skills: "맞춤형 기술",
      agent_flows: "에이전트 흐름",
-@@ -1511,6 +1596,34 @@ const TRANSLATIONS = {
+@@ -1511,6 +1600,34 @@ const TRANSLATIONS = {
        cancel: "취소",
        confirm: "계속",
      },
@@ -8233,7 +8347,7 @@ index fe62842..9af799c 100644
    },
    profile_settings: {
      edit_account: "계정 정보 수정",
-@@ -2077,6 +2190,95 @@ const TRANSLATIONS = {
+@@ -2077,6 +2194,95 @@ const TRANSLATIONS = {
        aborted: "이미지 생성 작업이 중단되었습니다.",
      },
    },
@@ -8330,7 +8444,7 @@ index fe62842..9af799c 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/lo/common.js b/frontend/src/locales/lo/common.js
-index a2161a9..ad02ea9 100644
+index a2161a9..bd67345 100644
 --- a/frontend/src/locales/lo/common.js
 +++ b/frontend/src/locales/lo/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -8389,7 +8503,7 @@ index a2161a9..ad02ea9 100644
        create: "ສ້າງ API Key",
        helper:
          "ເມື່ອສ້າງແລ້ວ ສາມາດໃຊ້ API key ເພື່ອເຂົ້າເຖິງລະບົບ AnythingLLM ນີ້ໄດ້.",
-@@ -953,19 +979,56 @@ const TRANSLATIONS = {
+@@ -953,19 +979,58 @@ const TRANSLATIONS = {
          placeholder: "ຕົວຢ່າງ: ການເຊື່ອມຕໍ່ລະບົບຈິງ",
          helper: "ບໍ່ບັງຄັບ. ຕັ້ງຊື່ເພື່ອໃຫ້ທ່ານຈື່ໄດ້ໃນພາຍຫຼັງ.",
        },
@@ -8447,10 +8561,12 @@ index a2161a9..ad02ea9 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1550,6 +1613,25 @@ const TRANSLATIONS = {
+@@ -1550,6 +1615,27 @@ const TRANSLATIONS = {
        token_information:
          "ຖ້າບໍ່ໃຊ້ <b>Token ປະຕິหารະ</b>ນີ້, ສະຫນັບສະຫນູນຂໍ້ມູນນີ້ຈະສາມາດรวบรวมไฟล์ໄດ້ພຽງແຕ່ຈາກ repository ທີ່ <b>ສາມາດເບິ່ງໄດ້ສາธารណៈ</b>ໃນຕົວ Gitea ຂອງທ່ານ.",
      },
@@ -8472,11 +8588,13 @@ index a2161a9..ad02ea9 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "ກຳລັງໂຫຼດປະຫວັດການສົນທະນາ...",
-@@ -1680,6 +1762,9 @@ const TRANSLATIONS = {
+@@ -1680,6 +1766,9 @@ const TRANSLATIONS = {
          show_preview: "ສະແດງອີເມວ",
          hide_preview: "ເຊື່ອງອີເມວ",
        },
@@ -8486,7 +8604,7 @@ index a2161a9..ad02ea9 100644
      },
      memories: {
        title: "ຄວາມຈຳ (Memories)",
-@@ -1730,6 +1815,34 @@ const TRANSLATIONS = {
+@@ -1730,6 +1819,34 @@ const TRANSLATIONS = {
        cancel: "ຍົກເລີດ",
        confirm: "ຊື່ຕໍ່",
      },
@@ -8521,7 +8639,7 @@ index a2161a9..ad02ea9 100644
    },
    profile_settings: {
      edit_account: "ແກ້ໄຂບັນຊີ",
-@@ -2020,6 +2133,95 @@ const TRANSLATIONS = {
+@@ -2020,6 +2137,95 @@ const TRANSLATIONS = {
        aborted: "ການສ້າງຮູບພາບຖືກຢຸດແລ້ວ",
      },
    },
@@ -8618,7 +8736,7 @@ index a2161a9..ad02ea9 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/lt/common.js b/frontend/src/locales/lt/common.js
-index 33db296..443cd39 100644
+index 33db296..6963021 100644
 --- a/frontend/src/locales/lt/common.js
 +++ b/frontend/src/locales/lt/common.js
 @@ -120,6 +120,7 @@ const TRANSLATIONS = {
@@ -8677,7 +8795,7 @@ index 33db296..443cd39 100644
        create: "Sukurti API raktą",
        helper:
          "Sukūrus API raktą, jį galima naudoti programiškai pasiekti ir konfigūruoti šį AnythingLLM egzempliorių.",
-@@ -1005,19 +1031,56 @@ const TRANSLATIONS = {
+@@ -1005,19 +1031,58 @@ const TRANSLATIONS = {
          helper:
            "Neprivaloma. Naudokite aiškų pavadinimą, kad vėliau lengvai atpažintumėte šį raktą.",
        },
@@ -8735,10 +8853,12 @@ index 33db296..443cd39 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1389,6 +1452,25 @@ const TRANSLATIONS = {
+@@ -1389,6 +1454,27 @@ const TRANSLATIONS = {
        token_information:
          "Jei neįvesite <b>Gitea prieigos žymę</b>, šis duomenų jungiklis galės rinkti failus iš repozitorijų, kurie yra <b>prieinami viešai</b> jūsų Gitea instancijoje.",
      },
@@ -8760,11 +8880,13 @@ index 33db296..443cd39 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Įkeliama pokalbių istorija...",
-@@ -1512,6 +1594,9 @@ const TRANSLATIONS = {
+@@ -1512,6 +1598,9 @@ const TRANSLATIONS = {
          show_preview: "Rodyti laišką",
          hide_preview: "Slėpti laišką",
        },
@@ -8774,7 +8896,7 @@ index 33db296..443cd39 100644
      },
      custom_skills: "Individualūs įgūdžiai",
      agent_flows: "Agentų srautai",
-@@ -1575,6 +1660,34 @@ const TRANSLATIONS = {
+@@ -1575,6 +1664,34 @@ const TRANSLATIONS = {
        cancel: "Anuliu",
        confirm: "Toliau",
      },
@@ -8809,7 +8931,7 @@ index 33db296..443cd39 100644
    },
    profile_settings: {
      edit_account: "Redaguoti paskyrą",
-@@ -2127,6 +2240,95 @@ const TRANSLATIONS = {
+@@ -2127,6 +2244,95 @@ const TRANSLATIONS = {
        aborted: "Vaizdo kūrimas buvo nutrauktas.",
      },
    },
@@ -8906,7 +9028,7 @@ index 33db296..443cd39 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/lv/common.js b/frontend/src/locales/lv/common.js
-index e809de2..39d395b 100644
+index e809de2..35328cf 100644
 --- a/frontend/src/locales/lv/common.js
 +++ b/frontend/src/locales/lv/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -8965,7 +9087,7 @@ index e809de2..39d395b 100644
        create: "Izveidot API atslēgu",
        helper:
          "Pēc izveides API atslēgu var izmantot, lai programmatiski piekļūtu šai AnythingLLM instancei un to konfigurētu.",
-@@ -1002,19 +1028,56 @@ const TRANSLATIONS = {
+@@ -1002,19 +1028,58 @@ const TRANSLATIONS = {
          helper:
            "Nav obligāti. Izmantojiet saprotamu nosaukumu, lai vēlāk šo atslēgu būtu viegli atpazīt.",
        },
@@ -9023,10 +9145,12 @@ index e809de2..39d395b 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1367,6 +1430,25 @@ const TRANSLATIONS = {
+@@ -1367,6 +1432,27 @@ const TRANSLATIONS = {
        token_information:
          "Bez aizpildot <b>Gitea piekļuves atslēgu</b>, šis datu savienojums varēs vēlēt tikai failus no repozitāriem, kas ir <b>atvērti un pieejami</b> jūsu Gitea instancē.",
      },
@@ -9048,11 +9172,13 @@ index e809de2..39d395b 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Ielādē tērzēšanas vēsturi...",
-@@ -1493,6 +1575,9 @@ const TRANSLATIONS = {
+@@ -1493,6 +1579,9 @@ const TRANSLATIONS = {
          show_preview: "Rādīt e-pastu",
          hide_preview: "Slēpt e-pastu",
        },
@@ -9062,7 +9188,7 @@ index e809de2..39d395b 100644
      },
      custom_skills: "Pielāgotas prasmes",
      agent_flows: "Aģentu plūsmas",
-@@ -1555,6 +1640,34 @@ const TRANSLATIONS = {
+@@ -1555,6 +1644,34 @@ const TRANSLATIONS = {
        cancel: "Atcelt",
        confirm: "Turpināt",
      },
@@ -9097,7 +9223,7 @@ index e809de2..39d395b 100644
    },
    profile_settings: {
      edit_account: "Rediģēt kontu",
-@@ -2135,6 +2248,95 @@ const TRANSLATIONS = {
+@@ -2135,6 +2252,95 @@ const TRANSLATIONS = {
        aborted: "Attēla izveide tika pārtraukta.",
      },
    },
@@ -9194,7 +9320,7 @@ index e809de2..39d395b 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/nl/common.js b/frontend/src/locales/nl/common.js
-index 8a0f764..6ce96af 100644
+index 8a0f764..3328a11 100644
 --- a/frontend/src/locales/nl/common.js
 +++ b/frontend/src/locales/nl/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -9253,7 +9379,7 @@ index 8a0f764..6ce96af 100644
        create: "API-sleutel maken",
        helper:
          "Na het aanmaken kan de API-sleutel worden gebruikt om programmatisch toegang te krijgen tot deze AnythingLLM-instantie en deze te configureren.",
-@@ -839,19 +865,56 @@ const TRANSLATIONS = {
+@@ -839,19 +865,58 @@ const TRANSLATIONS = {
          helper:
            "Optioneel. Gebruik een duidelijke naam zodat je deze sleutel later makkelijk kunt herkennen.",
        },
@@ -9311,10 +9437,12 @@ index 8a0f764..6ce96af 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1204,6 +1267,25 @@ const TRANSLATIONS = {
+@@ -1204,6 +1269,27 @@ const TRANSLATIONS = {
        token_information:
          "Zonder het invullen van de <b>Gitea Access Token</b> kan deze dataconnecteur alleen bestanden ophalen uit repositories die <b>openbaar toegankelijk</b> zijn op uw Gitea-instantie.",
      },
@@ -9336,11 +9464,13 @@ index 8a0f764..6ce96af 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Chatgeschiedenis laden...",
-@@ -1328,6 +1410,9 @@ const TRANSLATIONS = {
+@@ -1328,6 +1414,9 @@ const TRANSLATIONS = {
          show_preview: "E-mail tonen",
          hide_preview: "E-mail verbergen",
        },
@@ -9350,7 +9480,7 @@ index 8a0f764..6ce96af 100644
      },
      custom_skills: "Aangepaste vaardigheden",
      agent_flows: "Stroom van agenten",
-@@ -1393,6 +1478,34 @@ const TRANSLATIONS = {
+@@ -1393,6 +1482,34 @@ const TRANSLATIONS = {
        cancel: "Annuleren",
        confirm: "Vervolg",
      },
@@ -9385,7 +9515,7 @@ index 8a0f764..6ce96af 100644
    },
    profile_settings: {
      edit_account: "Account bewerken",
-@@ -2145,6 +2258,95 @@ const TRANSLATIONS = {
+@@ -2145,6 +2262,95 @@ const TRANSLATIONS = {
        aborted: "Het genereren van het beeld is afgebroken.",
      },
    },
@@ -9482,7 +9612,7 @@ index 8a0f764..6ce96af 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/pl/common.js b/frontend/src/locales/pl/common.js
-index b61405b..6adbdab 100644
+index b61405b..da70aff 100644
 --- a/frontend/src/locales/pl/common.js
 +++ b/frontend/src/locales/pl/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -9541,7 +9671,7 @@ index b61405b..6adbdab 100644
        create: "Utwórz klucz API",
        helper:
          "Po utworzeniu klucz API może być używany do programowego dostępu do tej instancji AnythingLLM i jej konfiguracji.",
-@@ -1012,19 +1038,56 @@ const TRANSLATIONS = {
+@@ -1012,19 +1038,58 @@ const TRANSLATIONS = {
          helper:
            "Opcjonalne. Użyj przyjaznej nazwy, aby później łatwo rozpoznać ten klucz.",
        },
@@ -9599,10 +9729,12 @@ index b61405b..6adbdab 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1375,6 +1438,25 @@ const TRANSLATIONS = {
+@@ -1375,6 +1440,27 @@ const TRANSLATIONS = {
        token_information:
          "Bez wprowadzenia wartości tokenu dostępu do <b>Gitea</b>, ten adapter danych będzie mógł pobierać tylko pliki z repozytoriów, które są <b>dostępne publicznie</b> w Twojej instancji Gitea.",
      },
@@ -9624,11 +9756,13 @@ index b61405b..6adbdab 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Ładowanie historii czatu...",
-@@ -1498,6 +1580,9 @@ const TRANSLATIONS = {
+@@ -1498,6 +1584,9 @@ const TRANSLATIONS = {
          show_preview: "Pokaż e-mail",
          hide_preview: "Ukryj e-mail",
        },
@@ -9638,7 +9772,7 @@ index b61405b..6adbdab 100644
      },
      custom_skills: "Dostosowane umiejętności",
      agent_flows: "Przepływy agencji",
-@@ -1562,6 +1647,34 @@ const TRANSLATIONS = {
+@@ -1562,6 +1651,34 @@ const TRANSLATIONS = {
        cancel: "Anuluj",
        confirm: "Kontynuuj",
      },
@@ -9673,7 +9807,7 @@ index b61405b..6adbdab 100644
    },
    profile_settings: {
      edit_account: "Edytuj konto",
-@@ -2143,6 +2256,95 @@ const TRANSLATIONS = {
+@@ -2143,6 +2260,95 @@ const TRANSLATIONS = {
        aborted: "Generowanie obrazu zostało przerwane.",
      },
    },
@@ -9770,7 +9904,7 @@ index b61405b..6adbdab 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/pt_BR/common.js b/frontend/src/locales/pt_BR/common.js
-index 77c0e17..d955bb3 100644
+index 77c0e17..3565029 100644
 --- a/frontend/src/locales/pt_BR/common.js
 +++ b/frontend/src/locales/pt_BR/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -9829,7 +9963,7 @@ index 77c0e17..d955bb3 100644
        create: "Criar chave de API",
        helper:
          "Depois de criada, a chave de API pode ser usada para acessar e configurar esta instância do AnythingLLM programaticamente.",
-@@ -1002,19 +1028,56 @@ const TRANSLATIONS = {
+@@ -1002,19 +1028,58 @@ const TRANSLATIONS = {
          helper:
            "Opcional. Use um nome amigável para identificar esta chave depois.",
        },
@@ -9887,10 +10021,12 @@ index 77c0e17..d955bb3 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1359,6 +1422,25 @@ const TRANSLATIONS = {
+@@ -1359,6 +1424,27 @@ const TRANSLATIONS = {
        token_information:
          "Sem preencher o token de acesso do <b>Gitea</b>, este conector de dados só poderá coletar arquivos de repositórios que são </b>acessíveis publicamente</b> na sua instância do Gitea.",
      },
@@ -9912,11 +10048,13 @@ index 77c0e17..d955bb3 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Carregando histórico do chat...",
-@@ -1483,6 +1565,9 @@ const TRANSLATIONS = {
+@@ -1483,6 +1569,9 @@ const TRANSLATIONS = {
          show_preview: "Mostrar e-mail",
          hide_preview: "Ocultar e-mail",
        },
@@ -9926,7 +10064,7 @@ index 77c0e17..d955bb3 100644
      },
      custom_skills: "Habilidades personalizadas",
      agent_flows: "Fluxo de Agentes",
-@@ -1546,6 +1631,34 @@ const TRANSLATIONS = {
+@@ -1546,6 +1635,34 @@ const TRANSLATIONS = {
        cancel: "Cancelar",
        confirm: "Continue",
      },
@@ -9961,7 +10099,7 @@ index 77c0e17..d955bb3 100644
    },
    profile_settings: {
      edit_account: "Editar conta",
-@@ -2118,6 +2231,95 @@ const TRANSLATIONS = {
+@@ -2118,6 +2235,95 @@ const TRANSLATIONS = {
        aborted: "A geração de imagem foi interrompida.",
      },
    },
@@ -10058,7 +10196,7 @@ index 77c0e17..d955bb3 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/ro/common.js b/frontend/src/locales/ro/common.js
-index 2d3b128..12c32ae 100644
+index 2d3b128..c90dbdc 100644
 --- a/frontend/src/locales/ro/common.js
 +++ b/frontend/src/locales/ro/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -10089,7 +10227,7 @@ index 2d3b128..12c32ae 100644
    },
    vector: {
      title: "Baza de date vectorială",
-@@ -589,6 +603,25 @@ const TRANSLATIONS = {
+@@ -589,6 +603,27 @@ const TRANSLATIONS = {
        token_information:
          "Fără a completa token-ul de acces <b>Gitea</b>, acest conector de date va putea colecta doar fișiere din depozitele care sunt <b>accesibile public</b> în instanța dumneavoastră Gitea.",
      },
@@ -10111,11 +10249,13 @@ index 2d3b128..12c32ae 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Se încarcă istoricul conversației...",
-@@ -714,6 +747,9 @@ const TRANSLATIONS = {
+@@ -714,6 +749,9 @@ const TRANSLATIONS = {
          show_preview: "Afișează e-mailul",
          hide_preview: "Ascunde e-mailul",
        },
@@ -10125,7 +10265,7 @@ index 2d3b128..12c32ae 100644
      },
      custom_skills: "Abilități personalizate",
      agent_flows: "Fluxuri de agenți",
-@@ -777,6 +813,34 @@ const TRANSLATIONS = {
+@@ -777,6 +815,34 @@ const TRANSLATIONS = {
        cancel: "Anula",
        confirm: "Continuă",
      },
@@ -10160,7 +10300,7 @@ index 2d3b128..12c32ae 100644
    },
    profile_settings: {
      edit_account: "Editează contul",
-@@ -1445,6 +1509,19 @@ const TRANSLATIONS = {
+@@ -1445,6 +1511,19 @@ const TRANSLATIONS = {
          },
        },
      },
@@ -10180,7 +10320,7 @@ index 2d3b128..12c32ae 100644
    },
    recorded: {
      title: "Conversații spațiu de lucru",
-@@ -1606,7 +1683,6 @@ const TRANSLATIONS = {
+@@ -1606,7 +1685,6 @@ const TRANSLATIONS = {
      modal: {
        title: "Creează o cheie API nouă",
        cancel: "Anulează",
@@ -10188,7 +10328,7 @@ index 2d3b128..12c32ae 100644
        create: "Creează cheia API",
        helper:
          "După creare, cheia API poate fi folosită pentru a accesa și configura programatic această instanță AnythingLLM.",
-@@ -1616,19 +1692,56 @@ const TRANSLATIONS = {
+@@ -1616,19 +1694,58 @@ const TRANSLATIONS = {
          helper:
            "Opțional. Folosește un nume clar pentru a putea identifica această cheie mai târziu.",
        },
@@ -10246,10 +10386,12 @@ index 2d3b128..12c32ae 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -2150,6 +2263,95 @@ const TRANSLATIONS = {
+@@ -2150,6 +2267,95 @@ const TRANSLATIONS = {
        aborted: "Generarea imaginii a fost anulată.",
      },
    },
@@ -10346,7 +10488,7 @@ index 2d3b128..12c32ae 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/ru/common.js b/frontend/src/locales/ru/common.js
-index 27813fd..87d1a91 100644
+index 27813fd..91af83f 100644
 --- a/frontend/src/locales/ru/common.js
 +++ b/frontend/src/locales/ru/common.js
 @@ -113,6 +113,7 @@ const TRANSLATIONS = {
@@ -10405,7 +10547,7 @@ index 27813fd..87d1a91 100644
        create: "Создать API-ключ",
        helper:
          "После создания API-ключ можно использовать для программного доступа к этому экземпляру AnythingLLM и его настройки.",
-@@ -844,19 +870,56 @@ const TRANSLATIONS = {
+@@ -844,19 +870,58 @@ const TRANSLATIONS = {
          helper:
            "Необязательно. Используйте понятное имя, чтобы потом легко узнать этот ключ.",
        },
@@ -10463,10 +10605,12 @@ index 27813fd..87d1a91 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1207,6 +1270,25 @@ const TRANSLATIONS = {
+@@ -1207,6 +1272,27 @@ const TRANSLATIONS = {
        token_information:
          "Без указания <b>токен доступа к Gitea</b>, этот коннектор не сможет получать файлы из репозиториев, которые доступны для просмотра на вашей инстанции Gitea.",
      },
@@ -10488,11 +10632,13 @@ index 27813fd..87d1a91 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Загрузка истории чата...",
-@@ -1336,6 +1418,9 @@ const TRANSLATIONS = {
+@@ -1336,6 +1422,9 @@ const TRANSLATIONS = {
          show_preview: "Показать письмо",
          hide_preview: "Скрыть письмо",
        },
@@ -10502,7 +10648,7 @@ index 27813fd..87d1a91 100644
      },
      custom_skills: "Индивидуальные навыки",
      agent_flows: "Поток агентов",
-@@ -1401,6 +1486,34 @@ const TRANSLATIONS = {
+@@ -1401,6 +1490,34 @@ const TRANSLATIONS = {
        cancel: "Отменить",
        confirm: "Продолжить",
      },
@@ -10537,7 +10683,7 @@ index 27813fd..87d1a91 100644
    },
    profile_settings: {
      edit_account: "Редактировать учётную запись",
-@@ -2152,6 +2265,95 @@ const TRANSLATIONS = {
+@@ -2152,6 +2269,95 @@ const TRANSLATIONS = {
        aborted: "Генерация изображения была прервана.",
      },
    },
@@ -10634,7 +10780,7 @@ index 27813fd..87d1a91 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/sv/common.js b/frontend/src/locales/sv/common.js
-index 90d0f06..9ba4250 100644
+index 90d0f06..cfc071a 100644
 --- a/frontend/src/locales/sv/common.js
 +++ b/frontend/src/locales/sv/common.js
 @@ -121,6 +121,7 @@ const TRANSLATIONS = {
@@ -10693,7 +10839,7 @@ index 90d0f06..9ba4250 100644
        create: "Skapa API-nyckel",
        helper:
          "När API-nyckeln har skapats kan den användas för att programmässigt komma åt och konfigurera denna AnythingLLM-instans.",
-@@ -994,19 +1020,56 @@ const TRANSLATIONS = {
+@@ -994,19 +1020,58 @@ const TRANSLATIONS = {
          helper:
            "Valfritt. Använd ett beskrivande namn så att du kan identifiera nyckeln senare.",
        },
@@ -10751,10 +10897,12 @@ index 90d0f06..9ba4250 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1636,6 +1699,25 @@ const TRANSLATIONS = {
+@@ -1636,6 +1701,27 @@ const TRANSLATIONS = {
        watch_explained_block3_end: ".",
        accept: "Okej, jag förstår",
      },
@@ -10776,11 +10924,13 @@ index 90d0f06..9ba4250 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Laddar chatthistorik...",
-@@ -1774,6 +1856,9 @@ const TRANSLATIONS = {
+@@ -1774,6 +1860,9 @@ const TRANSLATIONS = {
          show_preview: "Visa e-post",
          hide_preview: "Dölj e-post",
        },
@@ -10790,7 +10940,7 @@ index 90d0f06..9ba4250 100644
      },
      memories: {
        title: "Minnen",
-@@ -1818,6 +1903,34 @@ const TRANSLATIONS = {
+@@ -1818,6 +1907,34 @@ const TRANSLATIONS = {
        cancel: "Avbryt",
        confirm: "Fortsätt",
      },
@@ -10825,7 +10975,7 @@ index 90d0f06..9ba4250 100644
    },
    profile_settings: {
      edit_account: "Redigera konto",
-@@ -2103,6 +2216,95 @@ const TRANSLATIONS = {
+@@ -2103,6 +2220,95 @@ const TRANSLATIONS = {
        },
      },
    },
@@ -10922,7 +11072,7 @@ index 90d0f06..9ba4250 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/tr/common.js b/frontend/src/locales/tr/common.js
-index 5f16e2e..f5c94f4 100644
+index 5f16e2e..2c40341 100644
 --- a/frontend/src/locales/tr/common.js
 +++ b/frontend/src/locales/tr/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -10981,7 +11131,7 @@ index 5f16e2e..f5c94f4 100644
        create: "API anahtarı oluştur",
        helper:
          "Oluşturulduktan sonra API anahtarı, bu AnythingLLM örneğine programatik olarak erişmek ve onu yapılandırmak için kullanılabilir.",
-@@ -846,19 +872,56 @@ const TRANSLATIONS = {
+@@ -846,19 +872,58 @@ const TRANSLATIONS = {
          helper:
            "İsteğe bağlıdır. Bu anahtarı daha sonra kolayca tanıyabilmek için açıklayıcı bir ad kullanın.",
        },
@@ -11039,10 +11189,12 @@ index 5f16e2e..f5c94f4 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1208,6 +1271,25 @@ const TRANSLATIONS = {
+@@ -1208,6 +1273,27 @@ const TRANSLATIONS = {
        token_information:
          "<b>Gitea Erişim Tokenı</b> girilmezse bu veri bağlayıcısı yalnızca Gitea kurulumunuzdaki <b>herkese açık</b> depoların dosyalarını toplayabilir.",
      },
@@ -11064,11 +11216,13 @@ index 5f16e2e..f5c94f4 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Sohbet geçmişi yükleniyor...",
-@@ -1331,6 +1413,9 @@ const TRANSLATIONS = {
+@@ -1331,6 +1417,9 @@ const TRANSLATIONS = {
          show_preview: "E-postayı göster",
          hide_preview: "E-postayı gizle",
        },
@@ -11078,7 +11232,7 @@ index 5f16e2e..f5c94f4 100644
      },
      custom_skills: "Özel Beceri",
      agent_flows: "Ajan Akışları",
-@@ -1393,6 +1478,34 @@ const TRANSLATIONS = {
+@@ -1393,6 +1482,34 @@ const TRANSLATIONS = {
        cancel: "İptal et",
        confirm: "Devam et",
      },
@@ -11113,7 +11267,7 @@ index 5f16e2e..f5c94f4 100644
    },
    profile_settings: {
      edit_account: "Hesabı Düzenle",
-@@ -2132,6 +2245,95 @@ const TRANSLATIONS = {
+@@ -2132,6 +2249,95 @@ const TRANSLATIONS = {
        aborted: "Görsel oluşturma iptal edildi.",
      },
    },
@@ -11210,7 +11364,7 @@ index 5f16e2e..f5c94f4 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/vn/common.js b/frontend/src/locales/vn/common.js
-index 96980e9..7649af5 100644
+index 96980e9..a95cd1e 100644
 --- a/frontend/src/locales/vn/common.js
 +++ b/frontend/src/locales/vn/common.js
 @@ -114,6 +114,7 @@ const TRANSLATIONS = {
@@ -11269,7 +11423,7 @@ index 96980e9..7649af5 100644
        create: "Tạo khóa API",
        helper:
          "Sau khi được tạo, khóa API có thể được dùng để truy cập và cấu hình phiên bản AnythingLLM này theo chương trình.",
-@@ -832,19 +858,56 @@ const TRANSLATIONS = {
+@@ -832,19 +858,58 @@ const TRANSLATIONS = {
          helper:
            "Tùy chọn. Hãy dùng tên dễ nhận biết để bạn có thể xác định khóa này sau này.",
        },
@@ -11327,10 +11481,12 @@ index 96980e9..7649af5 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1193,6 +1256,25 @@ const TRANSLATIONS = {
+@@ -1193,6 +1258,27 @@ const TRANSLATIONS = {
        token_information:
          "Nếu không điền thông tin <b>Token truy cập Gitea</b>, kết nối dữ liệu này chỉ có thể thu thập các tệp từ các kho lưu trữ được <b>truy cập công khai</b> trên phiên bản Gitea của bạn.",
      },
@@ -11352,11 +11508,13 @@ index 96980e9..7649af5 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "Đang tải lịch sử trò chuyện...",
-@@ -1315,6 +1397,9 @@ const TRANSLATIONS = {
+@@ -1315,6 +1401,9 @@ const TRANSLATIONS = {
          show_preview: "Hiện email",
          hide_preview: "Ẩn email",
        },
@@ -11366,7 +11524,7 @@ index 96980e9..7649af5 100644
      },
      custom_skills: "Kỹ năng tùy chỉnh",
      agent_flows: "Dòng chảy của đại lý",
-@@ -1378,6 +1463,34 @@ const TRANSLATIONS = {
+@@ -1378,6 +1467,34 @@ const TRANSLATIONS = {
        cancel: "Hủy",
        confirm: "Tiếp tục",
      },
@@ -11401,7 +11559,7 @@ index 96980e9..7649af5 100644
    },
    profile_settings: {
      edit_account: "Chỉnh sửa Tài khoản",
-@@ -2121,6 +2234,95 @@ const TRANSLATIONS = {
+@@ -2121,6 +2238,95 @@ const TRANSLATIONS = {
        aborted: "Việc tạo hình ảnh đã bị hủy bỏ.",
      },
    },
@@ -11498,7 +11656,7 @@ index 96980e9..7649af5 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/zh/common.js b/frontend/src/locales/zh/common.js
-index 544b862..6502a94 100644
+index 544b862..768b3e6 100644
 --- a/frontend/src/locales/zh/common.js
 +++ b/frontend/src/locales/zh/common.js
 @@ -87,6 +87,7 @@ const TRANSLATIONS = {
@@ -11705,7 +11863,7 @@ index 544b862..6502a94 100644
        create: "创建 API 密钥",
        helper: "创建后，API 密钥可用于以编程方式访问并配置此 AnythingLLM 实例。",
        name: {
-@@ -932,19 +1053,61 @@ const TRANSLATIONS = {
+@@ -932,19 +1053,63 @@ const TRANSLATIONS = {
          placeholder: "生产环境集成",
          helper: "可选。使用一个易于识别的名称，以便之后识别此密钥。",
        },
@@ -11767,11 +11925,13 @@ index 544b862..6502a94 100644
 +        "在 AnythingLLM CLI 或开发者 API 中使用个人密钥，权限与你本人完全相同。",
 +      create: "创建密钥",
 +      empty: "你还没有 API 密钥。",
++      load_failed: "无法加载你的 API 密钥。",
++      reload: "重新加载",
 +      lastUsed: "最近使用：{{time}}",
      },
    },
    llm: {
-@@ -1056,6 +1219,25 @@ const TRANSLATIONS = {
+@@ -1056,6 +1221,27 @@ const TRANSLATIONS = {
      anonymous: "启用匿名遥测",
    },
    connectors: {
@@ -11781,6 +11941,8 @@ index 544b862..6502a94 100644
 +      details: "查看详情",
 +      retry: "重试",
 +      retry_failed: "重试失败：{{error}}",
++      load_failed: "无法加载索引任务，当前显示的是上次的状态。",
++      reload: "重新加载",
 +      replace: "上传新版本",
 +      replace_queued: "新版本已排队，索引完成前当前版本继续生效。",
 +      replace_failed: "无法上传新版本：{{error}}",
@@ -11797,7 +11959,7 @@ index 544b862..6502a94 100644
      "search-placeholder": "搜索数据连接器",
      "no-connectors": "未找到数据连接器。",
      github: {
-@@ -1273,6 +1455,17 @@ const TRANSLATIONS = {
+@@ -1273,6 +1459,17 @@ const TRANSLATIONS = {
      },
    },
    chat_window: {
@@ -11815,7 +11977,7 @@ index 544b862..6502a94 100644
      loading_chat_history: "正在加载聊天记录...",
      loading_chat_recalling: "正在回顾我们的对话...",
      loading_chat_remembering: "正在回想我们聊过的内容...",
-@@ -1324,7 +1517,25 @@ const TRANSLATIONS = {
+@@ -1324,7 +1521,25 @@ const TRANSLATIONS = {
      select_model: "选择型号",
      sources: "来源",
      document: "文件",
@@ -11842,7 +12004,7 @@ index 544b862..6502a94 100644
      source_count_one: "{{count}} 参考",
      source_count_other: "{{count}} 相关资料",
      add_new: "添加新",
-@@ -1340,12 +1551,15 @@ const TRANSLATIONS = {
+@@ -1340,12 +1555,15 @@ const TRANSLATIONS = {
      use_agent_session_to_use_tools:
        "您可以通过在提示词的开头使用'@agent'来启动与代理的聊天，从而使用聊天工具。",
      agent_invocation: {
@@ -11863,7 +12025,7 @@ index 544b862..6502a94 100644
        clarifying_submit: "提交",
        clarifying_skipped: "您可以让代理人自行决定。",
 diff --git a/frontend/src/locales/zh_TW/common.js b/frontend/src/locales/zh_TW/common.js
-index c491c2b..833c69f 100644
+index c491c2b..a731efc 100644
 --- a/frontend/src/locales/zh_TW/common.js
 +++ b/frontend/src/locales/zh_TW/common.js
 @@ -110,6 +110,7 @@ const TRANSLATIONS = {
@@ -11922,7 +12084,7 @@ index c491c2b..833c69f 100644
        create: "建立 API 金鑰",
        helper:
          "建立後，API 金鑰可用於以程式方式存取並設定這個 AnythingLLM 執行個體。",
-@@ -783,19 +809,56 @@ const TRANSLATIONS = {
+@@ -783,19 +809,58 @@ const TRANSLATIONS = {
          placeholder: "正式環境整合",
          helper: "選填。請使用易於辨識的名稱，方便你之後識別這把金鑰。",
        },
@@ -11980,10 +12142,12 @@ index c491c2b..833c69f 100644
 +      create: null,
 +      empty: null,
 +      lastUsed: null,
++      load_failed: null,
++      reload: null,
      },
    },
    llm: {
-@@ -1120,6 +1183,25 @@ const TRANSLATIONS = {
+@@ -1120,6 +1185,27 @@ const TRANSLATIONS = {
        token_information:
          "如果沒有填寫 <b>Gitea 存取權杖</b>, 這個資料連接器只能從您 Gitea 實例中<b>公開可讀</b>的儲藏庫收集檔案。",
      },
@@ -12005,11 +12169,13 @@ index c491c2b..833c69f 100644
 +        succeeded: null,
 +        cancelled: null,
 +      },
++      load_failed: null,
++      reload: null,
 +    },
    },
    chat_window: {
      loading_chat_history: "正在載入聊天記錄...",
-@@ -1238,6 +1320,9 @@ const TRANSLATIONS = {
+@@ -1238,6 +1324,9 @@ const TRANSLATIONS = {
          show_preview: "顯示郵件",
          hide_preview: "隱藏郵件",
        },
@@ -12019,7 +12185,7 @@ index c491c2b..833c69f 100644
      },
      custom_skills: "客製化技能",
      agent_flows: "代理人流",
-@@ -1297,6 +1382,34 @@ const TRANSLATIONS = {
+@@ -1297,6 +1386,34 @@ const TRANSLATIONS = {
        cancel: "取消",
        confirm: "繼續",
      },
@@ -12054,7 +12220,7 @@ index c491c2b..833c69f 100644
    },
    profile_settings: {
      edit_account: "編輯帳戶",
-@@ -1996,6 +2109,95 @@ const TRANSLATIONS = {
+@@ -1996,6 +2113,95 @@ const TRANSLATIONS = {
        aborted: "圖像生成已取消。",
      },
    },
@@ -12363,7 +12529,7 @@ index 0000000..b6aa1d2
 +
 +export default ToolCallLogs;
 diff --git a/frontend/src/models/workspace.js b/frontend/src/models/workspace.js
-index 995975c..9033214 100644
+index 995975c..083a3d3 100644
 --- a/frontend/src/models/workspace.js
 +++ b/frontend/src/models/workspace.js
 @@ -4,6 +4,25 @@ import { fetchEventSource } from "@microsoft/fetch-event-source";
@@ -12425,22 +12591,25 @@ index 995975c..9033214 100644
    },
    modifyEmbeddings: async function (slug, changes = {}) {
      const { workspace, message } = await fetch(
-@@ -55,6 +77,103 @@ const Workspace = {
+@@ -55,6 +77,106 @@ const Workspace = {
  
      return { workspace, message };
    },
 +  /**
 +   * Persistent indexing jobs of a workspace, newest first. Survives reloads and
 +   * server restarts (the live progress stream does not).
-+   * @returns {Promise<object[]>}
++   * @returns {Promise<object[]|null>} null when the request failed (not an empty list)
 +   */
 +  indexJobs: async function (slug) {
 +    return fetch(`${API_BASE}/workspace/${slug}/index-jobs`, {
 +      headers: baseHeaders(),
 +    })
-+      .then((res) => res.json())
++      .then((res) => {
++        if (!res.ok) throw new Error(res.statusText || "Error listing jobs.");
++        return res.json();
++      })
 +      .then((res) => res?.jobs || [])
-+      .catch(() => []);
++      .catch(() => null);
 +  },
 +  retryIndexJob: async function (slug, jobId) {
 +    return fetch(`${API_BASE}/workspace/${slug}/index-jobs/${jobId}/retry`, {
@@ -12529,7 +12698,7 @@ index 995975c..9033214 100644
    removeQueuedEmbedding: async function (slug, filename) {
      return fetch(`${API_BASE}/workspace/${slug}/embed-queue`, {
        method: "DELETE",
-@@ -144,6 +263,7 @@ const Workspace = {
+@@ -144,6 +266,7 @@ const Workspace = {
      chatHandler,
      attachments = [],
      reasoningEffort = null,
@@ -12537,7 +12706,7 @@ index 995975c..9033214 100644
    }) {
      if (!!threadSlug)
        return this.threads.streamChat(
-@@ -151,14 +271,16 @@ const Workspace = {
+@@ -151,14 +274,16 @@ const Workspace = {
          prompt,
          chatHandler,
          attachments,
@@ -12556,7 +12725,7 @@ index 995975c..9033214 100644
      );
    },
    streamChat: async function (
-@@ -166,7 +288,8 @@ const Workspace = {
+@@ -166,7 +291,8 @@ const Workspace = {
      message,
      handleChat,
      attachments = [],
@@ -12566,7 +12735,7 @@ index 995975c..9033214 100644
    ) {
      const ctrl = new AbortController();
  
-@@ -183,7 +306,12 @@ const Workspace = {
+@@ -183,7 +309,12 @@ const Workspace = {
      try {
        await fetchEventSource(`${API_BASE}/workspace/${slug}/stream-chat`, {
          method: "POST",
@@ -12580,7 +12749,7 @@ index 995975c..9033214 100644
          headers: baseHeaders(),
          signal: ctrl.signal,
          openWhenHidden: true,
-@@ -195,13 +323,16 @@ const Workspace = {
+@@ -195,13 +326,16 @@ const Workspace = {
              response.status < 500 &&
              response.status !== 429
            ) {
@@ -12908,7 +13077,7 @@ index 0000000..43efd37
 +  );
 +}
 diff --git a/frontend/src/pages/GeneralSettings/ApiKeys/NewApiKeyModal/index.jsx b/frontend/src/pages/GeneralSettings/ApiKeys/NewApiKeyModal/index.jsx
-index b70de98..76be6f5 100644
+index b70de98..d2ab092 100644
 --- a/frontend/src/pages/GeneralSettings/ApiKeys/NewApiKeyModal/index.jsx
 +++ b/frontend/src/pages/GeneralSettings/ApiKeys/NewApiKeyModal/index.jsx
 @@ -1,5 +1,5 @@
@@ -12919,7 +13088,7 @@ index b70de98..76be6f5 100644
  import Admin from "@/models/admin";
  import paths from "@/utils/paths";
  import { userFromStorage } from "@/utils/request";
-@@ -12,102 +12,179 @@ import {
+@@ -12,118 +12,209 @@ import {
    ModalPrimaryButton,
    ModalSecondaryButton,
    ModalInput,
@@ -12960,6 +13129,7 @@ index b70de98..76be6f5 100644
    const [error, setError] = useState(null);
    const [copied, setCopied] = useState(false);
 +  const [copyFailed, setCopyFailed] = useState(false);
++  const [creating, setCreating] = useState(false);
  
    const handleCreate = async (e) => {
 -    setError(null);
@@ -12970,19 +13140,29 @@ index b70de98..76be6f5 100644
 -    const { apiKey: newApiKey, error } = await Model.generateApiKey({
 -      name,
 -    });
+-    if (!!newApiKey) {
+-      setApiKey(newApiKey);
+-      onSuccess();
 +    // React bubbles events through portals: keep this submit from reaching a form
 +    // the modal was opened from (e.g. the account settings form).
 +    e.stopPropagation();
++    // 在途期间拒绝重复提交，否则会生成明文丢失的孤儿密钥。
++    if (creating) return;
++    setCreating(true);
 +    setError(null);
-+    const data = { name };
-+    if (owners && ownerId) data.userId = Number(ownerId);
-+    const { apiKey: newApiKey, error } = await createKey(data);
-     if (!!newApiKey) {
-       setApiKey(newApiKey);
--      onSuccess();
-+      onSuccess?.();
++    try {
++      const data = { name };
++      if (owners && ownerId) data.userId = Number(ownerId);
++      const { apiKey: newApiKey, error } = await createKey(data);
++      if (!!newApiKey) {
++        setApiKey(newApiKey);
++        onSuccess?.();
++      }
++      setError(error);
++    } finally {
++      setCreating(false);
      }
-     setError(error);
+-    setError(error);
    };
  
 -  const copyApiKey = () => {
@@ -13010,6 +13190,8 @@ index b70de98..76be6f5 100644
 -    resetStatus();
 -  }, [copied]);
 +  const handleClose = () => {
++    // 创建请求在途时密钥明文尚未返回，关闭会使其丢失。
++    if (creating) return;
 +    if (apiKey && !copied && !window.confirm(t("api.secret.unsavedConfirm")))
 +      return;
 +    closeModal();
@@ -13132,14 +13314,14 @@ index b70de98..76be6f5 100644
 +            <p className="text-xs" role="status" aria-live="polite">
 +              {copied && (
 +                <span className="text-green-400">{t("api.secret.copied")}</span>
-               )}
--            </button>
--          </div>
++              )}
 +              {copyFailed && (
 +                <span className="text-red-400">
 +                  {t("api.secret.copyFailed")}
 +                </span>
-+              )}
+               )}
+-            </button>
+-          </div>
 +            </p>
 +          </>
          )}
@@ -13157,7 +13339,19 @@ index b70de98..76be6f5 100644
          </a>
        </ModalBody>
        <ModalFooter className={apiKey ? "justify-end" : undefined}>
-@@ -121,9 +198,9 @@ export default function NewApiKeyModal({ closeModal, onSuccess }) {
+         {!apiKey ? (
+           <>
+-            <ModalSecondaryButton onClick={closeModal} type="button">
++            <ModalSecondaryButton
++              onClick={closeModal}
++              type="button"
++              disabled={creating}
++            >
+               {t("api.modal.cancel")}
+             </ModalSecondaryButton>
+-            <ModalPrimaryButton type="submit">
++            <ModalPrimaryButton type="submit" disabled={creating}>
+               {t("api.modal.create")}
              </ModalPrimaryButton>
            </>
          ) : (
@@ -16806,10 +17000,10 @@ index 0000000..1211ba1
 +});
 diff --git a/server/__tests__/utils/DocumentIndexWorker/index.test.js b/server/__tests__/utils/DocumentIndexWorker/index.test.js
 new file mode 100644
-index 0000000..6d3dd35
+index 0000000..17506bb
 --- /dev/null
 +++ b/server/__tests__/utils/DocumentIndexWorker/index.test.js
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,567 @@
 +/* eslint-env jest */
 +// DocumentIndexWorker with the real job model (in-memory prisma) and a stubbed
 +// embedding step, covering success, retry with backoff, the attempt cap,
@@ -17125,8 +17319,50 @@ index 0000000..6d3dd35
 +    await worker.stop();
 +  }
 +  expect(byPath("second.json").status).toBe("succeeded");
-+  // The job that threw stays claimed; the next start requeues it.
-+  expect(byPath("first.json").status).toBe("processing");
++  // 抛错的任务被兜底放回队列（带退避），不会卡在 processing。
++  expect(byPath("first.json")).toMatchObject({
++    status: "queued",
++    lastError: "SQLITE_BUSY",
++  });
++});
++
++it("recovers a job stuck in processing when even the fallback requeue fails", async () => {
++  const { Workspace } = require("../../../models/workspace");
++  Workspace.get.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
++  const spy = jest
++    .spyOn(DocumentIndexJob, "markAttemptFailed")
++    .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
++  await enqueue("stuck.json");
++
++  await worker.start();
++  try {
++    const deadline = Date.now() + 2_000;
++    while (prisma.__db.jobs[0].status !== "succeeded" && Date.now() < deadline)
++      await new Promise((resolve) => setTimeout(resolve, 10));
++  } finally {
++    await worker.stop();
++    spy.mockRestore();
++  }
++  expect(prisma.__db.jobs[0].status).toBe("succeeded");
++});
++
++it("does not wipe an already recorded document when finishing the job failed once", async () => {
++  const spy = jest
++    .spyOn(DocumentIndexJob, "markSucceeded")
++    .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
++  const queued = await enqueue();
++  let job = await runNext(worker);
++  spy.mockRestore();
++  expect(job.status).toBe("queued");
++  expect(prisma.__db.docs).toHaveLength(1);
++
++  Document.removeVectors.mockClear();
++  Document.embedDocument.mockClear();
++  job = await runNext(worker);
++  expect(job.status).toBe("succeeded");
++  expect(Document.removeVectors).not.toHaveBeenCalled();
++  expect(Document.embedDocument).not.toHaveBeenCalled();
++  expect(prisma.__db.docs.map((d) => d.docId)).toEqual([queued.targetDocId]);
 +});
 +
 +it("does not retry a missing source document", async () => {
@@ -17289,6 +17525,31 @@ index 0000000..6d3dd35
 +    expect(prisma.__db.docs.map((d) => d.docId)).toEqual(["doc-v1"]);
 +    expect(prisma.__db.jobs.some((j) => j.operation === "purge")).toBe(false);
 +  });
++
++  it("finishes a retry after the swap already committed without re-embedding", async () => {
++    const spy = jest
++      .spyOn(DocumentIndexJob, "markSucceeded")
++      .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
++    const queued = await replaceJob();
++    let job = await runNext(worker);
++    spy.mockRestore();
++    expect(job.status).toBe("queued");
++    expect(prisma.__db.docs.map((d) => d.docId)).toEqual([queued.targetDocId]);
++
++    Document.removeVectors.mockClear();
++    Document.embedDocument.mockClear();
++    await runNext(worker); // 高优先级的 purge 先执行
++    job = await runNext(worker);
++    expect(job).toMatchObject({ operation: "replace", status: "succeeded" });
++    expect(Document.removeVectors).not.toHaveBeenCalledWith(
++      expect.anything(),
++      queued.targetDocId
++    );
++    expect(Document.embedDocument).not.toHaveBeenCalled();
++    expect(
++      prisma.__db.jobs.filter((j) => j.operation === "purge")
++    ).toHaveLength(1);
++  });
 +});
 +
 +it("requeues interrupted jobs on start and finishes them", async () => {
@@ -17309,6 +17570,107 @@ index 0000000..6d3dd35
 +    attempts: 1,
 +  });
 +  expect(prisma.__db.docs).toHaveLength(1);
++});
+diff --git a/server/__tests__/utils/DocumentIndexWorker/namespaceLock.test.js b/server/__tests__/utils/DocumentIndexWorker/namespaceLock.test.js
+new file mode 100644
+index 0000000..7df112b
+--- /dev/null
++++ b/server/__tests__/utils/DocumentIndexWorker/namespaceLock.test.js
+@@ -0,0 +1,95 @@
++/* eslint-env jest */
++const { withNamespaceLock } = require("../../../utils/DocumentIndexWorker/namespaceLock");
++
++const tick = () => new Promise((resolve) => setImmediate(resolve));
++
++function deferred() {
++  let resolve, reject;
++  const promise = new Promise((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  return { promise, resolve, reject };
++}
++
++describe("withNamespaceLock", () => {
++  it("runs writers of the same namespace one after another, in call order", async () => {
++    const events = [];
++    const gate = deferred();
++    const first = withNamespaceLock("ns", async () => {
++      events.push("first:start");
++      await gate.promise;
++      events.push("first:end");
++      return 1;
++    });
++    const second = withNamespaceLock("ns", async () => {
++      events.push("second:start");
++      return 2;
++    });
++    await tick();
++    expect(events).toEqual(["first:start"]);
++    gate.resolve();
++    expect(await Promise.all([first, second])).toEqual([1, 2]);
++    expect(events).toEqual(["first:start", "first:end", "second:start"]);
++  });
++
++  it("lets different namespaces run concurrently", async () => {
++    const gate = deferred();
++    let otherRan = false;
++    const blocked = withNamespaceLock("a", () => gate.promise);
++    await withNamespaceLock("b", async () => {
++      otherRan = true;
++    });
++    expect(otherRan).toBe(true);
++    gate.resolve();
++    await blocked;
++  });
++
++  it("still runs the next writer and releases the lock when a writer rejects", async () => {
++    const failing = withNamespaceLock("ns", async () => {
++      throw new Error("boom");
++    });
++    const next = withNamespaceLock("ns", async () => "ok");
++    await expect(failing).rejects.toThrow("boom");
++    await expect(next).resolves.toBe("ok");
++    // 锁已释放：之后的调用不需要等待任何前序写入。
++    await expect(withNamespaceLock("ns", async () => "later")).resolves.toBe("later");
++  });
++
++  it("does not wait for a finished queue, and a late writer still queues behind a running one", async () => {
++    await withNamespaceLock("ns", async () => {});
++    const events = [];
++    const gate = deferred();
++    const running = withNamespaceLock("ns", async () => {
++      await gate.promise;
++      events.push("running");
++    });
++    const late = withNamespaceLock("ns", async () => events.push("late"));
++    await tick();
++    expect(events).toEqual([]);
++    gate.resolve();
++    await Promise.all([running, late]);
++    expect(events).toEqual(["running", "late"]);
++    // 队尾被清理后，同一命名空间的新写入立即执行。
++    let ran = false;
++    await withNamespaceLock("ns", async () => {
++      ran = true;
++    });
++    expect(ran).toBe(true);
++  });
++
++  it("treats non-string namespaces by their string form", async () => {
++    const events = [];
++    const gate = deferred();
++    const first = withNamespaceLock(1, async () => {
++      await gate.promise;
++      events.push("first");
++    });
++    const second = withNamespaceLock("1", async () => events.push("second"));
++    await tick();
++    expect(events).toEqual([]);
++    gate.resolve();
++    await Promise.all([first, second]);
++    expect(events).toEqual(["first", "second"]);
++  });
 +});
 diff --git a/server/__tests__/utils/DocumentManager/pinnedDocs.test.js b/server/__tests__/utils/DocumentManager/pinnedDocs.test.js
 new file mode 100644
@@ -17684,10 +18046,10 @@ index 0000000..d4828c4
 +});
 diff --git a/server/__tests__/utils/MCP/credentials.test.js b/server/__tests__/utils/MCP/credentials.test.js
 new file mode 100644
-index 0000000..da99734
+index 0000000..3ae1649
 --- /dev/null
 +++ b/server/__tests__/utils/MCP/credentials.test.js
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,359 @@
 +/* eslint-env jest */
 +// Per-user MCP credentials and department authorization (KTD10), against an
 +// in-process streamable MCP server and the real shared MCP client:
@@ -17721,6 +18083,8 @@ index 0000000..da99734
 +const mockState = {
 +  allowed: ["tickets"],
 +  members: new Set([2, 3, 4]),
++  suspended: new Set(),
++  workspaceMissing: false,
 +};
 +jest.mock("../../../models/toolCallLog", () => ({
 +  ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
@@ -17732,16 +18096,21 @@ index 0000000..da99734
 +}));
 +jest.mock("../../../models/user", () => ({
 +  User: {
-+    get: jest.fn(async ({ id }) => ({ id, username: `user${id}`, role: "default" })),
++    get: jest.fn(async ({ id }) => ({
++      id,
++      username: `user${id}`,
++      role: "default",
++      suspended: mockState.suspended.has(id) ? 1 : 0,
++    })),
 +  },
 +}));
 +jest.mock("../../../models/workspace", () => ({
 +  Workspace: {
-+    get: jest.fn(async ({ id }) => ({
-+      id,
-+      slug: "rd",
-+      allowedMcpServers: JSON.stringify(mockState.allowed),
-+    })),
++    get: jest.fn(async ({ id }) =>
++      mockState.workspaceMissing
++        ? null
++        : { id, slug: "rd", allowedMcpServers: JSON.stringify(mockState.allowed) }
++    ),
 +    getWithUser: jest.fn(async (user, { id }) =>
 +      mockState.members.has(user.id) ? { id, slug: "rd" } : null
 +    ),
@@ -17751,7 +18120,7 @@ index 0000000..da99734
 +const MCPCompatibilityLayer = require("../../../utils/MCP");
 +const MCPHypervisor = require("../../../utils/MCP/hypervisor");
 +const { redactServers } = require("../../../utils/MCP/redact");
-+const { checkMcpSettingsUpdate } = require("../../../utils/MCP/access");
++const { checkMcpSettingsUpdate, authorizeToolCall } = require("../../../utils/MCP/access");
 +
 +const fingerprint = (value) =>
 +  value ? crypto.createHash("sha256").update(value).digest("hex").slice(0, 8) : null;
@@ -17827,6 +18196,8 @@ index 0000000..da99734
 +    jest.spyOn(console, "error").mockImplementation((...args) => logs.push(args));
 +    mockState.allowed = ["tickets"];
 +    mockState.members = new Set([2, 3, 4]);
++    mockState.suspended = new Set();
++    mockState.workspaceMissing = false;
 +    server = await startServer();
 +    fs.mkdirSync(path.join(storageDir, "plugins"), { recursive: true });
 +    fs.writeFileSync(
@@ -17924,6 +18295,49 @@ index 0000000..da99734
 +    mockState.allowed = ["another-server"];
 +    const text = await fns["tickets-whoami"].handler({});
 +    expect(text).toMatch(/not available: The workspace is not allowed to use tickets/);
++    expect(calls()).toEqual([]);
++  });
++
++  it("re-checks that the user is active on every call: an employee suspended mid-session is refused", async () => {
++    const fns = await loadTools(layer, fakeAibitat(2));
++    mockState.suspended.add(2);
++    expect(await authorizeToolCall({ workspace_id: 7, user_id: 2 }, "tickets")).toMatchObject({
++      allowed: false,
++      code: "user_inactive",
++    });
++    const text = await fns["tickets-whoami"].handler({});
++    expect(text).toMatch(/not available: The user is not active/);
++    expect(calls()).toEqual([]);
++  });
++
++  it("refuses a call whose workspace was deleted mid-session (workspace_missing)", async () => {
++    const fns = await loadTools(layer, fakeAibitat(2));
++    mockState.workspaceMissing = true;
++    expect(await authorizeToolCall({ workspace_id: 7, user_id: 2 }, "tickets")).toMatchObject({
++      allowed: false,
++      code: "workspace_missing",
++    });
++    const text = await fns["tickets-whoami"].handler({});
++    expect(text).toMatch(/not available: The workspace no longer exists/);
++    expect(calls()).toEqual([]);
++  });
++
++  it("refuses an invocation without a workspace (no_workspace)", async () => {
++    expect(await authorizeToolCall({ user_id: 2 }, "tickets")).toMatchObject({
++      allowed: false,
++      code: "no_workspace",
++    });
++    expect(await authorizeToolCall(null, "tickets")).toMatchObject({
++      allowed: false,
++      code: "no_workspace",
++    });
++    const aibitat = fakeAibitat(2);
++    const fns = await loadTools(layer, aibitat);
++    // 会话已加载工具后，调用时的 invocation 丢失工作区。
++    delete aibitat.handlerProps.invocation.workspace;
++    delete aibitat.handlerProps.invocation.workspace_id;
++    const text = await fns["tickets-whoami"].handler({});
++    expect(text).toMatch(/not available: The agent session has no workspace/);
 +    expect(calls()).toEqual([]);
 +  });
 +
@@ -20373,7 +20787,7 @@ index e58420b..44f067a 100644
      #swagger.tags = ['Authentication']
      #swagger.description = 'Verify the attached Authentication header contains a valid API token.'
 diff --git a/server/endpoints/api/document/index.js b/server/endpoints/api/document/index.js
-index de8605a..7cfa72b 100644
+index de8605a..6a3b223 100644
 --- a/server/endpoints/api/document/index.js
 +++ b/server/endpoints/api/document/index.js
 @@ -1,5 +1,5 @@
@@ -20383,7 +20797,7 @@ index de8605a..7cfa72b 100644
  const { handleAPIFileUpload } = require("../../../utils/files/multer");
  const {
    findDocumentInDocuments,
-@@ -51,7 +51,7 @@ function apiDocumentEndpoints(app) {
+@@ -51,11 +51,11 @@ function apiDocumentEndpoints(app) {
  
    app.post(
      "/v1/document/upload",
@@ -20392,7 +20806,53 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
      #swagger.tags = ['Documents']
-@@ -182,7 +182,7 @@ function apiDocumentEndpoints(app) {
+-    #swagger.description = 'Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata.'
++    #swagger.description = 'Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
+     #swagger.requestBody = {
+       description: 'File to be uploaded.',
+       required: true,
+@@ -107,6 +107,18 @@ function apiDocumentEndpoints(app) {
+                   "wordCount": 93,
+                   "token_count_estimate": 115,
+                 }
++              ],
++            jobs: [
++                {
++                  "id": 12,
++                  "workspaceId": 1,
++                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                  "operation": "embed",
++                  "status": "queued",
++                  "attempts": 0,
++                  "maxAttempts": 3,
++                  "hasError": false
++                }
+               ]
+             }
+           }
+@@ -162,6 +174,8 @@ function apiDocumentEndpoints(app) {
+           documentName: originalname,
+         });
+ 
++        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
++        let jobs = [];
+         if (!!addToWorkspaces) {
+           const embedded = await Document.api.uploadToWorkspace(
+             addToWorkspaces,
+@@ -171,8 +185,11 @@ function apiDocumentEndpoints(app) {
+             return response
+               .status(embedded.partial ? 200 : 500)
+               .json({ success: false, error: embedded.error, documents });
++          jobs = embedded.jobs ?? [];
+         }
+-        response.status(200).json({ success: true, error: null, documents });
++        response
++          .status(200)
++          .json({ success: true, error: null, documents, jobs });
+       } catch (e) {
+         console.error(e.message, e);
+         response.sendStatus(500).end();
+@@ -182,11 +199,11 @@ function apiDocumentEndpoints(app) {
  
    app.post(
      "/v1/document/upload/:folderName",
@@ -20401,7 +20861,55 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Documents']
-@@ -337,7 +337,7 @@ function apiDocumentEndpoints(app) {
+-      #swagger.description = 'Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created.'
++      #swagger.description = 'Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
+       #swagger.parameters['folderName'] = {
+         in: 'path',
+         description: 'Target folder path (defaults to \"custom-documents\" if not provided)',
+@@ -242,7 +259,19 @@ function apiDocumentEndpoints(app) {
+                   "published": "1/16/2024, 3:07:00 PM",
+                   "wordCount": 93,
+                   "token_count_estimate": 115
+-                }]
++                }],
++              jobs: [
++                {
++                  "id": 12,
++                  "workspaceId": 1,
++                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                  "operation": "embed",
++                  "status": "queued",
++                  "attempts": 0,
++                  "maxAttempts": 3,
++                  "hasError": false
++                }
++              ]
+               }
+             }
+           }
+@@ -317,6 +346,8 @@ function apiDocumentEndpoints(app) {
+           folder,
+         });
+ 
++        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
++        let jobs = [];
+         if (!!addToWorkspaces) {
+           const embedded = await Document.api.uploadToWorkspace(
+             addToWorkspaces,
+@@ -326,8 +357,11 @@ function apiDocumentEndpoints(app) {
+             return response
+               .status(embedded.partial ? 200 : 500)
+               .json({ success: false, error: embedded.error, documents });
++          jobs = embedded.jobs ?? [];
+         }
+-        response.status(200).json({ success: true, error: null, documents });
++        response
++          .status(200)
++          .json({ success: true, error: null, documents, jobs });
+       } catch (e) {
+         console.error(e.message, e);
+         response.sendStatus(500).end();
+@@ -337,11 +371,11 @@ function apiDocumentEndpoints(app) {
  
    app.post(
      "/v1/document/upload-link",
@@ -20410,7 +20918,48 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
      #swagger.tags = ['Documents']
-@@ -519,7 +519,7 @@ function apiDocumentEndpoints(app) {
+-    #swagger.description = 'Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload.'
++    #swagger.description = 'Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
+     #swagger.requestBody = {
+       description: 'Link of web address to be scraped and optionally a comma-separated list of workspace slugs to embed the document into post-upload, and optional metadata. The link property also accepts an array of links to process in a single request.',
+       required: true,
+@@ -390,6 +424,18 @@ function apiDocumentEndpoints(app) {
+                   "token_count_estimate": 447,
+                   "location": "custom-documents/url-useanything_com-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                 }
++              ],
++            jobs: [
++                {
++                  "id": 12,
++                  "workspaceId": 1,
++                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                  "operation": "embed",
++                  "status": "queued",
++                  "attempts": 0,
++                  "maxAttempts": 3,
++                  "hasError": false
++                }
+               ]
+             }
+           }
+@@ -476,7 +522,7 @@ function apiDocumentEndpoints(app) {
+           documents.push(...linkDocuments);
+         }
+ 
+-        let embedded = { success: true, partial: false, error: null };
++        let embedded = { success: true, partial: false, error: null, jobs: [] };
+         if (!!addToWorkspaces && documents.length > 0)
+           embedded = await Document.api.uploadToWorkspace(
+             addToWorkspaces,
+@@ -509,6 +555,7 @@ function apiDocumentEndpoints(app) {
+           success: failures.length === 0 && embedded.success,
+           error,
+           documents,
++          jobs: embedded.jobs ?? [],
+         });
+       } catch (e) {
+         console.error(e.message, e);
+@@ -519,11 +566,11 @@ function apiDocumentEndpoints(app) {
  
    app.post(
      "/v1/document/raw-text",
@@ -20419,7 +20968,53 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
       #swagger.tags = ['Documents']
-@@ -666,7 +666,7 @@ function apiDocumentEndpoints(app) {
+-     #swagger.description = 'Upload a file by specifying its raw text content and metadata values without having to upload a file.'
++     #swagger.description = 'Upload a file by specifying its raw text content and metadata values without having to upload a file. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.'
+      #swagger.requestBody = {
+       description: 'Text content and metadata of the file to be saved to the system. Use metadata-schema endpoint to get the possible metadata keys',
+       required: true,
+@@ -568,6 +615,18 @@ function apiDocumentEndpoints(app) {
+                   "token_count_estimate": 447,
+                   "location": "custom-documents/raw-my-doc-text-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                 }
++              ],
++            jobs: [
++                {
++                  "id": 12,
++                  "workspaceId": 1,
++                  "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                  "operation": "embed",
++                  "status": "queued",
++                  "attempts": 0,
++                  "maxAttempts": 3,
++                  "hasError": false
++                }
+               ]
+             }
+           }
+@@ -648,6 +707,8 @@ function apiDocumentEndpoints(app) {
+         await Telemetry.sendTelemetry("raw_document_uploaded");
+         await EventLogs.logEvent("api_raw_document_uploaded");
+ 
++        // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
++        let jobs = [];
+         if (!!addToWorkspaces) {
+           const embedded = await Document.api.uploadToWorkspace(
+             addToWorkspaces,
+@@ -657,8 +718,11 @@ function apiDocumentEndpoints(app) {
+             return response
+               .status(embedded.partial ? 200 : 500)
+               .json({ success: false, error: embedded.error, documents });
++          jobs = embedded.jobs ?? [];
+         }
+-        response.status(200).json({ success: true, error: null, documents });
++        response
++          .status(200)
++          .json({ success: true, error: null, documents, jobs });
+       } catch (e) {
+         console.error(e.message, e);
+         response.sendStatus(500).end();
+@@ -666,7 +730,7 @@ function apiDocumentEndpoints(app) {
      }
    );
  
@@ -20428,7 +21023,7 @@ index de8605a..7cfa72b 100644
      /*
      #swagger.tags = ['Documents']
      #swagger.description = 'List of all locally-stored documents in instance. Optionally, pass ?folder=name to fetch the contents of a single folder, paginated with offset and limit (limit=all returns every document in that folder).'
-@@ -724,7 +724,7 @@ function apiDocumentEndpoints(app) {
+@@ -724,7 +788,7 @@ function apiDocumentEndpoints(app) {
  
    app.get(
      "/v1/documents/folder/:folderName",
@@ -20437,7 +21032,7 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
      #swagger.tags = ['Documents']
-@@ -809,7 +809,7 @@ function apiDocumentEndpoints(app) {
+@@ -809,7 +873,7 @@ function apiDocumentEndpoints(app) {
  
    app.get(
      "/v1/document/accepted-file-types",
@@ -20446,7 +21041,7 @@ index de8605a..7cfa72b 100644
      async (_, response) => {
        /*
      #swagger.tags = ['Documents']
-@@ -866,7 +866,7 @@ function apiDocumentEndpoints(app) {
+@@ -866,7 +930,7 @@ function apiDocumentEndpoints(app) {
  
    app.get(
      "/v1/document/metadata-schema",
@@ -20455,7 +21050,7 @@ index de8605a..7cfa72b 100644
      async (_, response) => {
        /*
      #swagger.tags = ['Documents']
-@@ -916,8 +916,11 @@ function apiDocumentEndpoints(app) {
+@@ -916,8 +980,11 @@ function apiDocumentEndpoints(app) {
  
    // Be careful and place as last route to prevent override of the other /document/ GET
    // endpoints!
@@ -20469,7 +21064,7 @@ index de8605a..7cfa72b 100644
      #swagger.tags = ['Documents']
      #swagger.description = 'Get a single document by its unique AnythingLLM document name'
      #swagger.parameters['docName'] = {
-@@ -957,23 +960,24 @@ function apiDocumentEndpoints(app) {
+@@ -957,23 +1024,24 @@ function apiDocumentEndpoints(app) {
        }
      }
      */
@@ -20506,7 +21101,7 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Documents']
-@@ -1047,7 +1051,7 @@ function apiDocumentEndpoints(app) {
+@@ -1047,7 +1115,7 @@ function apiDocumentEndpoints(app) {
  
    app.delete(
      "/v1/document/remove-folder",
@@ -20515,7 +21110,7 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Documents']
-@@ -1106,7 +1110,7 @@ function apiDocumentEndpoints(app) {
+@@ -1106,7 +1174,7 @@ function apiDocumentEndpoints(app) {
  
    app.post(
      "/v1/document/move-files",
@@ -20524,7 +21119,7 @@ index de8605a..7cfa72b 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Documents']
-@@ -1218,7 +1222,7 @@ function apiDocumentEndpoints(app) {
+@@ -1218,7 +1286,7 @@ function apiDocumentEndpoints(app) {
  
    app.get(
      "/v1/document/generated-files/:filename",
@@ -20980,7 +21575,7 @@ index 733e1d3..6051c16 100644
        /*
        #swagger.tags = ['User Management']
 diff --git a/server/endpoints/api/workspace/index.js b/server/endpoints/api/workspace/index.js
-index f2e47cf..07514b2 100644
+index f2e47cf..beba912 100644
 --- a/server/endpoints/api/workspace/index.js
 +++ b/server/endpoints/api/workspace/index.js
 @@ -1,4 +1,9 @@
@@ -21260,7 +21855,7 @@ index f2e47cf..07514b2 100644
          response.status(200).json({ history: convertToChatHistory(history) });
        } catch (e) {
          console.error(e.message, e);
-@@ -456,7 +520,7 @@ function apiWorkspaceEndpoints(app) {
+@@ -456,11 +520,11 @@ function apiWorkspaceEndpoints(app) {
  
    app.post(
      "/v1/workspace/:slug/update-embeddings",
@@ -21269,7 +21864,31 @@ index f2e47cf..07514b2 100644
      async (request, response) => {
        /*
      #swagger.tags = ['Workspaces']
-@@ -518,12 +582,14 @@ function apiWorkspaceEndpoints(app) {
+-    #swagger.description = 'Add or remove documents from a workspace by its unique slug.'
++    #swagger.description = 'Add or remove documents from a workspace by its unique slug. Removals are applied immediately; added documents are embedded asynchronously by background index jobs, so the returned workspace may not list them yet. Follow the returned jobs with GET /v1/workspace/:slug/index-jobs.'
+     #swagger.parameters['slug'] = {
+         in: 'path',
+         description: 'Unique slug of workspace to find',
+@@ -496,6 +560,18 @@ function apiWorkspaceEndpoints(app) {
+                 "openAiPrompt": null,
+                 "documents": []
+               },
++              jobs: [
++                {
++                  "id": 12,
++                  "workspaceId": 79,
++                  "docpath": "custom-documents/my-pdf.pdf-hash.json",
++                  "operation": "embed",
++                  "status": "queued",
++                  "attempts": 0,
++                  "maxAttempts": 3,
++                  "hasError": false
++                }
++              ],
+               message: null,
+             }
+           }
+@@ -518,12 +594,14 @@ function apiWorkspaceEndpoints(app) {
            return;
          }
  
@@ -21287,7 +21906,7 @@ index f2e47cf..07514b2 100644
        } catch (e) {
          console.error(e.message, e);
          response.sendStatus(500).end();
-@@ -533,7 +599,7 @@ function apiWorkspaceEndpoints(app) {
+@@ -533,7 +611,7 @@ function apiWorkspaceEndpoints(app) {
  
    app.post(
      "/v1/workspace/:slug/update-pin",
@@ -21296,7 +21915,7 @@ index f2e47cf..07514b2 100644
      async (request, response) => {
        /*
        #swagger.tags = ['Workspaces']
-@@ -602,13 +668,13 @@ function apiWorkspaceEndpoints(app) {
+@@ -602,13 +680,13 @@ function apiWorkspaceEndpoints(app) {
  
    app.post(
      "/v1/workspace/:slug/chat",
@@ -21312,7 +21931,7 @@ index f2e47cf..07514b2 100644
         required: true,
         content: {
           "application/json": {
-@@ -628,7 +694,8 @@ function apiWorkspaceEndpoints(app) {
+@@ -628,7 +706,8 @@ function apiWorkspaceEndpoints(app) {
                   contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                 }
               ],
@@ -21322,7 +21941,7 @@ index f2e47cf..07514b2 100644
             }
           }
         }
-@@ -650,6 +717,12 @@ function apiWorkspaceEndpoints(app) {
+@@ -650,6 +729,12 @@ function apiWorkspaceEndpoints(app) {
         }
       }
     }
@@ -21335,7 +21954,7 @@ index f2e47cf..07514b2 100644
     #swagger.responses[403] = {
       schema: {
         "$ref": "#/definitions/InvalidAPIKey"
-@@ -657,27 +730,15 @@ function apiWorkspaceEndpoints(app) {
+@@ -657,27 +742,15 @@ function apiWorkspaceEndpoints(app) {
     }
     */
        try {
@@ -21365,7 +21984,7 @@ index f2e47cf..07514b2 100644
  
          const resolvedMode = mode ?? workspace.chatMode;
          if (
-@@ -697,15 +758,19 @@ function apiWorkspaceEndpoints(app) {
+@@ -697,15 +770,19 @@ function apiWorkspaceEndpoints(app) {
            return;
          }
  
@@ -21386,7 +22005,7 @@ index f2e47cf..07514b2 100644
          });
  
          await Telemetry.sendTelemetry("sent_chat", {
-@@ -736,13 +801,13 @@ function apiWorkspaceEndpoints(app) {
+@@ -736,13 +813,13 @@ function apiWorkspaceEndpoints(app) {
  
    app.post(
      "/v1/workspace/:slug/stream-chat",
@@ -21402,7 +22021,7 @@ index f2e47cf..07514b2 100644
         required: true,
         content: {
           "application/json": {
-@@ -762,7 +827,8 @@ function apiWorkspaceEndpoints(app) {
+@@ -762,7 +839,8 @@ function apiWorkspaceEndpoints(app) {
                   contentString: "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                 }
               ],
@@ -21412,7 +22031,7 @@ index f2e47cf..07514b2 100644
             }
           }
         }
-@@ -805,6 +871,12 @@ function apiWorkspaceEndpoints(app) {
+@@ -805,6 +883,12 @@ function apiWorkspaceEndpoints(app) {
         }
       }
     }
@@ -21425,7 +22044,7 @@ index f2e47cf..07514b2 100644
     #swagger.responses[403] = {
       schema: {
         "$ref": "#/definitions/InvalidAPIKey"
-@@ -812,27 +884,15 @@ function apiWorkspaceEndpoints(app) {
+@@ -812,27 +896,15 @@ function apiWorkspaceEndpoints(app) {
     }
     */
        try {
@@ -21455,7 +22074,7 @@ index f2e47cf..07514b2 100644
  
          const resolvedMode = mode ?? workspace.chatMode;
          if (
-@@ -852,6 +912,8 @@ function apiWorkspaceEndpoints(app) {
+@@ -852,6 +924,8 @@ function apiWorkspaceEndpoints(app) {
            return;
          }
  
@@ -21464,7 +22083,7 @@ index f2e47cf..07514b2 100644
          response.setHeader("Cache-Control", "no-cache");
          response.setHeader("Content-Type", "text/event-stream");
          response.setHeader("Access-Control-Allow-Origin", "*");
-@@ -863,11 +925,13 @@ function apiWorkspaceEndpoints(app) {
+@@ -863,11 +937,13 @@ function apiWorkspaceEndpoints(app) {
            workspace,
            message,
            mode: resolvedMode,
@@ -21479,7 +22098,7 @@ index f2e47cf..07514b2 100644
          });
          await Telemetry.sendTelemetry("sent_chat", {
            LLMSelection:
-@@ -896,9 +960,298 @@ function apiWorkspaceEndpoints(app) {
+@@ -896,9 +972,298 @@ function apiWorkspaceEndpoints(app) {
      }
    );
  
@@ -21779,7 +22398,7 @@ index f2e47cf..07514b2 100644
      async (request, response) => {
        /*
      #swagger.tags = ['Workspaces']
-@@ -952,16 +1305,16 @@ function apiWorkspaceEndpoints(app) {
+@@ -952,16 +1317,16 @@ function apiWorkspaceEndpoints(app) {
          }
        }
      }
@@ -23796,7 +24415,7 @@ index 0000000..19a0fbd
 +
 +module.exports = { DocumentIndexJob };
 diff --git a/server/models/documents.js b/server/models/documents.js
-index 42dbdb5..8f910c7 100644
+index 42dbdb5..aee9f42 100644
 --- a/server/models/documents.js
 +++ b/server/models/documents.js
 @@ -1,6 +1,7 @@
@@ -23807,7 +24426,7 @@ index 42dbdb5..8f910c7 100644
  const { Telemetry } = require("./telemetry");
  const { EventLogs } = require("./eventLogs");
  const { safeJsonParse } = require("../utils/http");
-@@ -82,11 +83,135 @@ const Document = {
+@@ -82,11 +83,145 @@ const Document = {
      }
    },
  
@@ -23832,7 +24451,7 @@ index 42dbdb5..8f910c7 100644
 +    docpath,
 +    { docId = uuidv4(), signal = null, persist = null } = {}
 +  ) {
-+    const VectorDb = getVectorDbClass();
+     const VectorDb = getVectorDbClass();
 +    const { fileData } = require("../utils/files");
 +
 +    let data = null;
@@ -23902,7 +24521,17 @@ index 42dbdb5..8f910c7 100644
 +      return { document: recorded, error: null, retryable: false };
 +    } catch (persistError) {
 +      console.error(persistError.message);
-+      await this.removeVectors(workspace, docId);
++      // 记录已存在（如重试撞上 docId 唯一约束）时向量属于生效文档，不能删；
++      // 查询本身失败时也宁可留下孤儿向量，下次尝试开头会清理。
++      let alreadyRecorded = true;
++      try {
++        alreadyRecorded = !!(await prisma.workspace_documents.findFirst({
++          where: { workspaceId: workspace.id, docId },
++        }));
++      } catch (checkError) {
++        console.error(checkError.message);
++      }
++      if (!alreadyRecorded) await this.removeVectors(workspace, docId);
 +      return {
 +        document: null,
 +        error: persistError.message || "Failed to save document record",
@@ -23919,7 +24548,7 @@ index 42dbdb5..8f910c7 100644
 +   * @returns {Promise<boolean>} false when the vector database refused the delete
 +   */
 +  removeVectors: async function (workspace, docId) {
-     const VectorDb = getVectorDbClass();
++    const VectorDb = getVectorDbClass();
 +    try {
 +      const deleted = await VectorDb.deleteDocumentFromNamespace(
 +        workspace.slug,
@@ -23945,7 +24574,7 @@ index 42dbdb5..8f910c7 100644
      const { emitProgress } = require("../utils/EmbeddingWorkerManager");
      const embedded = [];
      const failedToEmbed = [];
-@@ -101,7 +226,6 @@ const Document = {
+@@ -101,7 +236,6 @@ const Document = {
      });
  
      for (const [index, path] of additions.entries()) {
@@ -23953,7 +24582,7 @@ index 42dbdb5..8f910c7 100644
        const docProgress = {
          workspaceSlug: workspace.slug,
          userId,
-@@ -109,114 +233,29 @@ const Document = {
+@@ -109,114 +243,29 @@ const Document = {
          docIndex: index,
          totalDocs: additions.length,
        };
@@ -24079,7 +24708,7 @@ index 42dbdb5..8f910c7 100644
      }
  
      global.__embeddingProgress = null;
-@@ -248,32 +287,50 @@ const Document = {
+@@ -248,32 +297,50 @@ const Document = {
      return { failedToEmbed, errors: Array.from(errors), embedded };
    },
  
@@ -24112,13 +24741,13 @@ index 42dbdb5..8f910c7 100644
 -      try {
 -        await prisma.workspace_documents.delete({
 -          where: { id: document.id, workspaceId: workspace.id },
--        });
--        await prisma.document_vectors.deleteMany({
--          where: { docId: document.docId },
 +      const document = await writeTransaction(async (tx) => {
 +        const existing = await tx.workspace_documents.findFirst({
 +          where: { docpath: path, workspaceId: workspace.id },
          });
+-        await prisma.document_vectors.deleteMany({
+-          where: { docId: document.docId },
+-        });
 -      } catch (error) {
 -        console.error(error.message);
 -      }
@@ -24150,7 +24779,7 @@ index 42dbdb5..8f910c7 100644
  
      await EventLogs.logEvent(
        "workspace_documents_removed",
-@@ -399,30 +456,14 @@ const Document = {
+@@ -399,30 +466,14 @@ const Document = {
            error: `No valid workspaces found for slugs: ${slugs.join(", ")}`,
          };
  
@@ -25003,7 +25632,7 @@ index c7c7d18..93c3b08 100644
      ...data,
      servers: [
 diff --git a/server/swagger/openapi.json b/server/swagger/openapi.json
-index 646cb68..c10a8f7 100644
+index 646cb68..2170653 100644
 --- a/server/swagger/openapi.json
 +++ b/server/swagger/openapi.json
 @@ -3,7 +3,7 @@
@@ -25066,7 +25695,34 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -881,6 +911,16 @@
+@@ -849,7 +879,7 @@
+         "tags": [
+           "Documents"
+         ],
+-        "description": "Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata.",
++        "description": "Upload a new file to AnythingLLM to be parsed and prepared for embedding, with optional metadata. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.",
+         "parameters": [],
+         "responses": {
+           "200": {
+@@ -875,12 +905,34 @@
+                         "wordCount": 93,
+                         "token_count_estimate": 115
+                       }
++                    ],
++                    "jobs": [
++                      {
++                        "id": 12,
++                        "workspaceId": 1,
++                        "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                        "operation": "embed",
++                        "status": "queued",
++                        "attempts": 0,
++                        "maxAttempts": 3,
++                        "hasError": false
++                      }
+                     ]
+                   }
+                 }
                }
              }
            },
@@ -25083,7 +25739,34 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -988,6 +1028,16 @@
+@@ -945,7 +997,7 @@
+         "tags": [
+           "Documents"
+         ],
+-        "description": "Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created.",
++        "description": "Upload a new file to a specific folder in AnythingLLM to be parsed and prepared for embedding. If the folder does not exist, it will be created. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.",
+         "parameters": [
+           {
+             "name": "folderName",
+@@ -982,12 +1034,34 @@
+                         "wordCount": 93,
+                         "token_count_estimate": 115
+                       }
++                    ],
++                    "jobs": [
++                      {
++                        "id": 12,
++                        "workspaceId": 1,
++                        "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                        "operation": "embed",
++                        "status": "queued",
++                        "attempts": 0,
++                        "maxAttempts": 3,
++                        "hasError": false
++                      }
+                     ]
+                   }
+                 }
                }
              }
            },
@@ -25100,7 +25783,34 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1096,6 +1146,16 @@
+@@ -1063,7 +1137,7 @@
+         "tags": [
+           "Documents"
+         ],
+-        "description": "Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload.",
++        "description": "Upload a valid URL for AnythingLLM to scrape and prepare for embedding. The link property can be a single URL string or an array of URL strings. Optionally, specify a comma-separated list of workspace slugs to embed the document into post-upload. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.",
+         "parameters": [],
+         "responses": {
+           "200": {
+@@ -1090,12 +1164,34 @@
+                         "token_count_estimate": 447,
+                         "location": "custom-documents/url-useanything_com-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                       }
++                    ],
++                    "jobs": [
++                      {
++                        "id": 12,
++                        "workspaceId": 1,
++                        "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                        "operation": "embed",
++                        "status": "queued",
++                        "attempts": 0,
++                        "maxAttempts": 3,
++                        "hasError": false
++                      }
+                     ]
+                   }
+                 }
                }
              }
            },
@@ -25117,7 +25827,34 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1183,6 +1243,16 @@
+@@ -1150,7 +1246,7 @@
+         "tags": [
+           "Documents"
+         ],
+-        "description": "Upload a file by specifying its raw text content and metadata values without having to upload a file.",
++        "description": "Upload a file by specifying its raw text content and metadata values without having to upload a file. Embedding into workspaces (addToWorkspaces) runs asynchronously in background index jobs: success only means the documents were accepted and queued, and the returned jobs can be followed with GET /v1/workspace/:slug/index-jobs.",
+         "parameters": [],
+         "responses": {
+           "200": {
+@@ -1177,12 +1273,34 @@
+                         "token_count_estimate": 447,
+                         "location": "custom-documents/raw-my-doc-text-c530dbe6-bff1-4b9e-b87f-710d539d20bc.json"
+                       }
++                    ],
++                    "jobs": [
++                      {
++                        "id": 12,
++                        "workspaceId": 1,
++                        "docpath": "custom-documents/anythingllm.txt-6e8be64c-c162-4b43-9997-b068c0071e8b.json",
++                        "operation": "embed",
++                        "status": "queued",
++                        "attempts": 0,
++                        "maxAttempts": 3,
++                        "hasError": false
++                      }
+                     ]
+                   }
+                 }
                }
              }
            },
@@ -25134,7 +25871,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1262,6 +1332,16 @@
+@@ -1262,6 +1380,16 @@
                }
              }
            },
@@ -25151,7 +25888,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1350,6 +1430,16 @@
+@@ -1350,6 +1478,16 @@
              },
              "description": "OK"
            },
@@ -25168,7 +25905,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1409,6 +1499,16 @@
+@@ -1409,6 +1547,16 @@
                }
              }
            },
@@ -25185,7 +25922,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1459,6 +1559,16 @@
+@@ -1459,6 +1607,16 @@
                }
              }
            },
@@ -25202,7 +25939,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1524,6 +1634,16 @@
+@@ -1524,6 +1682,16 @@
                }
              }
            },
@@ -25219,7 +25956,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1573,6 +1693,16 @@
+@@ -1573,6 +1741,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25236,7 +25973,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1630,6 +1760,16 @@
+@@ -1630,6 +1808,16 @@
                }
              }
            },
@@ -25253,7 +25990,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1693,6 +1833,16 @@
+@@ -1693,6 +1881,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25270,7 +26007,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1775,6 +1925,16 @@
+@@ -1775,6 +1973,16 @@
                }
              }
            },
@@ -25287,7 +26024,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1843,6 +2003,16 @@
+@@ -1843,6 +2051,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25304,7 +26041,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1915,6 +2085,16 @@
+@@ -1915,6 +2133,16 @@
                }
              }
            },
@@ -25321,7 +26058,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1980,6 +2160,16 @@
+@@ -1980,6 +2208,16 @@
                }
              }
            },
@@ -25338,7 +26075,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -1995,6 +2185,21 @@
+@@ -1995,6 +2233,21 @@
                }
              }
            },
@@ -25360,7 +26097,7 @@ index 646cb68..c10a8f7 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -2023,6 +2228,16 @@
+@@ -2023,6 +2276,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25377,7 +26114,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2089,6 +2304,16 @@
+@@ -2089,6 +2352,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25394,7 +26131,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2197,8 +2422,15 @@
+@@ -2197,8 +2470,15 @@
                }
              }
            },
@@ -25412,7 +26149,7 @@ index 646cb68..c10a8f7 100644
            },
            "403": {
              "description": "Forbidden",
-@@ -2215,6 +2447,21 @@
+@@ -2215,6 +2495,21 @@
                }
              }
            },
@@ -25434,7 +26171,35 @@ index 646cb68..c10a8f7 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -2266,6 +2513,16 @@
+@@ -2226,7 +2521,7 @@
+         "tags": [
+           "Workspaces"
+         ],
+-        "description": "Add or remove documents from a workspace by its unique slug.",
++        "description": "Add or remove documents from a workspace by its unique slug. Removals are applied immediately; added documents are embedded asynchronously by background index jobs, so the returned workspace may not list them yet. Follow the returned jobs with GET /v1/workspace/:slug/index-jobs.",
+         "parameters": [
+           {
+             "name": "slug",
+@@ -2257,6 +2552,18 @@
+                       "openAiPrompt": null,
+                       "documents": []
+                     },
++                    "jobs": [
++                      {
++                        "id": 12,
++                        "workspaceId": 79,
++                        "docpath": "custom-documents/my-pdf.pdf-hash.json",
++                        "operation": "embed",
++                        "status": "queued",
++                        "attempts": 0,
++                        "maxAttempts": 3,
++                        "hasError": false
++                      }
++                    ],
+                     "message": null
+                   }
+                 }
+@@ -2266,6 +2573,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25451,7 +26216,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2334,9 +2591,6 @@
+@@ -2334,9 +2651,6 @@
                }
              }
            },
@@ -25461,7 +26226,7 @@ index 646cb68..c10a8f7 100644
            "404": {
              "description": "Workspace or document not found"
            },
-@@ -2401,6 +2655,16 @@
+@@ -2401,6 +2715,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25478,7 +26243,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2416,12 +2680,27 @@
+@@ -2416,12 +2740,27 @@
                }
              }
            },
@@ -25507,7 +26272,7 @@ index 646cb68..c10a8f7 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -2441,7 +2720,11 @@
+@@ -2441,7 +2780,11 @@
                      "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -25520,7 +26285,7 @@ index 646cb68..c10a8f7 100644
                }
              }
            }
-@@ -2512,6 +2795,16 @@
+@@ -2512,6 +2855,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -25537,7 +26302,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2526,10 +2819,25 @@
+@@ -2526,10 +2879,25 @@
                  }
                }
              }
@@ -25564,7 +26329,7 @@ index 646cb68..c10a8f7 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -2549,14 +2857,417 @@
+@@ -2549,13 +2917,416 @@
                      "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -25580,7 +26345,6 @@ index 646cb68..c10a8f7 100644
          }
        }
      },
--    "/v1/workspace/{slug}/vector-search": {
 +    "/v1/workspace/{slug}/replace-document": {
 +      "post": {
 +        "tags": [
@@ -25980,11 +26744,10 @@ index 646cb68..c10a8f7 100644
 +        }
 +      }
 +    },
-+    "/v1/workspace/{slug}/vector-search": {
+     "/v1/workspace/{slug}/vector-search": {
        "post": {
          "tags": [
-           "Workspaces"
-@@ -2608,8 +3319,20 @@
+@@ -2608,8 +3379,20 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26007,7 +26770,7 @@ index 646cb68..c10a8f7 100644
            },
            "500": {
              "description": "Internal Server Error"
-@@ -2641,6 +3364,16 @@
+@@ -2641,6 +3424,16 @@
            "200": {
              "description": "OK"
            },
@@ -26024,7 +26787,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2689,6 +3422,16 @@
+@@ -2689,6 +3482,16 @@
                }
              }
            },
@@ -26041,7 +26804,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2731,6 +3474,16 @@
+@@ -2731,6 +3534,16 @@
                }
              }
            },
@@ -26058,7 +26821,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2776,6 +3529,16 @@
+@@ -2776,6 +3589,16 @@
                }
              }
            },
@@ -26075,7 +26838,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2850,6 +3613,16 @@
+@@ -2850,6 +3673,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26092,7 +26855,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2893,6 +3666,16 @@
+@@ -2893,6 +3726,16 @@
                }
              }
            },
@@ -26109,7 +26872,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2977,6 +3760,16 @@
+@@ -2977,6 +3820,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26126,7 +26889,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2992,6 +3785,21 @@
+@@ -2992,6 +3845,21 @@
                }
              }
            },
@@ -26148,7 +26911,7 @@ index 646cb68..c10a8f7 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3058,6 +3866,16 @@
+@@ -3058,6 +3926,16 @@
                }
              }
            },
@@ -26165,7 +26928,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3074,7 +3892,19 @@
+@@ -3074,7 +3952,19 @@
              }
            },
            "404": {
@@ -26186,7 +26949,7 @@ index 646cb68..c10a8f7 100644
            },
            "500": {
              "description": "Internal Server Error"
-@@ -3123,8 +3953,15 @@
+@@ -3123,8 +4013,15 @@
            "200": {
              "description": "Thread deleted successfully"
            },
@@ -26204,7 +26967,7 @@ index 646cb68..c10a8f7 100644
            },
            "403": {
              "description": "Forbidden",
-@@ -3141,6 +3978,21 @@
+@@ -3141,6 +4038,21 @@
                }
              }
            },
@@ -26226,7 +26989,7 @@ index 646cb68..c10a8f7 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3202,6 +4054,16 @@
+@@ -3202,6 +4114,16 @@
                }
              }
            },
@@ -26243,7 +27006,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3218,7 +4080,19 @@
+@@ -3218,7 +4140,19 @@
              }
            },
            "404": {
@@ -26264,7 +27027,7 @@ index 646cb68..c10a8f7 100644
            },
            "500": {
              "description": "Internal Server Error"
-@@ -3279,6 +4153,16 @@
+@@ -3279,6 +4213,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26281,7 +27044,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3295,14 +4179,26 @@
+@@ -3295,14 +4239,26 @@
              }
            },
            "404": {
@@ -26310,7 +27073,7 @@ index 646cb68..c10a8f7 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -3317,7 +4213,11 @@
+@@ -3317,7 +4273,11 @@
                      "contentString": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -26323,7 +27086,7 @@ index 646cb68..c10a8f7 100644
                }
              }
            }
-@@ -3398,6 +4298,16 @@
+@@ -3398,6 +4358,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26340,7 +27103,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3414,11 +4324,23 @@
+@@ -3414,11 +4384,23 @@
              }
            },
            "404": {
@@ -26366,7 +27129,7 @@ index 646cb68..c10a8f7 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -3438,7 +4360,11 @@
+@@ -3438,7 +4420,11 @@
                      "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -26379,7 +27142,7 @@ index 646cb68..c10a8f7 100644
                }
              }
            }
-@@ -3595,6 +4521,16 @@
+@@ -3595,6 +4581,16 @@
                }
              }
            },
@@ -26396,7 +27159,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3631,7 +4567,14 @@
+@@ -3631,7 +4627,14 @@
              "description": "Bad Request"
            },
            "401": {
@@ -26412,7 +27175,7 @@ index 646cb68..c10a8f7 100644
            },
            "403": {
              "description": "Forbidden",
-@@ -3648,6 +4591,21 @@
+@@ -3648,6 +4651,21 @@
                }
              }
            },
@@ -26434,7 +27197,7 @@ index 646cb68..c10a8f7 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3741,6 +4699,16 @@
+@@ -3741,6 +4759,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26451,7 +27214,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3773,6 +4741,16 @@
+@@ -3773,6 +4801,16 @@
            "200": {
              "description": "OK"
            },
@@ -26468,7 +27231,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3840,6 +4818,16 @@
+@@ -3840,6 +4878,16 @@
                }
              }
            },
@@ -26485,7 +27248,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3907,6 +4895,16 @@
+@@ -3907,6 +4955,16 @@
                }
              }
            },
@@ -26502,7 +27265,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3974,6 +4972,16 @@
+@@ -3974,6 +5032,16 @@
                }
              }
            },
@@ -26519,7 +27282,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4045,6 +5053,16 @@
+@@ -4045,6 +5113,16 @@
                }
              }
            },
@@ -26536,7 +27299,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4109,6 +5127,16 @@
+@@ -4109,6 +5187,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26553,7 +27316,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4188,6 +5216,16 @@
+@@ -4188,6 +5276,16 @@
                }
              }
            },
@@ -26570,7 +27333,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4265,6 +5303,16 @@
+@@ -4265,6 +5363,16 @@
                }
              }
            },
@@ -26587,7 +27350,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4336,6 +5384,16 @@
+@@ -4336,6 +5444,16 @@
                }
              }
            },
@@ -26604,7 +27367,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4397,6 +5455,16 @@
+@@ -4397,6 +5515,16 @@
                }
              }
            },
@@ -26621,7 +27384,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4460,6 +5528,16 @@
+@@ -4460,6 +5588,16 @@
                }
              }
            },
@@ -26638,7 +27401,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4531,6 +5609,16 @@
+@@ -4531,6 +5669,16 @@
                }
              }
            },
@@ -26655,7 +27418,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4606,6 +5694,16 @@
+@@ -4606,6 +5754,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26672,7 +27435,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4665,6 +5763,16 @@
+@@ -4665,6 +5823,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26689,7 +27452,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4732,6 +5840,16 @@
+@@ -4732,6 +5900,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -26706,7 +27469,7 @@ index 646cb68..c10a8f7 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4767,6 +5885,42 @@
+@@ -4767,6 +5945,42 @@
          "xml": {
            "name": "InvalidAPIKey"
          }
@@ -26751,10 +27514,10 @@ index 646cb68..c10a8f7 100644
      "securitySchemes": {
 diff --git a/server/utils/DocumentIndexWorker/index.js b/server/utils/DocumentIndexWorker/index.js
 new file mode 100644
-index 0000000..d5f9e76
+index 0000000..fc6952b
 --- /dev/null
 +++ b/server/utils/DocumentIndexWorker/index.js
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,455 @@
 +const { DocumentIndexJob } = require("../../models/documentIndexJob");
 +
 +function positiveIntFromEnv(name, fallback) {
@@ -26802,6 +27565,8 @@ index 0000000..d5f9e76
 +    this.running = false;
 +    this.wakeUp = null;
 +    this.loopPromise = null;
++    // 兜底改状态也失败时置位，下一轮认领前回收卡在 processing 的任务。
++    this.needsRecovery = false;
 +  }
 +
 +  log(text, ...args) {
@@ -26832,6 +27597,15 @@ index 0000000..d5f9e76
 +  async #loop() {
 +    while (this.running) {
 +      let job = null;
++      if (this.needsRecovery) {
++        try {
++          // 单 worker 空闲时，所有 processing 任务都是被中断的。
++          await DocumentIndexJob.requeueInterrupted();
++          this.needsRecovery = false;
++        } catch (error) {
++          this.log("Failed to requeue stuck jobs:", error?.message);
++        }
++      }
 +      try {
 +        job = await DocumentIndexJob.claimNext();
 +      } catch (error) {
@@ -26842,8 +27616,21 @@ index 0000000..d5f9e76
 +          await this.runJob(job);
 +        } catch (error) {
 +          // Never let one job stop the loop (e.g. a transient database error).
-+          // A job left in `processing` is requeued on the next start.
 +          this.log(`Job ${job.id} stopped unexpectedly:`, error?.message);
++          try {
++            await DocumentIndexJob.markAttemptFailed(
++              job,
++              error?.message || "Unknown error",
++              { retryable: true }
++            );
++          } catch (markError) {
++            // 状态都写不进去：留待下一轮认领前统一回收。
++            this.needsRecovery = true;
++            this.log(
++              `Job ${job.id} could not be requeued:`,
++              markError?.message
++            );
++          }
 +        }
 +        continue;
 +      }
@@ -26914,6 +27701,8 @@ index 0000000..d5f9e76
 +    const { Document } = require("../../models/documents");
 +    switch (job.operation) {
 +      case DocumentIndexJob.operations.embed: {
++        const recorded = await this.#recordedTarget(job);
++        if (recorded) return recorded;
 +        await Document.removeVectors(workspace, job.targetDocId);
 +        return Document.embedDocument(workspace, job.docpath, {
 +          docId: job.targetDocId,
@@ -26925,6 +27714,8 @@ index 0000000..d5f9e76
 +      case DocumentIndexJob.operations.replace: {
 +        // The new version is embedded under its own docId while the old version
 +        // keeps serving; only a successful embed swaps them (one transaction).
++        const recorded = await this.#recordedTarget(job);
++        if (recorded) return recorded;
 +        await Document.removeVectors(workspace, job.targetDocId);
 +        return Document.embedDocument(workspace, job.docpath, {
 +          docId: job.targetDocId,
@@ -26942,6 +27733,24 @@ index 0000000..d5f9e76
 +          retryable: false,
 +        };
 +    }
++  }
++
++  /**
++   * 目标 docId 已入库（上次尝试已提交，只是收尾失败）时返回成功结果，
++   * 重试不得再清向量或重嵌入。
++   */
++  async #recordedTarget(job) {
++    const existing = await this.#findRecorded(job);
++    return existing
++      ? { document: existing, error: null, retryable: false }
++      : null;
++  }
++
++  #findRecorded(job) {
++    const prisma = require("../prisma");
++    return prisma.workspace_documents.findFirst({
++      where: { workspaceId: job.workspaceId, docId: job.targetDocId },
++    });
 +  }
 +
 +  /**
@@ -27004,6 +27813,8 @@ index 0000000..d5f9e76
 +  async #discardTarget(job, workspace) {
 +    if (job.operation === DocumentIndexJob.operations.purge) return;
 +    try {
++      // 已入库的文档正在服务，其向量不能删。
++      if (await this.#findRecorded(job)) return;
 +      const { Document } = require("../../models/documents");
 +      await Document.removeVectors(workspace, job.targetDocId);
 +    } catch (error) {
