@@ -1,0 +1,42 @@
+# spec-first:start
+# host-local scratch and settings
+.claude/tasks/
+.claude/worktrees/
+.qoder/settings.local.json
+
+# spec-first local setup and workflow runtime artifacts
+.spec-first/*.local.yaml
+.spec-first/config.local.yaml
+.spec-first/config/*.json
+.spec-first/audits/
+.spec-first/governance/
+.spec-first/app-audit/
+.spec-first/workflows/
+.spec-first/workspace/
+.spec-first/sessions/
+
+# optional provider local artifacts
+.codegraph/
+graphify-out/
+.graphify/
+# spec-first:end
+
+# 上游候选仓库调研 clone（在 ckb 容器内拉取，不入库）
+.research/
+
+# 应用栈的本地密钥（由 env/bin/app-init 生成）
+env/app.env
+
+# 本项目工具变量（mock 测试令牌、演示账号口令，由 env/bin/app-init 生成）
+env/ckb.env
+# 演示用 API key（由 env/bin/seed 签发）
+env/demo-keys.env
+
+# 官方 CLI 的构建产物（cli/build.sh 生成）
+cli/dist/
+
+# mock-mcp 依赖装在 devbox 的命名卷里（主机上只是挂载点）
+services/mock-mcp/node_modules/
+
+# 宿主端设计插件（impeccable）的 hook 缓存，不属于项目
+.impeccable/
