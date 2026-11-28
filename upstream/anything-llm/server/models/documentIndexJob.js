@@ -10,6 +10,13 @@ function positiveIntFromEnv(name, fallback) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Prisma 唯一约束冲突（含迁移中维护的部分唯一索引）。 */
+function isUniqueViolation(error) {
+  return error?.code === "P2002";
+}
+
 /**
  * 持久化的文档索引工作队列，由进程内唯一的
  * DocumentIndexWorker 执行。每次状态变更都是条件更新，因此任务只能
@@ -43,13 +50,41 @@ const DocumentIndexJob = {
     return Math.min(max, base * 2 ** Math.max(0, attempt - 1));
   },
 
+  /** 被重启打断多少次之后放弃（每次打断都可能是任务本身让进程崩溃）。 */
+  maxInterruptions: function () {
+    return positiveIntFromEnv("DOCUMENT_INDEX_MAX_INTERRUPTIONS", 3);
+  },
+
+  _activeJobFor: function (client, { workspaceId, docpath, replacesDocId }) {
+    return client.document_index_jobs.findFirst({
+      where: {
+        workspaceId: Number(workspaceId),
+        operation: { in: [this.operations.embed, this.operations.replace] },
+        status: { in: this.activeStatuses },
+        OR: [
+          { docpath: String(docpath) },
+          ...(replacesDocId
+            ? [
+                {
+                  operation: this.operations.replace,
+                  replacesDocId: String(replacesDocId),
+                },
+              ]
+            : []),
+        ],
+      },
+    });
+  },
+
   /**
-   * 把一个文档嵌入（或替换）到工作区的任务入队。每个工作区文档
-   * 同一时间只能有一个这样的活动任务：已存在时直接返回它。
+   * 把一个文档嵌入（或替换）到工作区的任务入队。每个工作区文档路径、
+   * 每个被替换的旧版本，同一时间都只能有一个活动任务：已存在时直接返回它
+   * （数据库的部分唯一索引兜底并发请求）。
+   * 该路径已经是工作区的活动文档时，embed 不再入队（重复添加会产生重复文档）。
    * 任务将写入的文档 id 在此刻就固定下来，因此重试和重启
    * 总是清理并重写同一个文档。
    * @param {{workspaceId: number, docpath: string, operation?: "embed"|"replace", replacesDocId?: string|null, createdBy?: number|null, maxAttempts?: number}} params
-   * @returns {Promise<{job: object, created: boolean}>}
+   * @returns {Promise<{job: object|null, created: boolean, alreadyIndexed?: boolean}>}
    */
   enqueue: async function ({
     workspaceId,
@@ -61,16 +96,41 @@ const DocumentIndexJob = {
   }) {
     if (![this.operations.embed, this.operations.replace].includes(operation))
       throw new Error(`Cannot enqueue operation ${operation} with enqueue().`);
+    const key = { workspaceId, docpath, replacesDocId };
+    try {
+      return await this._enqueueOnce(key, {
+        operation,
+        createdBy,
+        maxAttempts,
+      });
+    } catch (error) {
+      // 并发入队撞上部分唯一索引：另一个请求刚建好任务，返回它。
+      if (!isUniqueViolation(error)) throw error;
+      const existing = await this._activeJobFor(prisma, key);
+      if (!existing) throw error;
+      return { job: existing, created: false };
+    }
+  },
+
+  _enqueueOnce: async function (
+    { workspaceId, docpath, replacesDocId },
+    { operation, createdBy, maxAttempts }
+  ) {
     return writeTransaction(async (tx) => {
-      const existing = await tx.document_index_jobs.findFirst({
-        where: {
-          workspaceId: Number(workspaceId),
-          docpath: String(docpath),
-          operation: { in: [this.operations.embed, this.operations.replace] },
-          status: { in: this.activeStatuses },
-        },
+      const existing = await this._activeJobFor(tx, {
+        workspaceId,
+        docpath,
+        replacesDocId,
       });
       if (existing) return { job: existing, created: false };
+
+      if (operation === this.operations.embed) {
+        const indexed = await tx.workspace_documents.findFirst({
+          where: { workspaceId: Number(workspaceId), docpath: String(docpath) },
+          select: { id: true },
+        });
+        if (indexed) return { job: null, created: false, alreadyIndexed: true };
+      }
 
       const job = await tx.document_index_jobs.create({
         data: {
@@ -209,6 +269,7 @@ const DocumentIndexJob = {
    * @param {number} workspaceId
    * @param {string} docpath
    * @param {object} [tx] - prisma 事务客户端
+   * @param {string|string[]|null} [docId] - 被移除文档的 docId（可以是多个）
    * @returns {Promise<{cancelled: number, flagged: number}>}
    */
   cancelActiveFor: async function (
@@ -217,13 +278,14 @@ const DocumentIndexJob = {
     tx = prisma,
     docId = null
   ) {
+    const docIds = [docId].flat().filter(Boolean);
     // 写入该文档路径的任务，以及对被移除文档的替换任务。
     const where = {
       workspaceId: Number(workspaceId),
       operation: { in: [this.operations.embed, this.operations.replace] },
       OR: [
         { docpath: String(docpath) },
-        ...(docId ? [{ replacesDocId: String(docId) }] : []),
+        ...docIds.map((id) => ({ replacesDocId: String(id) })),
       ],
     };
     const now = new Date();
@@ -347,22 +409,68 @@ const DocumentIndexJob = {
   },
 
   /**
-   * 重启后没有任何任务在运行：把被中断的任务放回队列。
-   * 被中断的那次尝试不计入该任务的尝试次数。
-   * @returns {Promise<number>} 重新入队的任务数
+   * 重启后（或 worker 写不进状态之后）没有任何任务在运行：处理被中断的任务。
+   * 每次中断计入 `interruptions`，不改 `attempts`；已被打断达到上限的任务
+   * 标为失败，不再重试——反复打断往往说明任务本身让进程崩溃。
+   * @returns {Promise<{requeued: number, failed: number}>}
    */
   requeueInterrupted: async function (now = new Date()) {
-    const { count } = await prisma.document_index_jobs.updateMany({
+    const limit = this.maxInterruptions();
+    const failed = await prisma.document_index_jobs.updateMany({
+      where: {
+        status: this.statuses.processing,
+        interruptions: { gte: limit },
+      },
+      data: {
+        status: this.statuses.failed,
+        lockedAt: null,
+        interruptions: { increment: 1 },
+        lastError: `Interrupted ${limit + 1} times before finishing (restarts or worker failures); not retried automatically.`,
+        lastUpdatedAt: now,
+      },
+    });
+    const requeued = await prisma.document_index_jobs.updateMany({
       where: { status: this.statuses.processing },
       data: {
         status: this.statuses.queued,
         lockedAt: null,
         nextRunAt: now,
-        attempts: { decrement: 1 },
+        interruptions: { increment: 1 },
         lastUpdatedAt: now,
       },
     });
-    return count;
+    return { requeued: requeued.count, failed: failed.count };
+  },
+
+  /**
+   * 清理过了保留期的终态任务：succeeded 与 cancelled 默认保留 30 天，
+   * failed 默认保留 90 天（便于事后排查）。
+   * @returns {Promise<number>} 删除的任务数
+   */
+  cleanupTerminal: async function (now = new Date()) {
+    const keepDays = positiveIntFromEnv(
+      "DOCUMENT_INDEX_JOB_RETENTION_DAYS",
+      30
+    );
+    const keepFailedDays = positiveIntFromEnv(
+      "DOCUMENT_INDEX_FAILED_JOB_RETENTION_DAYS",
+      90
+    );
+    const finished = await prisma.document_index_jobs.deleteMany({
+      where: {
+        status: { in: [this.statuses.succeeded, this.statuses.cancelled] },
+        lastUpdatedAt: { lt: new Date(now.getTime() - keepDays * DAY_MS) },
+      },
+    });
+    const failed = await prisma.document_index_jobs.deleteMany({
+      where: {
+        status: this.statuses.failed,
+        lastUpdatedAt: {
+          lt: new Date(now.getTime() - keepFailedDays * DAY_MS),
+        },
+      },
+    });
+    return finished.count + failed.count;
   },
 
   /**

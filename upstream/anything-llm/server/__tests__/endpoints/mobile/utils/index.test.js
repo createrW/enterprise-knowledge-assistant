@@ -1,8 +1,8 @@
 jest.mock("../../../../utils/prisma", () => ({
-  workspace_threads: { findFirst: jest.fn() },
+  workspace_threads: { findFirst: jest.fn(), findMany: jest.fn() },
 }));
 jest.mock("../../../../models/workspaceChats", () => ({
-  WorkspaceChats: { markThreadHistoryInvalidV2: jest.fn() },
+  WorkspaceChats: { markThreadHistoryInvalidV2: jest.fn(), where: jest.fn() },
 }));
 jest.mock("../../../../models/workspace", () => ({
   Workspace: { get: jest.fn(), getWithUser: jest.fn() },
@@ -202,5 +202,46 @@ describe("handleMobileCommand: stream-chat", () => {
     ).rejects.toThrow("bad provider");
     expect(response.flushHeaders).toHaveBeenCalled();
     expect(response.end).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleMobileCommand: workspace-content (indexing-7)", () => {
+  it("reads chats through WorkspaceChats.where, which tombstones removed documents", async () => {
+    Workspace.get.mockResolvedValue({ id: 7, slug: "my-ws" });
+    prisma.workspace_threads.findMany.mockResolvedValue([]);
+    const tombstoned = {
+      id: 1,
+      thread_id: null,
+      response: JSON.stringify({
+        sources: [{ title: "spec.txt", deleted: true }],
+      }),
+      createdAt: new Date("2026-11-27T10:00:00Z"),
+      lastUpdatedAt: new Date("2026-11-27T10:00:00Z"),
+    };
+    WorkspaceChats.where.mockResolvedValue([tombstoned]);
+    const response = {
+      locals: { user: null },
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+
+    await handleMobileCommand(
+      {
+        params: { command: "workspace-content" },
+        body: { workspaceSlug: "my-ws" },
+      },
+      response
+    );
+
+    expect(WorkspaceChats.where).toHaveBeenCalledWith({
+      workspaceId: 7,
+      include: true,
+    });
+    const { chats } = response.json.mock.calls[0][0];
+    expect(JSON.parse(chats[0].response).sources[0]).toEqual({
+      title: "spec.txt",
+      deleted: true,
+    });
+    expect(chats[0].thread_id).toBe(0);
   });
 });

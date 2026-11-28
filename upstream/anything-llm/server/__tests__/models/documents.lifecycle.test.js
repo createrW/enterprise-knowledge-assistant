@@ -52,6 +52,9 @@ jest.mock("../../utils/prisma", () => {
         const row = mockDb.docs.find((r) => matches(r, where));
         return row ? { ...row } : null;
       }),
+      findMany: jest.fn(async ({ where }) =>
+        mockDb.docs.filter((r) => matches(r, where)).map((r) => ({ ...r }))
+      ),
       create: jest.fn(async ({ data }) => {
         const row = {
           id: mockDb.nextDocId++,
@@ -295,6 +298,53 @@ describe("swapping in a new version", () => {
     expect(
       await DocumentIndexJob.swapUnlessCancelled(replace, newVersion())
     ).toBeNull();
+    expect(prisma.__db.docs).toHaveLength(0);
+  });
+});
+
+describe("duplicates and cancellation (indexing-1, indexing-3)", () => {
+  it("removing a path removes every record of it and queues a purge for each", async () => {
+    activeDocument("custom-documents/dup.json", "dup-1");
+    activeDocument("custom-documents/dup.json", "dup-2");
+    activeDocument("custom-documents/other.json", "keep");
+
+    await Document.removeDocuments(workspace, ["custom-documents/dup.json"]);
+
+    expect(prisma.__db.docs.map((d) => d.docId)).toEqual(["keep"]);
+    expect(
+      prisma.__db.jobs
+        .filter((j) => j.operation === "purge")
+        .map((j) => j.targetDocId)
+        .sort()
+    ).toEqual(["dup-1", "dup-2"]);
+  });
+
+  it("an embed stopped by its job is reported as cancelled, not as a retryable failure", async () => {
+    const { fileData } = require("../../utils/files");
+    fileData.mockResolvedValueOnce({ title: "t", pageContent: "text" });
+    const shouldStop = jest.fn(async () => true);
+    const addDocumentToNamespace = jest.fn(
+      async (_ns, _doc, _path, _skip, options) => {
+        expect(options.shouldStop).toBe(shouldStop);
+        return { vectorized: false, error: "stopped", cancelled: true };
+      }
+    );
+    getVectorDbClass.mockReturnValue({ addDocumentToNamespace });
+
+    const result = await Document.embedDocument(
+      workspace,
+      "custom-documents/x.json",
+      {
+        docId: "doc-x",
+        shouldStop,
+      }
+    );
+    expect(result).toEqual({
+      document: null,
+      error: null,
+      retryable: false,
+      cancelled: true,
+    });
     expect(prisma.__db.docs).toHaveLength(0);
   });
 });

@@ -215,3 +215,56 @@ test("/v1 重试失败任务：管理员 key 重试后任务成功；员工 key 
     await deleteWorkspace(adminToken, other.slug);
   }
 });
+
+test("U4：已入库的路径再次加入不会产生第二条文档，响应中列为已存在", async () => {
+  const location = await newDocument(nonce("dup-indexed"));
+  const [job] = await enqueue([location]);
+  const done = await waitForJob(adminToken, workspace.slug, job.id);
+  assert.equal(done.status, "succeeded");
+
+  const res = await api("POST", `/workspace/${workspace.slug}/update-embeddings`, {
+    token: adminToken,
+    json: { adds: [location] },
+  });
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.data.jobs, [], "已入库的路径不应再入队");
+  assert.deepEqual(res.data.alreadyIndexed, [location]);
+  const docs = (await workspaceDocs()).filter((d) => d.docpath === location);
+  assert.equal(docs.length, 1, "工作区中该路径只有一条文档");
+});
+
+test("U4：两个请求并发加入同一路径，只产生一个活动任务（真实 SQLite 上的部分唯一索引兜底）", async () => {
+  const location = await newDocument(nonce("dup-race"));
+  const responses = await Promise.all(
+    [1, 2, 3].map(() =>
+      api("POST", `/v1/workspace/${workspace.slug}/update-embeddings`, {
+        apiKey: adminKey,
+        json: { adds: [location] },
+      })
+    )
+  );
+  for (const res of responses) assert.equal(res.status, 200, res.text);
+  const ids = new Set(responses.flatMap((res) => res.data.jobs.map((j) => j.id)));
+  assert.equal(ids.size, 1, `应只有一个任务，实际：${[...ids].join(",")}`);
+  const done = await waitForJob(adminToken, workspace.slug, [...ids][0]);
+  assert.equal(done.status, "succeeded");
+  const docs = (await workspaceDocs()).filter((d) => d.docpath === location);
+  assert.equal(docs.length, 1);
+});
+
+test("U4：update-embeddings 的输入有边界，网页与 /v1 都返回 400 且不创建任务", async () => {
+  const bad = [
+    { adds: "custom-documents/a.json" },
+    { adds: Array(501).fill("custom-documents/a.json") },
+    { deletes: ["x".repeat(1025)] },
+  ];
+  const before = (await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: adminToken })).data.jobs.length;
+  for (const json of bad) {
+    const web = await api("POST", `/workspace/${workspace.slug}/update-embeddings`, { token: adminToken, json });
+    assert.equal(web.status, 400, `网页：${JSON.stringify(json).slice(0, 60)} -> ${web.status}`);
+    const v1 = await api("POST", `/v1/workspace/${workspace.slug}/update-embeddings`, { apiKey: adminKey, json });
+    assert.equal(v1.status, 400, `/v1：${JSON.stringify(json).slice(0, 60)} -> ${v1.status}`);
+  }
+  const afterCount = (await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: adminToken })).data.jobs.length;
+  assert.equal(afterCount, before, "不应创建任何任务");
+});

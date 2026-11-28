@@ -49,26 +49,49 @@ class DocumentIndexWorker {
     this.loopPromise = null;
     // 兜底改状态也失败时置位，下一轮认领前回收卡在 processing 的任务。
     this.needsRecovery = false;
+    this.cleanupTimer = null;
   }
 
   log(text, ...args) {
     console.log(`\x1b[36m[DocumentIndexWorker]\x1b[0m ${text}`, ...args);
   }
 
-  /** 重新入队因重启而中断的任务，然后启动处理循环。 */
+  /** 处理因重启而中断的任务，然后启动处理循环与终态任务的定期清理。 */
   async start() {
     if (this.running) return;
-    const requeued = await DocumentIndexJob.requeueInterrupted();
+    const { requeued, failed } = await DocumentIndexJob.requeueInterrupted();
     if (requeued > 0)
       this.log(`Requeued ${requeued} job(s) interrupted by a restart.`);
+    if (failed > 0)
+      console.error(
+        `\x1b[31m[DocumentIndexWorker]\x1b[0m ${failed} job(s) were interrupted too many times and were marked failed.`
+      );
     this.running = true;
     this.loopPromise = this.#loop();
+    await this.#cleanupTerminalJobs();
+    this.cleanupTimer = setInterval(
+      () => this.#cleanupTerminalJobs(),
+      positiveIntFromEnv("DOCUMENT_INDEX_CLEANUP_INTERVAL_MS", 60 * 60_000)
+    );
+    this.cleanupTimer.unref?.();
   }
 
   async stop() {
     this.running = false;
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+    this.cleanupTimer = null;
     this.wake();
     await this.loopPromise;
+  }
+
+  async #cleanupTerminalJobs() {
+    try {
+      const removed = await DocumentIndexJob.cleanupTerminal();
+      if (removed > 0)
+        this.log(`Removed ${removed} finished job(s) past their retention.`);
+    } catch (error) {
+      this.log("Failed to clean up finished jobs:", error?.message);
+    }
   }
 
   /** 入队后调用，使新任务无需等待下一次轮询即可开始。 */
@@ -171,7 +194,10 @@ class DocumentIndexWorker {
       progress(status === "queued" ? "doc_retrying" : "doc_failed", {
         error: message,
       });
-      if (status === "failed") await this.#discardTarget(job, workspace);
+      if (status === "failed") {
+        await this.#discardTarget(job, workspace);
+        await this.#reportPurgeFailure(job, workspace, message);
+      }
       this.log(`Job ${job.id} attempt ${job.attempts} failed: ${message}`);
     } finally {
       clearTimeout(timer);
@@ -189,6 +215,7 @@ class DocumentIndexWorker {
         return Document.embedDocument(workspace, job.docpath, {
           docId: job.targetDocId,
           signal,
+          shouldStop: () => DocumentIndexJob.isCancelRequested(job.id),
           persist: (record) =>
             DocumentIndexJob.persistUnlessCancelled(job.id, record),
         });
@@ -202,6 +229,7 @@ class DocumentIndexWorker {
         return Document.embedDocument(workspace, job.docpath, {
           docId: job.targetDocId,
           signal,
+          shouldStop: () => DocumentIndexJob.isCancelRequested(job.id),
           persist: (record) =>
             DocumentIndexJob.swapUnlessCancelled(job, record),
         });
@@ -263,13 +291,17 @@ class DocumentIndexWorker {
   async #settle(job, workspace, outcome, progress) {
     if (outcome?.cancelled) {
       await DocumentIndexJob.markCancelled(job.id);
+      await this.#cleanupCancelled(job, workspace);
       progress("file_removed");
       this.log(`Job ${job.id} cancelled: its document was removed.`);
       return;
     }
     if (outcome?.document) {
       const succeeded = await DocumentIndexJob.markSucceeded(job.id);
-      if (!succeeded) await DocumentIndexJob.markCancelled(job.id);
+      if (!succeeded) {
+        await DocumentIndexJob.markCancelled(job.id);
+        await this.#cleanupCancelled(job, workspace);
+      }
       progress(succeeded ? "doc_complete" : "file_removed");
       return;
     }
@@ -281,10 +313,57 @@ class DocumentIndexWorker {
     progress(status === "queued" ? "doc_retrying" : "doc_failed", {
       error: outcome?.error,
     });
-    if (status === "failed") await this.#discardTarget(job, workspace);
+    if (status === "failed") {
+      await this.#discardTarget(job, workspace);
+      await this.#reportPurgeFailure(job, workspace, outcome?.error);
+    }
     this.log(
       `Job ${job.id} attempt ${job.attempts} failed${status === "queued" ? " (will retry)" : ""}: ${outcome?.error}`
     );
+  }
+
+  /**
+   * 被取消的嵌入：删掉它可能写入的向量；该文件不再被任何工作区或活动任务使用时，
+   * 同时删除向量缓存（缓存里有文档正文，取消后不能留下）。须在任务离开
+   * processing 之后调用，否则它自己会被算作“仍在使用”。
+   */
+  async #cleanupCancelled(job, workspace) {
+    if (job.operation === DocumentIndexJob.operations.purge) return;
+    try {
+      if (await this.#findRecorded(job)) return;
+      const { Document } = require("../../models/documents");
+      await Document.removeVectors(workspace, job.targetDocId);
+      if (!(await DocumentIndexJob.docpathInUse(job.docpath))) {
+        const { purgeVectorCache } = require("../files");
+        await purgeVectorCache(job.docpath);
+      }
+    } catch (error) {
+      this.log(`Job ${job.id}: cleanup after cancel failed:`, error?.message);
+    }
+  }
+
+  /**
+   * purge 用尽重试：已移除文档的向量与引用正文可能仍在库中，需要人工处理。
+   * 以错误级别记录并写一条事件（指标在 U10 接入）。
+   */
+  async #reportPurgeFailure(job, workspace, error) {
+    if (job.operation !== DocumentIndexJob.operations.purge) return;
+    console.error(
+      `\x1b[31m[DocumentIndexWorker]\x1b[0m Purge job ${job.id} failed permanently; vectors of document ${job.targetDocId} may remain in workspace ${workspace.slug}.`,
+      error
+    );
+    try {
+      const { EventLogs } = require("../../models/eventLogs");
+      await EventLogs.logEvent("document_purge_failed", {
+        jobId: job.id,
+        workspaceSlug: workspace.slug,
+        docpath: job.docpath,
+        docId: job.targetDocId,
+        error: String(error || "Unknown error").slice(0, 500),
+      });
+    } catch {
+      // EventLogs 自身已记录写入失败
+    }
   }
 
   /**
@@ -345,17 +424,20 @@ class DocumentIndexWorker {
  * @param {{id: number, slug: string}} workspace
  * @param {string[]} docpaths
  * @param {number|null} userId
- * @returns {Promise<object[]>} 这些任务（已存在的活动任务会被复用）
+ * @returns {Promise<{jobs: object[], alreadyIndexed: string[]}>} 这些任务
+ *   （已存在的活动任务会被复用）；已经是工作区活动文档的路径不再入队
  */
 async function enqueueEmbeds(workspace, docpaths = [], userId = null) {
   const jobs = [];
+  const alreadyIndexed = [];
   for (const docpath of docpaths) {
-    const { job } = await DocumentIndexJob.enqueue({
+    const { job, alreadyIndexed: indexed } = await DocumentIndexJob.enqueue({
       workspaceId: workspace.id,
       docpath,
       createdBy: userId,
     });
-    jobs.push(DocumentIndexJob.present(job));
+    if (indexed) alreadyIndexed.push(docpath);
+    else jobs.push(DocumentIndexJob.present(job));
   }
   if (jobs.length > 0) {
     const { emitProgress } = require("../EmbeddingWorkerManager");
@@ -363,12 +445,12 @@ async function enqueueEmbeds(workspace, docpaths = [], userId = null) {
       type: "batch_starting",
       workspaceSlug: workspace.slug,
       userId,
-      filenames: docpaths,
-      totalDocs: docpaths.length,
+      filenames: jobs.map((job) => job.docpath),
+      totalDocs: jobs.length,
     });
     DocumentIndexWorker.instance().wake();
   }
-  return jobs;
+  return { jobs, alreadyIndexed };
 }
 
 /**
@@ -416,12 +498,17 @@ async function enqueueReplacement(
   }
 }
 
+// 正在解析新版本的替换（工作区 id:被替换的 docId）。解析在入队之前，
+// 这里先占位，第二个请求在调用 collector 之前就得到 409（单实例由租约保证）。
+const replacementsInFlight = new Set();
+const REPLACEMENT_IN_PROGRESS =
+  "A new version of this document is already being indexed.";
+
 async function queueReplacement(
   workspace,
   { replaces, file, userId, onHandOff }
 ) {
   const { Document } = require("../../models/documents");
-  const { CollectorApi } = require("../collectorApi");
 
   const previous = replaces
     ? await Document.get({
@@ -444,10 +531,32 @@ async function queueReplacement(
   if (pending)
     return {
       status: 409,
-      error: "A new version of this document is already being indexed.",
+      error: REPLACEMENT_IN_PROGRESS,
       job: DocumentIndexJob.present(pending),
     };
 
+  // 查询与占位之间没有 await，同一进程内不会有两个请求同时通过。
+  const reservation = `${workspace.id}:${previous.docId}`;
+  if (replacementsInFlight.has(reservation))
+    return { status: 409, error: REPLACEMENT_IN_PROGRESS };
+  replacementsInFlight.add(reservation);
+  try {
+    return await parseAndEnqueueReplacement(workspace, {
+      previous,
+      file,
+      userId,
+      onHandOff,
+    });
+  } finally {
+    replacementsInFlight.delete(reservation);
+  }
+}
+
+async function parseAndEnqueueReplacement(
+  workspace,
+  { previous, file, userId, onHandOff }
+) {
+  const { CollectorApi } = require("../collectorApi");
   const Collector = new CollectorApi();
   if (!(await Collector.online()))
     return { status: 500, error: "Document processing API is not online." };
@@ -464,13 +573,20 @@ async function queueReplacement(
     };
 
   const document = documents[0];
-  const { job } = await DocumentIndexJob.enqueue({
+  const { job, created } = await DocumentIndexJob.enqueue({
     workspaceId: workspace.id,
     docpath: document.location,
     operation: DocumentIndexJob.operations.replace,
     replacesDocId: previous.docId,
     createdBy: userId,
   });
+  // 另一个实例或绕过占位的请求已经建好替换任务（部分唯一索引兜底）。
+  if (!created)
+    return {
+      status: 409,
+      error: REPLACEMENT_IN_PROGRESS,
+      job: DocumentIndexJob.present(job),
+    };
   const { emitProgress } = require("../EmbeddingWorkerManager");
   emitProgress(workspace.slug, {
     type: "batch_starting",

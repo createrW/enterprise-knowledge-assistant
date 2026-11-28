@@ -37,8 +37,11 @@ function makeHistoryRecord(n, { size = 40, sources = [] } = {}) {
 }
 
 function makeSource(id, extra = {}) {
-  return { id, score: 0.5, text: `text-${id}`, ...extra };
+  return { id, docId: "doc-live", score: 0.5, text: `text-${id}`, ...extra };
 }
+
+// fillSourceWindow 只从仍然有效的文档回填（U4）：测试中的来源默认属于这个活动文档。
+const ACTIVE = new Set(["doc-live"]);
 
 function chatWithSources(sources) {
   return { response: JSON.stringify({ sources }) };
@@ -62,15 +65,26 @@ describe("fillSourceWindow", () => {
       ];
       const before = history.map((chat) => chat.response);
 
-      fillSourceWindow({ nDocs: 4, searchResults: [], history });
+      fillSourceWindow({
+        activeDocIds: ACTIVE,
+        nDocs: 4,
+        searchResults: [],
+        history,
+      });
 
       expect(history.map((chat) => chat.response)).toEqual(before);
     });
 
     it("returns a new sources array instead of the caller's searchResults", () => {
       const searchResults = [makeSource("a")];
-      const full = fillSourceWindow({ nDocs: 1, searchResults, history: [] });
+      const full = fillSourceWindow({
+        activeDocIds: ACTIVE,
+        nDocs: 1,
+        searchResults,
+        history: [],
+      });
       const backfilled = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults,
         history: [chatWithSources([makeSource("b")])],
@@ -85,6 +99,7 @@ describe("fillSourceWindow", () => {
   describe("window filling", () => {
     it("backfills from the most recent chat first", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults: [],
         history: [
@@ -100,6 +115,7 @@ describe("fillSourceWindow", () => {
     it("does not backfill when searchResults already fill the window", () => {
       const searchResults = [makeSource("a"), makeSource("b")];
       const { sources, contextTexts } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults,
         history: [chatWithSources([makeSource("history-source")])],
@@ -111,6 +127,7 @@ describe("fillSourceWindow", () => {
 
     it("returns only searchResults when history is empty", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 4,
         searchResults: [makeSource("only")],
         history: [],
@@ -120,6 +137,7 @@ describe("fillSourceWindow", () => {
 
     it("defaults to a window of 4 documents", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         searchResults: [],
         history: [chatWithSources(["a", "b", "c", "d", "e"].map(makeSource))],
       });
@@ -128,6 +146,7 @@ describe("fillSourceWindow", () => {
 
     it("stops mid-chat once the window is full and keeps contextTexts 1:1", () => {
       const { sources, contextTexts } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 3,
         searchResults: [makeSource("hit")],
         history: [
@@ -146,6 +165,7 @@ describe("fillSourceWindow", () => {
 
     it("returns a partial window when history cannot fill it", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 4,
         searchResults: [],
         history: [chatWithSources([makeSource("only")])],
@@ -157,6 +177,7 @@ describe("fillSourceWindow", () => {
   describe("dedupe and filtering", () => {
     it("skips chunks already present in searchResults", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults: [makeSource("dupe")],
         history: [chatWithSources([makeSource("dupe"), makeSource("fresh")])],
@@ -166,6 +187,7 @@ describe("fillSourceWindow", () => {
 
     it("adds a chunk cited in multiple chats only once, then keeps digging", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 3,
         searchResults: [],
         history: [
@@ -182,6 +204,7 @@ describe("fillSourceWindow", () => {
         published: "2024-01-01",
       });
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults: [],
         history: [chatWithSources([pinned, makeSource("free")])],
@@ -194,6 +217,7 @@ describe("fillSourceWindow", () => {
       const noScore = { id: "no-score", text: "text-no-score" };
       const noText = { id: "no-text", score: 0.9 };
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 3,
         searchResults: [],
         history: [chatWithSources([noScore, noText, makeSource("valid")])],
@@ -203,6 +227,7 @@ describe("fillSourceWindow", () => {
 
     it("keeps a source whose score is 0 — presence, not truthiness", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 1,
         searchResults: [],
         history: [chatWithSources([makeSource("zero", { score: 0 })])],
@@ -214,6 +239,7 @@ describe("fillSourceWindow", () => {
   describe("hostile history records", () => {
     it("skips malformed records without throwing and still fills from valid ones", () => {
       const { sources } = fillSourceWindow({
+        activeDocIds: ACTIVE,
         nDocs: 2,
         searchResults: [],
         history: [
@@ -399,7 +425,12 @@ describe("messageArrayCompressor", () => {
     // The stream.js sequence: backfill reads rawHistory, the SAME array then
     // feeds the compressor. Before the fix this kept the oldest turns, reversed.
     const rawHistory = build();
-    fillSourceWindow({ nDocs: 4, searchResults: [], history: rawHistory });
+    fillSourceWindow({
+      activeDocIds: ACTIVE,
+      nDocs: 4,
+      searchResults: [],
+      history: rawHistory,
+    });
     const messages = buildMessages(rawHistory, user);
     const result = await messageArrayCompressor(
       llmFor(messages),
@@ -968,12 +999,14 @@ describe("fillSourceWindow and the document lifecycle", () => {
     expect(sources).toEqual([]);
   });
 
-  it("keeps the original behavior when no active set is given", () => {
-    const { sources } = fillSourceWindow({
+  it("does not backfill from history when no active set is given", () => {
+    // 不知道哪些文档仍然有效时，回填可能把已移除文档的正文带回上下文。
+    const { sources, contextTexts } = fillSourceWindow({
       nDocs: 4,
-      searchResults: [],
+      searchResults: [makeSource("current")],
       history: [chatWithSources([makeSource("legacy")])],
     });
-    expect(sources.map((s) => s.id)).toEqual(["legacy"]);
+    expect(sources.map((s) => s.id)).toEqual(["current"]);
+    expect(contextTexts).toEqual(["text-current"]);
   });
 });

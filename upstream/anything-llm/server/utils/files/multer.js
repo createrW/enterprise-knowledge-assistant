@@ -84,14 +84,27 @@ const pfpUploadStorage = multer.diskStorage({
 });
 
 /**
- * Handle Generic file upload as documents from the GUI
- * @param {Request} request
- * @param {Response} response
- * @param {NextFunction} next
+ * 文档上传的大小上限（`DOCUMENT_UPLOAD_MAX_MB`，默认 100MB）。上传的原件会
+ * 另存一份副本，磁盘占用是文件大小的两倍。
+ * @returns {number} 字节数
  */
-function handleFileUpload(request, response, next) {
-  const upload = multer({ storage: fileUploadStorage }).single("file");
-  upload(request, response, function (err) {
+function documentUploadMaxBytes() {
+  const megabytes = Number(process.env.DOCUMENT_UPLOAD_MAX_MB);
+  const limit = Number.isFinite(megabytes) && megabytes > 0 ? megabytes : 100;
+  return Math.floor(limit * 1024 * 1024);
+}
+
+/** multer 完成后的回调：超过大小上限返回 413，其余上传错误按原样返回 500。 */
+function uploadResult(response, next) {
+  return function (err) {
+    if (err?.code === "LIMIT_FILE_SIZE") {
+      const limitMb = Math.round(documentUploadMaxBytes() / 1024 / 1024);
+      response.status(413).json({
+        success: false,
+        error: `File is larger than the upload limit of ${limitMb} MB.`,
+      });
+      return;
+    }
     if (err) {
       response
         .status(500)
@@ -103,7 +116,21 @@ function handleFileUpload(request, response, next) {
       return;
     }
     next();
-  });
+  };
+}
+
+/**
+ * Handle Generic file upload as documents from the GUI
+ * @param {Request} request
+ * @param {Response} response
+ * @param {NextFunction} next
+ */
+function handleFileUpload(request, response, next) {
+  const upload = multer({
+    storage: fileUploadStorage,
+    limits: { fileSize: documentUploadMaxBytes() },
+  }).single("file");
+  upload(request, response, uploadResult(response, next));
 }
 
 /**
@@ -114,20 +141,11 @@ function handleFileUpload(request, response, next) {
  * @param {NextFunction} next
  */
 function handleAPIFileUpload(request, response, next) {
-  const upload = multer({ storage: fileAPIUploadStorage }).single("file");
-  upload(request, response, function (err) {
-    if (err) {
-      response
-        .status(500)
-        .json({
-          success: false,
-          error: `Invalid file upload. ${err.message}`,
-        })
-        .end();
-      return;
-    }
-    next();
-  });
+  const upload = multer({
+    storage: fileAPIUploadStorage,
+    limits: { fileSize: documentUploadMaxBytes() },
+  }).single("file");
+  upload(request, response, uploadResult(response, next));
 }
 
 /**
@@ -221,6 +239,7 @@ function handleImageGenUpload(request, response, next) {
 }
 
 module.exports = {
+  documentUploadMaxBytes,
   handleFileUpload,
   handleAPIFileUpload,
   handleAssetUpload,

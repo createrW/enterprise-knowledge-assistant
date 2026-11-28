@@ -12,6 +12,8 @@ jest.mock("../../utils/prisma", () => {
     ) {
       if ("in" in expected) return expected.in.includes(actual);
       if ("lte" in expected) return actual <= expected.lte;
+      if ("gte" in expected) return actual >= expected.gte;
+      if ("lt" in expected) return actual < expected.lt;
       if ("not" in expected) return actual !== expected.not;
     }
     return actual === expected;
@@ -50,6 +52,7 @@ jest.mock("../../utils/prisma", () => {
           priority: 0,
           attempts: 0,
           maxAttempts: 3,
+          interruptions: 0,
           nextRunAt: new Date(),
           lastError: null,
           lockedAt: null,
@@ -98,8 +101,17 @@ jest.mock("../../utils/prisma", () => {
         apply(row, data);
         return { ...row };
       }),
+      deleteMany: jest.fn(async ({ where }) => {
+        const before = mockDb.jobs.length;
+        mockDb.jobs = mockDb.jobs.filter((r) => !matches(r, where));
+        return { count: before - mockDb.jobs.length };
+      }),
     },
     workspace_documents: {
+      findFirst: jest.fn(async ({ where }) => {
+        const row = mockDb.docs.find((d) => matches(d, where));
+        return row ? { ...row } : null;
+      }),
       create: jest.fn(async ({ data }) => {
         const row = { id: mockDb.docs.length + 1, ...data };
         mockDb.docs.push(row);
@@ -367,16 +379,39 @@ describe("cancellation", () => {
 });
 
 describe("restart recovery and manual retry", () => {
-  it("requeues jobs interrupted by a restart without counting the lost attempt", async () => {
+  it("requeues jobs interrupted by a restart and counts the interruption, not an attempt", async () => {
     await queuedJob();
     await DocumentIndexJob.claimNext(later(0));
-    expect(await DocumentIndexJob.requeueInterrupted(later(1))).toBe(1);
+    expect(await DocumentIndexJob.requeueInterrupted(later(1))).toEqual({
+      requeued: 1,
+      failed: 0,
+    });
     expect(prisma.__db.jobs[0]).toMatchObject({
       status: "queued",
-      attempts: 0,
+      attempts: 1,
+      interruptions: 1,
       lockedAt: null,
     });
     expect(prisma.__db.jobs[0].nextRunAt).toEqual(later(1));
+  });
+
+  it("fails a job that keeps being interrupted instead of crash-looping (migrations-7)", async () => {
+    await queuedJob();
+    const outcomes = [];
+    for (let restart = 1; restart <= 4; restart++) {
+      prisma.__db.jobs[0].nextRunAt = T0;
+      await DocumentIndexJob.claimNext(later(restart));
+      outcomes.push(await DocumentIndexJob.requeueInterrupted(later(restart)));
+    }
+    expect(outcomes.map((o) => o.failed)).toEqual([0, 0, 0, 1]);
+    expect(prisma.__db.jobs[0]).toMatchObject({
+      status: "failed",
+      interruptions: 4,
+      lockedAt: null,
+    });
+    expect(prisma.__db.jobs[0].lastError).toMatch(/Interrupted 4 times/);
+    // 打断不会被当成一次失败的尝试来补偿：attempts 只由领取递增。
+    expect(prisma.__db.jobs[0].attempts).toBe(4);
   });
 
   it("lets an administrator retry a failed job from scratch", async () => {
@@ -466,5 +501,144 @@ describe("job labels for the document manager", () => {
       replacesDocpath: "spec-v1.json",
     });
     expect(missing).toMatchObject({ title: null, replacesDocpath: null });
+  });
+});
+
+describe("duplicate documents and races (indexing-1, migrations-6, identity-7)", () => {
+  it("does not queue an embed for a path that is already an active document", async () => {
+    prisma.__db.docs.push({
+      id: 1,
+      workspaceId: WS,
+      docpath: "custom-documents/a.json",
+      docId: "doc-a",
+    });
+    const result = await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/a.json",
+    });
+    expect(result).toEqual({ job: null, created: false, alreadyIndexed: true });
+    expect(prisma.__db.jobs).toHaveLength(0);
+  });
+
+  it("returns the job created by a concurrent request when the unique index rejects the insert", async () => {
+    // 另一个连接在本事务的检查之后插入了同一路径的活动任务。
+    prisma.document_index_jobs.create.mockImplementationOnce(
+      async ({ data }) => {
+        prisma.__db.jobs.push({
+          id: 99,
+          ...data,
+          status: "queued",
+          operation: "embed",
+        });
+        throw Object.assign(new Error("Unique constraint failed"), {
+          code: "P2002",
+        });
+      }
+    );
+    const { job, created } = await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/race.json",
+    });
+    expect(created).toBe(false);
+    expect(job.id).toBe(99);
+  });
+
+  it("other insert errors still propagate", async () => {
+    prisma.document_index_jobs.create.mockRejectedValueOnce(
+      new Error("SQLITE_BUSY")
+    );
+    await expect(
+      DocumentIndexJob.enqueue({ workspaceId: WS, docpath: "x.json" })
+    ).rejects.toThrow("SQLITE_BUSY");
+  });
+
+  it("allows only one active replacement of the same previous version", async () => {
+    const first = await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/v2.json",
+      operation: "replace",
+      replacesDocId: "doc-v1",
+    });
+    const second = await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/v2-again.json",
+      operation: "replace",
+      replacesDocId: "doc-v1",
+    });
+    expect(first.created).toBe(true);
+    expect(second).toEqual({ job: first.job, created: false });
+    expect(prisma.__db.jobs).toHaveLength(1);
+  });
+
+  it("cancels jobs for every docId of a removed path", async () => {
+    await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/new-a.json",
+      operation: "replace",
+      replacesDocId: "dup-1",
+    });
+    await DocumentIndexJob.enqueue({
+      workspaceId: WS,
+      docpath: "custom-documents/new-b.json",
+      operation: "replace",
+      replacesDocId: "dup-2",
+    });
+    const result = await DocumentIndexJob.cancelActiveFor(
+      WS,
+      "custom-documents/a.json",
+      prisma,
+      ["dup-1", "dup-2"]
+    );
+    expect(result.cancelled).toBe(2);
+  });
+});
+
+describe("terminal job retention (migrations-8)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = new Date("2026-11-27T12:00:00Z");
+  const ago = (days) => new Date(NOW.getTime() - days * DAY);
+
+  it("removes finished jobs past 30 days and failed jobs past 90 days only", async () => {
+    for (const [status, days] of [
+      ["succeeded", 31],
+      ["succeeded", 29],
+      ["cancelled", 31],
+      ["failed", 89],
+      ["failed", 91],
+      ["queued", 400],
+      ["processing", 400],
+    ])
+      prisma.__db.jobs.push({
+        id: prisma.__db.nextId++,
+        status,
+        lastUpdatedAt: ago(days),
+      });
+
+    expect(await DocumentIndexJob.cleanupTerminal(NOW)).toBe(3);
+    expect(
+      prisma.__db.jobs.map((j) => [
+        j.status,
+        Math.round((NOW - j.lastUpdatedAt) / DAY),
+      ])
+    ).toEqual([
+      ["succeeded", 29],
+      ["failed", 89],
+      ["queued", 400],
+      ["processing", 400],
+    ]);
+  });
+
+  it("honours the retention settings", async () => {
+    process.env.DOCUMENT_INDEX_JOB_RETENTION_DAYS = "7";
+    try {
+      prisma.__db.jobs.push({
+        id: prisma.__db.nextId++,
+        status: "succeeded",
+        lastUpdatedAt: ago(8),
+      });
+      expect(await DocumentIndexJob.cleanupTerminal(NOW)).toBe(1);
+    } finally {
+      delete process.env.DOCUMENT_INDEX_JOB_RETENTION_DAYS;
+    }
   });
 });

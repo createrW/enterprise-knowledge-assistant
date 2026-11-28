@@ -447,11 +447,16 @@ function fillSourceWindow({
   searchResults = [], // Sources from similarity search
   history = [], // Raw history
   filterIdentifiers = [], // pinned document sources
-  activeDocIds = null, // 工作区的活动文档
+  activeDocIds = null, // 工作区的活动文档（必填：缺省时不回填）
 } = {}) {
   const sources = [...searchResults];
 
-  if (sources.length >= nDocs || history.length === 0) {
+  // 不知道哪些文档仍然有效时，不能从历史回填：否则已移除文档的正文会回到上下文里。
+  if (
+    sources.length >= nDocs ||
+    history.length === 0 ||
+    !(activeDocIds instanceof Set)
+  ) {
     return {
       sources,
       contextTexts: sources.map((src) => src.text),
@@ -486,7 +491,7 @@ function fillSourceWindow({
     const validSources = chatSources.filter((source) => {
       return (
         !source.deleted && // 绝不是已移除文档的墓碑
-        (activeDocIds === null || activeDocIds.has(source.docId)) && // 文档仍是活动文档
+        activeDocIds.has(source.docId) && // 文档仍是活动文档
         filterIdentifiers.includes(sourceIdentifier(source)) == false && // source cannot be in current pins
         source.hasOwnProperty("score") && // source cannot have come from a pinned document that was previously pinned
         source.hasOwnProperty("text") && // source has a valid text property we can use

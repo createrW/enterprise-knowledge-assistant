@@ -236,7 +236,8 @@ function normalizePath(filepath = "") {
 
 /**
  * 将上传的文件保存一份副本，路径为 `originals/<documentId><extension>`。
- * 上传本身已由服务器做过大小限制。
+ * 经 server 上传的文件受 `DOCUMENT_UPLOAD_MAX_MB`（默认 100）限制；
+ * 保留副本会让这部分磁盘占用翻倍，规划存储时要计入。
  * @param {string} sourcePath - 上传的文件
  * @param {string} documentId - 由它解析出的文档 id
  * @returns {string|null} 副本相对存储文件夹的路径；未保存时为 null

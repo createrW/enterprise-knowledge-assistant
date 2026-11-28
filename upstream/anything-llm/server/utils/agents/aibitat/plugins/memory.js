@@ -127,10 +127,14 @@ const memory = {
             try {
               const workspace = this.super.handlerProps.invocation.workspace;
               const vectorDB = getVectorDbClass();
+              const {
+                AGENT_MEMORY_DOC_PREFIX,
+              } = require("../../../helpers/agentMemory");
               const { error } = await vectorDB.addDocumentToNamespace(
                 workspace.slug,
                 {
-                  docId: v4(),
+                  // 带记忆标记：检索的活动文档过滤保留这些行（U4）。
+                  docId: `${AGENT_MEMORY_DOC_PREFIX}${v4()}`,
                   id: v4(),
                   url: "file://embed-via-agent.txt",
                   title: "agent-memory.txt",

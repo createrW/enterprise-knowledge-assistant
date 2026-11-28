@@ -13,6 +13,8 @@ jest.mock("../../../utils/prisma", () => {
     ) {
       if ("in" in expected) return expected.in.includes(actual);
       if ("lte" in expected) return actual <= expected.lte;
+      if ("gte" in expected) return actual >= expected.gte;
+      if ("lt" in expected) return actual < expected.lt;
     }
     return actual === expected;
   };
@@ -47,7 +49,9 @@ jest.mock("../../../utils/prisma", () => {
           priority: 0,
           attempts: 0,
           maxAttempts: 3,
+          interruptions: 0,
           nextRunAt: new Date(0),
+          lastUpdatedAt: new Date(),
           lastError: null,
           lockedAt: null,
           cancelRequested: false,
@@ -79,6 +83,11 @@ jest.mock("../../../utils/prisma", () => {
         const rows = mockDb.jobs.filter((r) => matches(r, where));
         rows.forEach((r) => apply(r, data));
         return { count: rows.length };
+      }),
+      deleteMany: jest.fn(async ({ where }) => {
+        const before = mockDb.jobs.length;
+        mockDb.jobs = mockDb.jobs.filter((r) => !matches(r, where));
+        return { count: before - mockDb.jobs.length };
       }),
     },
     workspace_documents: {
@@ -120,6 +129,9 @@ jest.mock("../../../utils/helpers/chat/sources", () => ({
 }));
 jest.mock("../../../utils/files", () => ({
   purgeVectorCache: jest.fn(async () => true),
+}));
+jest.mock("../../../models/eventLogs", () => ({
+  EventLogs: { logEvent: jest.fn(async () => ({})) },
 }));
 
 const prisma = require("../../../utils/prisma");
@@ -559,9 +571,141 @@ it("requeues interrupted jobs on start and finishes them", async () => {
   } finally {
     await worker.stop();
   }
+  // 被打断的那次领取仍计入 attempts，另外记一次打断（U4）。
   expect(prisma.__db.jobs[0]).toMatchObject({
     status: "succeeded",
-    attempts: 1,
+    attempts: 2,
+    interruptions: 1,
   });
   expect(prisma.__db.docs).toHaveLength(1);
+});
+
+describe("cancellation and cleanup (indexing-3, indexing-13)", () => {
+  const { purgeVectorCache } = require("../../../utils/files");
+  const { EventLogs } = require("../../../models/eventLogs");
+  const { enqueueEmbeds } = require("../../../utils/DocumentIndexWorker");
+
+  it("hands the embed a stop check that follows the job's cancel flag", async () => {
+    let observed = [];
+    Document.embedDocument.mockImplementation(
+      async (_workspace, _docpath, { shouldStop }) => {
+        observed.push(await shouldStop());
+        prisma.__db.jobs[0].cancelRequested = true;
+        observed.push(await shouldStop());
+        return {
+          document: null,
+          error: null,
+          retryable: false,
+          cancelled: true,
+        };
+      }
+    );
+    await enqueue();
+    await runNext(worker);
+    expect(observed).toEqual([false, true]);
+  });
+
+  it("a cancelled embed removes its vectors and the vector cache when nothing else uses the file", async () => {
+    Document.embedDocument.mockResolvedValue({
+      document: null,
+      error: null,
+      retryable: false,
+      cancelled: true,
+    });
+    const queued = await enqueue("custom-documents/secret.json");
+    const job = await runNext(worker);
+
+    expect(job.status).toBe("cancelled");
+    expect(Document.removeVectors).toHaveBeenLastCalledWith(
+      { id: 7, slug: "rd" },
+      queued.targetDocId
+    );
+    expect(purgeVectorCache).toHaveBeenCalledWith(
+      "custom-documents/secret.json"
+    );
+  });
+
+  it("keeps the vector cache while another workspace still uses the file", async () => {
+    prisma.__db.docs.push({
+      id: 50,
+      workspaceId: 8,
+      docpath: "custom-documents/shared.json",
+      docId: "other",
+    });
+    Document.embedDocument.mockResolvedValue({
+      document: null,
+      error: null,
+      retryable: false,
+      cancelled: true,
+    });
+    await enqueue("custom-documents/shared.json");
+    await runNext(worker);
+    expect(purgeVectorCache).not.toHaveBeenCalled();
+  });
+
+  it("reports a purge that ran out of retries with an error event", async () => {
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      Document.removeVectors.mockResolvedValue(false);
+      await DocumentIndexJob.enqueuePurge({
+        workspaceId: 7,
+        docpath: "custom-documents/gone.json",
+        targetDocId: "doc-gone",
+      });
+      let job;
+      for (let attempt = 0; attempt < 5; attempt++) job = await runNext(worker);
+      expect(job.status).toBe("failed");
+      expect(EventLogs.logEvent).toHaveBeenCalledWith(
+        "document_purge_failed",
+        expect.objectContaining({
+          docId: "doc-gone",
+          workspaceSlug: "rd",
+          docpath: "custom-documents/gone.json",
+        })
+      );
+      expect(errorSpy.mock.calls.flat().join(" ")).toMatch(
+        /failed permanently/
+      );
+    } finally {
+      errorSpy.mockRestore();
+      Document.removeVectors.mockResolvedValue(true);
+    }
+  });
+
+  it("enqueueEmbeds reports paths that are already active documents instead of queueing them", async () => {
+    prisma.__db.docs.push({
+      id: 60,
+      workspaceId: 7,
+      docpath: "custom-documents/done.json",
+      docId: "done",
+    });
+    const result = await enqueueEmbeds({ id: 7, slug: "rd" }, [
+      "custom-documents/done.json",
+      "custom-documents/new.json",
+    ]);
+    expect(result.alreadyIndexed).toEqual(["custom-documents/done.json"]);
+    expect(result.jobs.map((job) => job.docpath)).toEqual([
+      "custom-documents/new.json",
+    ]);
+    expect(emitProgress).toHaveBeenCalledWith(
+      "rd",
+      expect.objectContaining({
+        filenames: ["custom-documents/new.json"],
+        totalDocs: 1,
+      })
+    );
+  });
+
+  it("cleans up finished jobs on start and stops the cleanup timer on stop", async () => {
+    prisma.__db.jobs.push({
+      id: 500,
+      status: "succeeded",
+      lastUpdatedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+    });
+    await worker.start();
+    expect(worker.cleanupTimer).not.toBeNull();
+    await worker.stop();
+    expect(worker.cleanupTimer).toBeNull();
+    expect(prisma.__db.jobs.find((job) => job.id === 500)).toBeUndefined();
+  });
 });

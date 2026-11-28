@@ -4,6 +4,7 @@ const {
   userFromSession,
   safeJsonParse,
 } = require("../utils/http");
+const { parseEmbeddingUpdate } = require("../utils/http/embeddingUpdate");
 const { moveProcessedDocsToFolder } = require("../utils/files");
 const { Workspace } = require("../models/workspace");
 const { Document } = require("../models/documents");
@@ -262,7 +263,8 @@ function workspaceEndpoints(app) {
       try {
         const user = await userFromSession(request, response);
         const { slug = null } = request.params;
-        const { adds = [], deletes = [] } = reqBody(request);
+        const { adds, deletes, error } = parseEmbeddingUpdate(request);
+        if (error) return response.status(400).json({ error });
         const currWorkspace = multiUserMode(response)
           ? await Workspace.getWithUser(user, { slug })
           : await Workspace.get({ slug });
@@ -280,15 +282,18 @@ function workspaceEndpoints(app) {
 
         // 新增的文档由后台索引 worker 嵌入：立即返回已入队的任务，
         // 而不是等待嵌入完成。
-        const jobs = await enqueueEmbeds(
+        const { jobs, alreadyIndexed } = await enqueueEmbeds(
           currWorkspace,
           adds,
           response.locals?.user?.id ?? null
         );
         const updatedWorkspace = await Workspace.get({ id: currWorkspace.id });
-        response
-          .status(200)
-          .json({ workspace: updatedWorkspace, message: null, jobs });
+        response.status(200).json({
+          workspace: updatedWorkspace,
+          message: null,
+          jobs,
+          alreadyIndexed,
+        });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();
@@ -923,7 +928,9 @@ function workspaceEndpoints(app) {
 
         const document = documents[0];
         // 嵌入在后台索引 worker 中运行；通过跟踪该任务获知结果。
-        const [job] = await enqueueEmbeds(
+        const {
+          jobs: [job = null],
+        } = await enqueueEmbeds(
           currWorkspace,
           [document.location],
           response.locals?.user?.id ?? null

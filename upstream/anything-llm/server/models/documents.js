@@ -93,6 +93,8 @@ const Document = {
    * @param {Object} [options]
    * @param {string} [options.docId] - 写入文档所用的 id（由索引任务预先分配）
    * @param {AbortSignal|null} [options.signal] - 触发后在任何写入之前中止
+   * @param {(() => Promise<boolean>)|null} [options.shouldStop] - 每批嵌入前检查；
+   *   返回 true 时停止（索引任务已取消），结果标记为 cancelled
    * @param {(() => Promise<boolean>)|null} [options.persist] - 代替默认的 create 写入 workspace_documents
    *   记录；返回 false 表示该文档不得被记录
    *   （例如其索引任务已取消），此时会删除它的向量
@@ -101,7 +103,7 @@ const Document = {
   embedDocument: async function (
     workspace,
     docpath,
-    { docId = uuidv4(), signal = null, persist = null } = {}
+    { docId = uuidv4(), signal = null, persist = null, shouldStop = null } = {}
   ) {
     const VectorDb = getVectorDbClass();
     const { fileData } = require("../utils/files");
@@ -138,17 +140,25 @@ const Document = {
 
     let vectorized = false;
     let error = null;
+    let stopped = false;
     try {
-      ({ vectorized, error } = await VectorDb.addDocumentToNamespace(
+      ({
+        vectorized,
+        error,
+        cancelled: stopped = false,
+      } = await VectorDb.addDocumentToNamespace(
         workspace.slug,
         { ...documentData, docId },
         docpath,
         false,
-        { signal, pageOffsets }
+        { signal, pageOffsets, shouldStop }
       ));
     } catch (vectorizeError) {
       error = vectorizeError.message || "Unknown error";
     }
+    // 任务在嵌入途中被取消：不重试，可能已写入的向量由 worker 清理。
+    if (stopped)
+      return { document: null, error: null, retryable: false, cancelled: true };
     if (!vectorized)
       return {
         document: null,
@@ -312,30 +322,32 @@ const Document = {
 
     let queuedPurge = false;
     for (const path of removals) {
-      const document = await writeTransaction(async (tx) => {
-        const existing = await tx.workspace_documents.findFirst({
+      const removed = await writeTransaction(async (tx) => {
+        // 同一路径可能有多条记录（修复前重复添加留下的），全部移除。
+        const existing = await tx.workspace_documents.findMany({
           where: { docpath: path, workspaceId: workspace.id },
         });
         await DocumentIndexJob.cancelActiveFor(
           workspace.id,
           path,
           tx,
-          existing?.docId ?? null
+          existing.map((document) => document.docId)
         );
-        if (!existing) return null;
-        await tx.workspace_documents.delete({ where: { id: existing.id } });
-        await DocumentIndexJob.enqueuePurge(
-          {
-            workspaceId: workspace.id,
-            docpath: path,
-            targetDocId: existing.docId,
-            createdBy: userId,
-          },
-          tx
-        );
-        return existing;
+        for (const document of existing) {
+          await tx.workspace_documents.delete({ where: { id: document.id } });
+          await DocumentIndexJob.enqueuePurge(
+            {
+              workspaceId: workspace.id,
+              docpath: path,
+              targetDocId: document.docId,
+              createdBy: userId,
+            },
+            tx
+          );
+        }
+        return existing.length;
       });
-      if (document) queuedPurge = true;
+      if (removed > 0) queuedPurge = true;
     }
     if (queuedPurge)
       require("../utils/DocumentIndexWorker")
@@ -471,7 +483,7 @@ const Document = {
       const { enqueueEmbeds } = require("../utils/DocumentIndexWorker");
       const jobs = [];
       for (const workspace of workspaces)
-        jobs.push(...(await enqueueEmbeds(workspace, locations)));
+        jobs.push(...(await enqueueEmbeds(workspace, locations)).jobs);
 
       return { success: true, partial: false, error: null, jobs };
     },

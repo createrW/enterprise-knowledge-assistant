@@ -70,13 +70,12 @@ async function handleMobileCommand(request, response) {
         },
       })),
     ];
+    // 经 WorkspaceChats.where 读取：引用了已移除文档的记录返回墓碑（U4，indexing-7）。
     const chats = (
-      await prisma.workspace_chats.findMany({
-        where: {
-          workspaceId: workspace.id,
-          include: true,
-          ...(user ? { user_id: user.id } : {}),
-        },
+      await WorkspaceChats.where({
+        workspaceId: workspace.id,
+        include: true,
+        ...(user ? { user_id: user.id } : {}),
       })
     ).map((chat) => ({
       ...chat,

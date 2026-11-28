@@ -1,5 +1,7 @@
 /* eslint-env jest */
-const { withNamespaceLock } = require("../../../utils/DocumentIndexWorker/namespaceLock");
+const {
+  withNamespaceLock,
+} = require("../../../utils/DocumentIndexWorker/namespaceLock");
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -53,7 +55,9 @@ describe("withNamespaceLock", () => {
     await expect(failing).rejects.toThrow("boom");
     await expect(next).resolves.toBe("ok");
     // 锁已释放：之后的调用不需要等待任何前序写入。
-    await expect(withNamespaceLock("ns", async () => "later")).resolves.toBe("later");
+    await expect(withNamespaceLock("ns", async () => "later")).resolves.toBe(
+      "later"
+    );
   });
 
   it("does not wait for a finished queue, and a late writer still queues behind a running one", async () => {
@@ -91,5 +95,53 @@ describe("withNamespaceLock", () => {
     gate.resolve();
     await Promise.all([first, second]);
     expect(events).toEqual(["first", "second"]);
+  });
+});
+
+describe("withNamespaceLock wait limit (indexing-4)", () => {
+  const {
+    NamespaceLockTimeoutError,
+  } = require("../../../utils/DocumentIndexWorker/namespaceLock");
+
+  it("gives up waiting after the timeout without running the writer", async () => {
+    const gate = deferred();
+    const holder = withNamespaceLock("slow", () => gate.promise);
+    const waiter = jest.fn();
+    await expect(
+      withNamespaceLock("slow", waiter, { timeoutMs: 20 })
+    ).rejects.toBeInstanceOf(NamespaceLockTimeoutError);
+    expect(waiter).not.toHaveBeenCalled();
+    gate.resolve();
+    await holder;
+  });
+
+  it("a timed-out waiter does not block, or overtake, the writers after it", async () => {
+    const events = [];
+    const gate = deferred();
+    const holder = withNamespaceLock("ns-t", async () => {
+      events.push("holder:start");
+      await gate.promise;
+      events.push("holder:end");
+    });
+    const timedOut = withNamespaceLock(
+      "ns-t",
+      async () => events.push("never"),
+      {
+        timeoutMs: 10,
+      }
+    ).catch((error) => events.push(error.name));
+    await timedOut;
+    const later = withNamespaceLock("ns-t", async () => events.push("later"));
+    await tick();
+    // 前一个写入者还没结束，后来者不能抢先运行。
+    expect(events).toEqual(["holder:start", "NamespaceLockTimeoutError"]);
+    gate.resolve();
+    await Promise.all([holder, later]);
+    expect(events).toEqual([
+      "holder:start",
+      "NamespaceLockTimeoutError",
+      "holder:end",
+      "later",
+    ]);
   });
 });

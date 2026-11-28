@@ -83,7 +83,9 @@ if (phase === "prepare") {
       180_000
     );
     if (job.status !== "succeeded") failures.push(`任务状态为 ${job.status}：${job.lastError}`);
-    if (job.attempts !== 1) failures.push(`被重启打断的尝试不应计入次数，实际 attempts=${job.attempts}`);
+    // U4 起：被打断的那次领取照常计入 attempts，另记一次 interruptions（超过上限即失败，防止崩溃循环）。
+    if (job.interruptions !== 1) failures.push(`重启应记一次打断，实际 interruptions=${job.interruptions}`);
+    if (job.attempts !== 2) failures.push(`打断后重新领取一次即成功，attempts 应为 2，实际 ${job.attempts}`);
 
     const expected = await chunks(state.key, state.control);
     const actual = await chunks(state.key, state.target);
@@ -91,7 +93,13 @@ if (phase === "prepare") {
       failures.push(`chunk 数不一致：重启后 ${actual.length}，对照 ${expected.length}（应无重复或孤儿 chunk）`);
     if (new Set(actual).size !== actual.length) failures.push("存在重复的 chunk");
     console.log(
-      JSON.stringify({ jobStatus: job.status, attempts: job.attempts, chunks: actual.length, expectedChunks: expected.length })
+      JSON.stringify({
+        jobStatus: job.status,
+        attempts: job.attempts,
+        interruptions: job.interruptions,
+        chunks: actual.length,
+        expectedChunks: expected.length,
+      })
     );
   } finally {
     await deleteWorkspace(adminToken, state.control);

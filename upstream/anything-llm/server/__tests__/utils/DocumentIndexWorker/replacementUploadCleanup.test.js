@@ -13,7 +13,10 @@ jest.mock("../../../models/documentIndexJob", () => ({
     get: jest.fn(async () => null),
     activeStatuses: ["queued", "running"],
     present: jest.fn((job) => job),
-    enqueue: jest.fn(async () => ({ job: { id: 1, status: "queued" } })),
+    enqueue: jest.fn(async () => ({
+      job: { id: 1, status: "queued" },
+      created: true,
+    })),
     operations: { replace: "replace" },
   },
 }));
@@ -132,5 +135,68 @@ describe("enqueueReplacement upload cleanup", () => {
       file: undefined,
     });
     expect(result.status).toBe(400);
+  });
+});
+
+describe("concurrent replacements of the same version (identity-7, indexing-14)", () => {
+  it("accepts one and answers the other with 409 before calling the collector", async () => {
+    let releaseParse;
+    mockCollector.processDocument.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseParse = () =>
+            resolve({
+              success: true,
+              documents: [
+                { id: "doc-2", location: "custom-documents/v2.json" },
+              ],
+            });
+        })
+    );
+    const first = enqueueReplacement(WORKSPACE, {
+      replaces: PREVIOUS.docpath,
+      file: upload("aaaa1111-v2.txt"),
+    });
+    const secondFile = upload("bbbb2222-v2.txt");
+    const second = enqueueReplacement(WORKSPACE, {
+      replaces: PREVIOUS.docpath,
+      file: secondFile,
+    });
+
+    const secondResult = await second;
+    expect(secondResult.status).toBe(409);
+    expect(mockCollector.processDocument).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(secondFile.path)).toBe(false);
+
+    releaseParse();
+    expect((await first).status).toBe(200);
+  });
+
+  it("answers 409 when the queue already holds another replacement of that version", async () => {
+    DocumentIndexJob.enqueue.mockResolvedValueOnce({
+      job: { id: 8, status: "queued" },
+      created: false,
+    });
+    const result = await enqueueReplacement(WORKSPACE, {
+      replaces: PREVIOUS.docpath,
+      file: upload(),
+    });
+    expect(result).toMatchObject({ status: 409, job: { id: 8 } });
+  });
+
+  it("releases the reservation so a later replacement can go ahead", async () => {
+    const one = await enqueueReplacement(WORKSPACE, {
+      replaces: PREVIOUS.docpath,
+      file: upload("cccc3333-v2.txt"),
+    });
+    DocumentIndexJob.enqueue.mockResolvedValueOnce({
+      job: { id: 2, status: "queued" },
+      created: true,
+    });
+    const two = await enqueueReplacement(WORKSPACE, {
+      replaces: PREVIOUS.docpath,
+      file: upload("dddd4444-v2.txt"),
+    });
+    expect([one.status, two.status]).toEqual([200, 200]);
   });
 });

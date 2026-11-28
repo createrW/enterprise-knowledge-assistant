@@ -11,8 +11,11 @@ const {
   withNamespaceLock,
 } = require("../../DocumentIndexWorker/namespaceLock");
 const path = require("path");
+const {
+  AGENT_MEMORY_DOC_PREFIX,
+  isAgentMemoryDocId,
+} = require("../../helpers/agentMemory");
 
-/** 调用方已放弃本次写入时（例如索引尝试超时）抛出错误。 */
 /** LanceDB 表首次创建之后新增的 chunk 列，及其 SQL 类型。 */
 const CHUNK_COLUMNS = {
   docId: "string",
@@ -21,8 +24,33 @@ const CHUNK_COLUMNS = {
   chunkEnd: "double",
 };
 
+/** 调用方已放弃本次写入时（例如索引尝试超时）抛出错误。 */
 function throwIfAborted(signal = null) {
   if (signal?.aborted) throw new Error("Embedding attempt was aborted.");
+}
+
+/** 索引任务被要求停止（其文档已被移除）。 */
+class EmbeddingStoppedError extends Error {
+  constructor() {
+    super("Embedding stopped: the document was removed.");
+    this.name = "EmbeddingStoppedError";
+  }
+}
+
+/**
+ * 每批嵌入之前与每次写入之前调用：尝试已超时则抛错；
+ * 任务已被取消则抛出 EmbeddingStoppedError，后续批次不再调用嵌入服务。
+ * @param {AbortSignal|null} signal
+ * @param {(() => Promise<boolean>)|null} shouldStop
+ */
+async function throwIfStopped(signal = null, shouldStop = null) {
+  throwIfAborted(signal);
+  if (shouldStop && (await shouldStop())) throw new EmbeddingStoppedError();
+}
+
+function embedBatchSize() {
+  const value = Number(process.env.DOCUMENT_INDEX_EMBED_BATCH_SIZE);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 100;
 }
 
 /**
@@ -127,16 +155,23 @@ class LanceDb extends VectorDatabase {
   async activeDocumentFilter(collection, namespace) {
     const { activeDocIdsForNamespace } = require("../../helpers/chat/sources");
     const docIds = await activeDocIdsForNamespace(namespace);
-    if (docIds.size === 0) return { empty: true };
-
+    // 没有 docId 列的表是在记忆标记之前写入的，其中不可能有记忆行。
     const hasColumn = await this.hasDocIdColumn(collection);
+    if (!hasColumn && docIds.size === 0) return { empty: true };
+
+    // Agent 记忆没有文档登记记录，靠 docId 前缀识别（U4）。
+    const memoryClause = `docId LIKE '${AGENT_MEMORY_DOC_PREFIX}%'`;
     if (hasColumn && (await collection.countRows("docId IS NULL")) === 0) {
-      const list = [...docIds]
-        .map((id) => `'${String(id).replace(/'/g, "''")}'`)
-        .join(",");
+      const clauses = [memoryClause];
+      if (docIds.size > 0) {
+        const list = [...docIds]
+          .map((id) => `'${String(id).replace(/'/g, "''")}'`)
+          .join(",");
+        clauses.unshift(`docId IN (${list})`);
+      }
       return {
         empty: false,
-        where: `docId IN (${list})`,
+        where: clauses.join(" OR "),
         keep: () => true,
         overfetch: 1,
       };
@@ -144,15 +179,18 @@ class LanceDb extends VectorDatabase {
 
     const { DocumentVectors } = require("../../../models/vectors");
     const activeVectorIds = new Set(
-      (await DocumentVectors.where({ docId: { in: [...docIds] } })).map(
-        (record) => record.vectorId
-      )
+      docIds.size === 0
+        ? []
+        : (await DocumentVectors.where({ docId: { in: [...docIds] } })).map(
+            (record) => record.vectorId
+          )
     );
     return {
       empty: false,
       where: null,
       keep: (item) =>
-        item.docId ? docIds.has(item.docId) : activeVectorIds.has(item.id),
+        isAgentMemoryDocId(item.docId) ||
+        (item.docId ? docIds.has(item.docId) : activeVectorIds.has(item.id)),
       overfetch: 4,
     };
   }
@@ -437,7 +475,7 @@ class LanceDb extends VectorDatabase {
     documentData = {},
     fullFilePath = null,
     skipCache = false,
-    { signal = null, pageOffsets = null } = {}
+    { signal = null, pageOffsets = null, shouldStop = null } = {}
   ) {
     const { DocumentVectors } = require("../../../models/vectors");
     try {
@@ -475,7 +513,7 @@ class LanceDb extends VectorDatabase {
             });
           }
 
-          throwIfAborted(signal);
+          await throwIfStopped(signal, shouldStop);
           await this.updateOrCreateCollection(client, submissions, namespace);
           throwIfAborted(signal);
           await DocumentVectors.bulkInsert(documentVectors);
@@ -510,7 +548,20 @@ class LanceDb extends VectorDatabase {
       const documentVectors = [];
       const vectors = [];
       const submissions = [];
-      const vectorValues = await EmbedderEngine.embedChunks(textChunks);
+      // 分批嵌入，每批之前检查超时与取消：文档被移除后不再继续调用嵌入服务。
+      const vectorValues = [];
+      const batchSize = embedBatchSize();
+      for (let start = 0; start < textChunks.length; start += batchSize) {
+        await throwIfStopped(signal, shouldStop);
+        const batch = textChunks.slice(start, start + batchSize);
+        const embedded = await EmbedderEngine.embedChunks(batch);
+        // 向量与文本按下标对应，数量不一致说明嵌入服务返回异常，不能错位写入。
+        if (!Array.isArray(embedded) || embedded.length !== batch.length)
+          throw new Error(
+            "Could not embed document chunks! This document will not be recorded."
+          );
+        vectorValues.push(...embedded);
+      }
 
       if (!!vectorValues && vectorValues.length > 0) {
         for (const [i, vector] of vectorValues.entries()) {
@@ -548,8 +599,10 @@ class LanceDb extends VectorDatabase {
 
         this.logger("Inserting vectorized chunks into LanceDB collection.");
         const { client } = await this.connect();
-        throwIfAborted(signal);
+        await throwIfStopped(signal, shouldStop);
         await this.updateOrCreateCollection(client, submissions, namespace);
+        // 向量缓存里有文档正文：任务已被取消时不写（已写入的向量由调用方清理）。
+        await throwIfStopped(signal, shouldStop);
         await storeVectorResult(chunks, fullFilePath);
       }
 
@@ -558,6 +611,8 @@ class LanceDb extends VectorDatabase {
       return { vectorized: true, error: null };
     } catch (e) {
       this.logger("addDocumentToNamespace", e.message);
+      if (e instanceof EmbeddingStoppedError)
+        return { vectorized: false, error: e.message, cancelled: true };
       return { vectorized: false, error: e.message };
     }
   }

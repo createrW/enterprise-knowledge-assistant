@@ -14,6 +14,7 @@ const {
   resolveProviderConnector,
 } = require("../../../utils/helpers");
 const { multiUserMode, reqBody, toBoundedInt } = require("../../../utils/http");
+const { parseEmbeddingUpdate } = require("../../../utils/http/embeddingUpdate");
 const {
   apiAccess,
   apiUser,
@@ -586,7 +587,8 @@ function apiWorkspaceEndpoints(app) {
     */
       try {
         const { slug = null } = request.params;
-        const { adds = [], deletes = [] } = reqBody(request);
+        const { adds, deletes, error } = parseEmbeddingUpdate(request);
+        if (error) return response.status(400).json({ error });
         const currWorkspace = await Workspace.get({ slug: String(slug) });
 
         if (!currWorkspace) {
@@ -597,11 +599,17 @@ function apiWorkspaceEndpoints(app) {
         const userId = apiUser(response)?.id ?? null;
         await Document.removeDocuments(currWorkspace, deletes, userId);
         // 新增的文档由后台索引 worker 嵌入。
-        const jobs = await enqueueEmbeds(currWorkspace, adds, userId);
+        const { jobs, alreadyIndexed } = await enqueueEmbeds(
+          currWorkspace,
+          adds,
+          userId
+        );
         const updatedWorkspace = await Workspace.get({
           id: Number(currWorkspace.id),
         });
-        response.status(200).json({ workspace: updatedWorkspace, jobs });
+        response
+          .status(200)
+          .json({ workspace: updatedWorkspace, jobs, alreadyIndexed });
       } catch (e) {
         console.error(e.message, e);
         response.sendStatus(500).end();

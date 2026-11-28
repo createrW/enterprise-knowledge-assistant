@@ -367,6 +367,7 @@ model document_index_jobs {
   priority        Int        @default(0) // 数值越大越先执行；purge 任务插队
   attempts        Int        @default(0)
   maxAttempts     Int        @default(3)
+  interruptions   Int        @default(0) // 被重启打断的次数，超过上限即失败
   nextRunAt       DateTime   @default(now())
   lastError       String?
   lockedAt        DateTime?
@@ -378,6 +379,9 @@ model document_index_jobs {
 
   @@index([status, nextRunAt])
   @@index([workspaceId, docpath])
+  // 另有两个部分唯一索引只在迁移 20261127170000_index_job_hardening 中维护
+  // （Prisma 无法表达）：同一工作区文档路径只有一个活动的 embed/replace 任务；
+  // 同一旧版本只有一个活动的 replace 任务。生成新迁移时不要删除它们。
 }
 
 model document_sync_executions {
