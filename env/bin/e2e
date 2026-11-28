@@ -55,6 +55,6 @@ code=0
 "$CKB_ENV_DIR/bin/dx" timeout --kill-after=30 "$E2E_TIMEOUT_S" \
   node --test --test-concurrency=1 --test-timeout="$TEST_TIMEOUT_MS" "${@:-tests/e2e/*.test.mjs}" </dev/null || code=$?
 if [ "$code" = 124 ] || [ "$code" = 137 ]; then
-  echo "e2e 超过整体时限 ${E2E_TIMEOUT_S} 秒，已终止（退出码 $code）" >&2
+  echo "e2e 超过整体时限 ${E2E_TIMEOUT_S} 秒，已终止（退出码 ${code}）" >&2
 fi
 exit "$code"

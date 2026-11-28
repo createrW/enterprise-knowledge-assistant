@@ -119,7 +119,9 @@ if (phase === "prepare") {
     await waitForJob(adminToken, control.slug, controlJob.id);
 
     const targetDoc = await createRawDocument(key.secret, "target.txt", TEXT);
-    await mockFaults("a", { target: "embeddings", delayMs: 20_000 });
+    // 长于服务端的停止宽限（SHUTDOWN_GRACE_MS 30 秒）：优雅停止等不到这次尝试结束，
+    // 任务保持 processing，重启后由重新入队接手，覆盖“被打断后恢复”的路径
+    await mockFaults("a", { target: "embeddings", delayMs: 45_000 });
     const job = await embed(adminToken, target.slug, targetDoc);
     state.jobId = job.id;
     saveState(state);

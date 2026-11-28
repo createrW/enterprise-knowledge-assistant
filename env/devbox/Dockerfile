@@ -1,8 +1,10 @@
 # ckb 隔离开发环境（devbox）
 # 约定：所有上游 clone、依赖安装、构建、测试都在此容器内执行，主机不做任何全局安装。
 # 上游 AnythingLLM 的 .nvmrc 为 v24.22.2，CI 也使用 Node 24
-ARG NODE_MAJOR=24
-FROM node:${NODE_MAJOR}-bookworm
+# 基础镜像按摘要固定（KTD15）：node:24-bookworm 在 2026-11-28 的索引摘要（Node v24.22.3）。
+# 有摘要时标签不起作用，版本完全由摘要决定；升级 Node 时用 scripts/image-digest.sh 查询新摘要后整体替换。
+ARG NODE_IMAGE=node:24-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+FROM ${NODE_IMAGE}
 
 ARG DEV_UID=501
 ARG DEV_GID=501

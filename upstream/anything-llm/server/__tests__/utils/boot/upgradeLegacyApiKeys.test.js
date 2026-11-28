@@ -112,11 +112,12 @@ describe("upgradeLegacyApiKeys", () => {
     expect(JSON.stringify(prisma.__db.api_keys)).toBe(snapshot);
   });
 
-  it("leaves every key unchanged when the transaction fails", async () => {
+  it("leaves every key unchanged and rethrows when the transaction fails", async () => {
     prisma.$transaction.mockRejectedValueOnce(new Error("database is locked"));
     const snapshot = JSON.stringify(prisma.__db.api_keys);
 
-    expect(await upgradeLegacyApiKeys()).toBe(0);
+    // 失败要让启动任务知道（重试 3 次后以非零码退出），不再静默返回 0（KTD15）
+    await expect(upgradeLegacyApiKeys()).rejects.toThrow("database is locked");
     expect(JSON.stringify(prisma.__db.api_keys)).toBe(snapshot);
     expect(errorSpy).toHaveBeenCalled();
   });
@@ -157,7 +158,9 @@ describe("upgradeLegacyApiKeys clears plaintext from free pages (migrations-1)",
 
   it("does not VACUUM when the upgrade transaction fails", async () => {
     prisma.$transaction.mockRejectedValueOnce(new Error("database is locked"));
-    expect(await upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })).toBe(0);
+    await expect(
+      upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })
+    ).rejects.toThrow("database is locked");
     expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
     expect(errorSpy.mock.calls.flat().join(" ")).toMatch(/stay unusable/);
   });

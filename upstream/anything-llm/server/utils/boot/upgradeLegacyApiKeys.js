@@ -35,6 +35,7 @@ async function vacuumDatabase({ attempts = 3, delayMs = 1000 } = {}) {
  * 仍需确认所有者的旧 key。
  * 每次启动都可安全运行：不再有明文 secret 时它什么也不做。
  * 升级成功后执行一次 VACUUM，清除数据库文件空闲页里残留的旧明文。
+ * 升级失败时记录后重新抛出：启动任务重试 3 次，仍失败则以非零码退出，不再静默放行（KTD15）。
  * @param {{vacuumRetryDelayMs?: number}} [options]
  * @returns {Promise<number>} 本次启动升级的 key 数量
  */
@@ -70,7 +71,7 @@ async function upgradeLegacyApiKeys({ vacuumRetryDelayMs = 1000 } = {}) {
       "\x1b[31m[API KEY UPGRADE]\x1b[0m Failed to hash legacy developer API keys; legacy keys stay unusable and their plaintext stays stored until the upgrade succeeds.",
       e.message
     );
-    return 0;
+    throw e;
   }
 }
 

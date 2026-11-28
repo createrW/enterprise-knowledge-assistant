@@ -344,7 +344,8 @@ test("/api/ready 返回 200，响应中只有布尔值", async () => {
   const res = await api("GET", "/ready");
   assert.equal(res.status, 200);
   assert.equal(res.data.ready, true);
-  assert.deepEqual(Object.keys(res.data.checks).sort(), ["database", "indexWorker", "vectorDb"]);
+  // U10 的三项加上 U11 的租约与启动任务
+  assert.deepEqual(Object.keys(res.data.checks).sort(), ["boot", "database", "indexWorker", "lease", "vectorDb"]);
   for (const value of Object.values(res.data.checks)) assert.equal(value, true);
 });
 

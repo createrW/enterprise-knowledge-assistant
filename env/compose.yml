@@ -7,12 +7,14 @@ services:
     build:
       context: ./devbox
       args:
-        NODE_MAJOR: "${CKB_NODE_MAJOR:-24}"
+        # 基础镜像（含 Node 版本）在 devbox/Dockerfile 中按摘要固定
         DEV_UID: "${CKB_UID:-501}"
         DEV_GID: "${CKB_GID:-501}"
-    image: ckb/devbox:node${CKB_NODE_MAJOR:-24}
+    image: ckb/devbox:node24
     container_name: ckb-devbox
     init: true
+    security_opt:
+      - no-new-privileges:true
     working_dir: /workspace
     environment:
       # 与上游 CI 一致：跳过 puppeteer 自带 Chromium 下载，忽略全局 libvips

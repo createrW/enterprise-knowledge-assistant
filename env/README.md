@@ -56,4 +56,13 @@ devbox 镜像的定义（`env/devbox/Dockerfile`）改动之后，已有的容�
 
 AnythingLLM 的内部指标端口 9464 只在 `ckb-net` 内网可达，不向主机发布。
 
+## 运行约束（compose.app.yml）
+
+| 服务 | 约束 |
+|---|---|
+| anythingllm | 项目自有入口 `app/entrypoint.sh`（只读挂载）、`init: true`、`stop_grace_period: 45s`、`restart: unless-stopped`、内存上限 `CKB_APP_MEM_LIMIT`（默认 2g）、`no-new-privileges`、uid/gid 取 `CKB_UID`/`CKB_GID`（默认 501）、等 mock 服务健康后再启动 |
+| mock-llm-a、mock-llm-b、mock-mcp | `init: true`、`restart: unless-stopped`、内存上限 128m、`no-new-privileges`、去掉全部 capability、健康检查 |
+| jaeger（可选） | 内存上限 256m、`no-new-privileges`、去掉全部 capability |
+| devbox | `init: true`、`no-new-privileges` |
+
 mock 模型服务、collector 和 devbox 都不向主机发布端口，只在 `ckb-net` 内网中按服务名访问。

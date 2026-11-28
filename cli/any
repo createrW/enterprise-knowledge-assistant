@@ -12,4 +12,12 @@ fi
 export ANYTHING_LLM_BASE_URL="${ANYTHING_LLM_BASE_URL:-http://anythingllm:3001}"
 export CKB_DX_PASSENV="ANYTHING_LLM_API_KEY ANYTHING_LLM_BASE_URL ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG"
 cd "$REPO_DIR"
-exec "$REPO_DIR/env/bin/dx" node /workspace/cli/dist/index.js "$@"
+# 运行前核对产物的 sha256（KTD15，记录在 cli/index.js.sha256，由 cli/build.sh 核对与更新）：产物被替换时拒绝运行
+exec "$REPO_DIR/env/bin/dx" bash -c '
+  cd /workspace/cli
+  if ! sha256sum --check --status index.js.sha256; then
+    echo "cli/dist/index.js 与 cli/index.js.sha256 记录的校验和不一致：重新运行 cli/build.sh" >&2
+    exit 2
+  fi
+  exec node /workspace/cli/dist/index.js "$@"
+' cli-any "$@"

@@ -568,3 +568,13 @@ model model_router_rules {
   @@index([router_id])
   @@index([router_id, enabled, priority])
 }
+// 单实例租约（KTD15）：同一份数据同一时刻只允许一个实例运行。一行一个租约（目前只有 primary）。
+// 只用应用所在主机的时钟比较 expiresAt；共享网络文件系统上的多主机部署不受支持。
+model instance_leases {
+  name        String   @id // 租约名
+  holderId    String // 持有者的实例 ID，每次启动随机生成
+  hostname    String? // 持有者所在的主机名（容器 ID），只用于排查
+  startedAt   DateTime // 持有者的启动时间
+  heartbeatAt DateTime // 最近一次续约
+  expiresAt   DateTime // 超过这个时间未续约，其他实例即可取得
+}

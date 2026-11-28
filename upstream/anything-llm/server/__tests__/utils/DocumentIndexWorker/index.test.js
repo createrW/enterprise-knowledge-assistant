@@ -709,3 +709,90 @@ describe("cancellation and cleanup (indexing-3, indexing-13)", () => {
     expect(prisma.__db.jobs.find((job) => job.id === 500)).toBeUndefined();
   });
 });
+
+// U11（KTD15）：停止时等待进行中的尝试，有时限；到时仍未结束的任务保持 processing，
+// 由下次启动的重新入队接手。认领检查返回 false 时不认领新任务（失去租约后不再开始新的写入）。
+describe("stopping and the claim guard", () => {
+  const waitFor = async (predicate, ms = 2_000) => {
+    const deadline = Date.now() + ms;
+    while (!predicate() && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    return predicate();
+  };
+
+  it("reports an attempt that outlives the stop timeout and leaves it for the next start", async () => {
+    let finishAttempt;
+    Document.embedDocument.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishAttempt = () =>
+            resolve({ document: { docId: "x" }, error: null });
+        })
+    );
+    const queued = await enqueue("slow.json");
+    await worker.start();
+    expect(await waitFor(() => !!finishAttempt)).toBe(true);
+
+    const result = await worker.stop({ timeoutMs: 50 });
+    expect(result).toEqual({ drained: false, jobId: queued.id });
+    // 进程即将退出：任务保持 processing，下次启动时重新入队
+    expect(prisma.__db.jobs[0].status).toBe("processing");
+    const { requeued } = await DocumentIndexJob.requeueInterrupted();
+    expect(requeued).toBe(1);
+    expect(prisma.__db.jobs[0]).toMatchObject({
+      status: "queued",
+      interruptions: 1,
+    });
+    // 收尾：让被留下的尝试结束、循环退出，避免影响后面的用例
+    finishAttempt();
+    await worker.stop();
+  });
+
+  it("waits for a short attempt to finish within the stop timeout", async () => {
+    let finishAttempt;
+    Document.embedDocument.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishAttempt = () =>
+            resolve({ document: { docId: "y" }, error: null });
+        })
+    );
+    await enqueue("short.json");
+    await worker.start();
+    expect(await waitFor(() => !!finishAttempt)).toBe(true);
+    setTimeout(() => finishAttempt(), 30);
+    expect(await worker.stop({ timeoutMs: 2_000 })).toEqual({
+      drained: true,
+      jobId: null,
+    });
+    expect(prisma.__db.jobs[0].status).toBe("succeeded");
+    expect(worker.currentJobId).toBeNull();
+  });
+
+  it("does not claim new jobs while the claim guard returns false", async () => {
+    let allowed = false;
+    worker.setClaimGuard(() => allowed);
+    await enqueue("guarded.json");
+    await worker.start();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(prisma.__db.jobs[0].status).toBe("queued");
+      expect(Document.embedDocument).not.toHaveBeenCalled();
+      // 检查抛错同样按“不认领”处理
+      worker.setClaimGuard(() => {
+        throw new Error("lease state unavailable");
+      });
+      worker.wake();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(prisma.__db.jobs[0].status).toBe("queued");
+      allowed = true;
+      worker.setClaimGuard(() => allowed);
+      worker.wake();
+      expect(
+        await waitFor(() => prisma.__db.jobs[0].status === "succeeded")
+      ).toBe(true);
+    } finally {
+      await worker.stop();
+    }
+  });
+});

@@ -130,8 +130,11 @@ class BackgroundService {
       workerMessageHandler: this.onWorkerMessageHandler,
       runJobsAs: "process",
     });
+    // 只用 Graceful 停止 Bree（见 stop()），不调用 listen()（KTD15、KTD3）：listen() 会接管进程的
+    // SIGTERM、SIGINT 等信号并在停掉 Bree 后直接退出，截断服务端的优雅停止（等待索引尝试、释放租约）；
+    // 还会把未处理的拒绝重新抛出、在未捕获异常时立即退出，违背“拒绝只记录、进程继续运行”。
+    // 进程级的信号与异常处理由 utils/boot/shutdown.js 与 utils/boot/processGuards.js 负责。
     this.graceful = new Graceful({ brees: [this.bree], logger: this.logger });
-    this.graceful.listen();
 
     this.bree.start();
     this.#log(

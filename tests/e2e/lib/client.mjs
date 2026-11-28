@@ -2,6 +2,7 @@
 // 所有断言都基于真实的 HTTP 响应、mock 模型记录到的请求和 CLI 进程输出，不 mock 被测系统。
 // 每个 HTTP 请求都有截止时间（scripts/lib/http.mjs，默认 60 秒，可按调用传 timeoutMs）。
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -334,8 +335,20 @@ export async function mockLog(which, contains, limit = 50) {
   return (await mockInspect(`mock-${which}`, url.toString())).entries;
 }
 
+let cliChecksumVerified = false;
+/** CLI 产物须与 cli/index.js.sha256 一致（KTD15）：测试用的就是记录在案的那个产物。 */
+function verifyCliChecksum() {
+  if (cliChecksumVerified) return;
+  const expected = readFileSync(path.join(REPO_DIR, "cli/index.js.sha256"), "utf8").split(/\s+/)[0];
+  const actual = createHash("sha256").update(readFileSync(path.join(REPO_DIR, "cli/dist/index.js"))).digest("hex");
+  if (actual !== expected)
+    throw new Error(`cli/dist/index.js 的 sha256 为 ${actual}，与 cli/index.js.sha256 记录的 ${expected} 不一致：重新运行 cli/build.sh`);
+  cliChecksumVerified = true;
+}
+
 /** 运行官方 CLI（cli/dist/index.js），stdin 关闭，返回退出码与输出。 */
 export function runCli(args, { apiKey, workspace, timeoutMs = 60000 } = {}) {
+  verifyCliChecksum();
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, ANYTHING_LLM_BASE_URL: BASE_URL };
   if (apiKey) env.ANYTHING_LLM_API_KEY = apiKey;
   if (workspace) env.ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG = workspace;

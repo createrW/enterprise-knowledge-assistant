@@ -11,18 +11,20 @@ const prisma = require(".");
  * 因此并发写入者只会排队等待。
  * @template T
  * @param {(tx: import("@prisma/client").Prisma.TransactionClient) => Promise<T>} fn
- * @param {{maxWait?: number, timeout?: number}} [options]
+ * @param {{maxWait?: number, timeout?: number, client?: import("@prisma/client").PrismaClient}} [options]
+ *   client 默认是共享的 PrismaClient；测试可以传入连到临时库的客户端
  * @returns {Promise<T>}
  */
 async function writeTransaction(fn, options = {}) {
-  return prisma.$transaction(
+  const { client = prisma, ...transactionOptions } = options;
+  return client.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe(
         "UPDATE document_index_jobs SET id = id WHERE 0"
       );
       return fn(tx);
     },
-    { maxWait: 10_000, timeout: 20_000, ...options }
+    { maxWait: 10_000, timeout: 20_000, ...transactionOptions }
   );
 }
 

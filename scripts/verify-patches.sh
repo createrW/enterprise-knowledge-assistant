@@ -82,6 +82,6 @@ npx jest --maxWorkers=2 $JEST_ARGS > "$LOG" 2>&1
 code=$?
 set -e
 grep -E "^(Tests|Test Suites):|✕|FAIL" "$LOG" || true
-if [ "$code" -eq 0 ]; then echo "jest 通过"; else echo "jest 失败（退出码 $code）"; fi
+if [ "$code" -eq 0 ]; then echo "jest 通过"; else echo "jest 失败（退出码 ${code}）"; fi
 exit "$code"
 INNER

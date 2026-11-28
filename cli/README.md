@@ -10,10 +10,12 @@ cli/build.sh
 
 整个构建都在 ckb devbox 容器里完成：
 
-- bun 固定为 1.3.10，装在容器内的 npm 全局前缀下。1.3.10 是该 commit 前一天发布的版本。
-- CLI 源码从本地调研副本（`.research/anything-llm-cli`）按 commit 导出，没有副本时从 GitHub 按 commit 拉取。
+- bun 固定为 1.3.10（该 commit 前一天发布的版本），用 `npm ci` 按 `cli/tools/package-lock.json` 安装到构建目录：bun 包与各平台的二进制包都按锁文件里的 sha512 校验，不再全局安装。
+- CLI 源码从本地调研副本（`.research/anything-llm-cli`）按 commit 导出，没有副本时从 GitHub 按 commit 拉取；依赖按上游锁文件安装（`bun install --frozen-lockfile`）。
 - 依赖安装与构建在容器的 `/home/dev/build` 下进行。
+- 产物的 sha256 与 `cli/index.js.sha256` 核对：同一 commit、同一 bun、同一锁文件得到的产物逐字节相同，不一致即失败，`cli/dist` 保持不变。确认上游或工具链的变化是预期的之后，用 `CKB_CLI_ACCEPT_NEW_CHECKSUM=1 cli/build.sh` 重新记录。
 - 主机工作树只收到产物 `cli/dist/index.js`（node 目标，已 gitignore），以及记录来源 commit 的 `cli/dist/SOURCE_COMMIT`。
+- `cli/any` 与 e2e 的 CLI 用例在运行前都核对产物的 sha256，产物被替换或损坏时拒绝运行。
 
 ## 使用
 

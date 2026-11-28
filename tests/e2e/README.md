@@ -9,7 +9,9 @@ e2e 测试运行在 ckb 隔离环境的 devbox 容器中，经 `ckb-net` 访问�
 ```bash
 env/bin/e2e                         # 重置环境（清空、构建、启动、播种）后运行全部测试
 env/bin/e2e --no-reset tests/e2e/61-mcp-approval-audit.test.mjs   # 在当前环境上只跑一个文件
-tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重启容器（需要应用栈已启动）
+tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中 docker stop，再验证 collector 被杀后由重启策略拉起（需要应用栈已启动并播种）
+tests/e2e/lease-conflict.sh         # AE7 的单实例租约：同一存储卷上的第二个实例以 75 退出、持有者崩溃后接管（需要应用栈已启动，约 3 到 4 分钟）
+tests/e2e/entrypoint-supervise.sh   # 入口脚本的信号转发与退出码（替身子进程，不需要应用栈）
 ```
 
 - 测试共享同一套播种数据，部分用例会修改数据，所以按文件名顺序串行执行（`--test-concurrency=1`）。
@@ -37,7 +39,9 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重�
 | `60-mcp-credentials` | MCP 每用户凭证、并发隔离、缺少凭证、部门授权（AE4） |
 | `61-mcp-approval-audit` | 写操作确认、`/v1` 与 CLI 拒绝、调用审计与可见范围、WebSocket 握手、确认超时（AE8） |
 | `90-acceptance-matrix` | 在演示数据上的 AE1、AE3、AE4、AE5、AE7，以及计划附录 A 权限回归矩阵的 27 行（每行一个具名测试） |
-| `restart-recovery.sh` | 嵌入进行中重启服务，任务继续完成且没有重复 chunk（AE6） |
+| `restart-recovery.sh` | 嵌入进行中 `docker stop`：以 0 退出、耗时明显短于 45 秒的停止宽限；长于 30 秒的尝试留给重启后重新入队，任务完成且没有重复 chunk（AE6）。collector 进程被杀：容器整体退出并由重启策略拉起、重新就绪 |
+| `lease-conflict.sh` | 同一存储卷上的第二个实例等待约一个租约周期后以 75 退出，日志带持有者的实例 ID、主机名与最后心跳，期间第一个实例一直就绪；持有者被 `docker kill` 后再次启动，等旧租约过期后接管（AE7） |
+| `entrypoint-supervise.sh` | 入口脚本：请求停止时先停服务端、再停 collector，以服务端的退出码退出；任一子进程退出（崩溃、75、SIGKILL、进入监督之前就退出）时停止另一个并以先退出者的退出码退出；停止中再次收到信号立即转发 |
 
 AE 与矩阵每一行对应的测试和最近一次的运行结果，见 [docs/validation/acceptance-report.md](../../docs/validation/acceptance-report.md)。
 

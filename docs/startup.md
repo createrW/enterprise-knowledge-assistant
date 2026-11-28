@@ -109,7 +109,7 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 |---|---|---|
 | 日志 | `docker logs` 中的 JSON 行 | 每行带 `request_id`（与响应头 `X-Request-Id` 相同），启用追踪时还有 `trace_id`。后台任务的服务名为 `bg-worker` |
 | 指标 | 内网 `http://anythingllm:9464/metrics` | Prometheus 文本格式，需要 `Authorization: Bearer <CKB_METRICS_TOKEN>`（令牌在 `env/ckb.env`，由 `app-init` 生成）。端口不向主机发布 |
-| 就绪检查 | `GET http://127.0.0.1:13001/api/ready` | 公开，只返回布尔值：数据库可查询、向量库可连接、索引 worker 心跳在 3 个轮询周期内。全部通过为 200，否则 503。编排的健康检查与 `app-up` 的等待都用它；`/api/ping` 仍是存活检查 |
+| 就绪检查 | `GET http://127.0.0.1:13001/api/ready` | 公开，只返回布尔值：数据库可查询（`database`）、向量库可连接（`vectorDb`）、索引 worker 心跳在 3 个轮询周期内（`indexWorker`）、本实例持有单实例租约（`lease`）、启动任务已完成且没有在停止（`boot`）。全部通过为 200，否则 503。编排的健康检查与 `app-up` 的等待都用它；`/api/ping` 仍是存活检查 |
 | 追踪 | 可选的 Jaeger，界面 `http://127.0.0.1:13002` | `CKB_OBSERVABILITY=1 env/bin/app-up` 时启动并启用追踪；一次对话包含 HTTP 根 span 与检索、模型调用、工具调用的子 span，入站 `traceparent` 会被沿用 |
 
 在 devbox 中抓取一次指标：
@@ -120,6 +120,29 @@ bash -c 'source env/bin/_ckb_env.sh; set -a; source env/ckb.env; set +a; export 
 ```
 
 指标目录与每个指标回答的运维问题见计划附录 B；标签只取路由模板、有限枚举值与配置内的名称，不含用户标识。
+
+## 启动、停止与单实例
+
+- **启动顺序**：入口脚本 `env/app/entrypoint.sh`（编排用 `entrypoint` 覆盖上游入口，上游文件不改）先执行数据库迁移，再启动服务端与 collector。服务端注册全部路由后，按顺序执行启动任务：取得单实例租约、旧 key 升级（失败重试 3 次）、上游的数据迁移与初始化、启动索引 worker，全部成功后才开始监听。遥测、上下文窗口预加载、推送通知、Telegram 等依赖外部服务的预热在监听之后执行，失败只记录。
+- **单实例租约**：同一份数据（同一个存储卷）同一时刻只允许一个实例运行。租约存放在数据库的 `instance_leases` 表，TTL 60 秒，每 20 秒续约。第二个实例最多等待 70 秒，仍被占用就以退出码 75 退出，日志写明持有者的实例 ID、主机名、启动时间与最后心跳。持有者崩溃来不及释放时，租约在 TTL 内过期，新进程接管并在日志中记下原持有者。只比较本机时钟，多台主机经网络文件系统共用存储的部署不受支持。
+- **优雅停止**：`docker stop`（或 `env/bin/app-down`）发出 SIGTERM 后，就绪检查转为 503，服务端停止接收新连接，等待当前索引尝试结束（最多 `SHUTDOWN_GRACE_MS`，默认 30 秒；到时未结束的任务在下次启动时重新入队，不会留下重复 chunk），冲刷追踪、释放租约后以 0 退出，然后入口脚本再停止 collector。编排的 `stop_grace_period` 为 45 秒，服务端自身另有 40 秒的看门狗。
+- **进程监督**：服务端或 collector 任一进程退出（崩溃、失去租约），入口脚本就停止另一个并以先退出者的退出码退出，容器由重启策略（`unless-stopped`）拉起。
+
+启动退出码（值班手册在 U15 补全处置步骤）：
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 正常停止 |
+| 1 | 启动任务失败（例如旧 key 升级连续 3 次失败、端口被占用、数据库不可用），没有开始服务 |
+| 75 | 单实例租约被另一个实例占用（启动时等待超时），或运行中失去租约 |
+| 78 | 配置错误：入口脚本发现 `STORAGE_DIR` 未设置（U13 起还包括密钥缺失或过弱） |
+| 137 | 被 SIGKILL 结束（例如内存超过 `CKB_APP_MEM_LIMIT`，或 collector 被杀后入口脚本以它的退出码退出） |
+
+## 镜像与产物的固定
+
+- 本项目自有的 Dockerfile（`services/mock-llm`、`services/mock-mcp`、`env/devbox`）与编排里的第三方镜像（Jaeger）都按摘要固定。更新时用 `scripts/image-digest.sh <镜像:标签>` 在 devbox 中查询当前摘要，整体替换 `标签@sha256:...`。
+- anythingllm 镜像由上游 `docker/Dockerfile` 构建，其基础镜像 `ubuntu:noble-20251013` 是带日期的标签，前端构建阶段的 `node:24-slim` 是浮动标签。上游文件不改，这两处没有按摘要固定；对可复现性有要求的部署，应在自己的镜像仓库中按摘要保存构建出的镜像。
+- 官方 CLI 由 `cli/build.sh` 构建：bun 按 `cli/tools/package-lock.json` 中的完整性哈希安装，产物的 sha256 记录在 `cli/index.js.sha256`，构建结果不一致即失败；`cli/any` 与 e2e 运行 CLI 之前都会核对。
 
 ## 升级已有数据
 
@@ -144,7 +167,8 @@ bash -c 'source env/bin/_ckb_env.sh; set -a; source env/ckb.env; set +a; export 
 | `seed` 提示“拒绝播种” | `CKB_BASE_URL` 指向的不是本项目演示栈。确实要播种其他实例时加 `--allow-target=<主机名>` |
 | `seed` 提示用户“不是播种创建的账号” | 同名账号不是播种创建的（个人简介没有 `[ckb-demo-seed]` 标记），播种不会改动它的口令与状态。演示栈执行 `env/bin/app-reset` 重建即可 |
 | `app-up` 提示启用多用户模式失败 | 脚本已停止 anythingllm，避免留下没有口令的实例。按提示查看日志，排除原因后重新执行 `env/bin/app-up` |
-| `app-up` 等待超时，`/api/ping` 正常而 `/api/ready` 返回 503 | 响应中为 `false` 的那一项就是原因：`database`（数据库不可用）、`vectorDb`（向量库目录不可访问）、`indexWorker`（索引 worker 没有运行）。查看 anythingllm 的日志 |
+| `app-up` 等待超时，`/api/ready` 返回 503 或连不上 | 服务端在启动任务完成之前不监听。连不上时看日志里的 `[boot]` 与 `[lease]` 行：`the instance lease is held by ...` 表示另一个实例在用同一个存储卷（等待 70 秒后以 75 退出）。能连上而返回 503 时，响应中为 `false` 的那一项就是原因：`database`（数据库不可用）、`vectorDb`（向量库目录不可访问）、`indexWorker`（索引 worker 没有运行）、`lease`（失去租约）、`boot`（启动未完成或正在停止） |
+| 容器反复重启，日志有 `lost the instance lease` 或退出码 75 | 有两个实例共用同一个存储卷。停掉多余的那个；同一份数据只能有一个实例 |
 | 想查某次请求的日志 | 每个响应都带响应头 `X-Request-Id`（错误响应体里的 `requestId` 是同一个值）。应用日志默认是 JSON 行，每行带 `request_id`：`bash -c 'source env/bin/_ckb_env.sh && ckb_app_compose logs --no-log-prefix anythingllm' \| grep <关联 ID>`。需要上游的彩色文本时，启动前设置 `CKB_LOG_FORMAT=text` |
 | jest 的 worker 被 SIGKILL | VM 内存只有 5 GiB，应用栈运行时并行 worker 过多会被终止。加 `--maxWorkers=2`，或先执行 `env/bin/app-down` |
 | 聊天提示工作区不存在 | 员工只能访问本部门的工作区（研发部 `rd`、财务部 `finance`），这是预期行为 |

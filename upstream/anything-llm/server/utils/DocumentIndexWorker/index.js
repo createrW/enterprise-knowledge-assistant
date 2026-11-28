@@ -55,6 +55,24 @@ class DocumentIndexWorker {
     this.lastHeartbeatAt = 0;
     this.heartbeatTimer = null;
     this.loopSettled = true;
+    // 正在执行的任务（停止时据此说明哪个任务留给下次启动）
+    this.currentJobId = null;
+    // 认领新任务之前的检查（KTD15）：启动任务把它设为“本实例仍持有租约”，
+    // 进程被冻结超过租约有效期后恢复时，在续约发现失去租约之前也不会再认领新任务
+    this.claimGuard = () => true;
+  }
+
+  /** @param {() => boolean} guard 返回 false（或抛错）时本轮不认领新任务 */
+  setClaimGuard(guard) {
+    this.claimGuard = typeof guard === "function" ? guard : () => true;
+  }
+
+  #mayClaim() {
+    try {
+      return this.claimGuard() === true;
+    } catch {
+      return false;
+    }
   }
 
   /** 循环在运行时更新心跳；循环一旦退出就不再更新。 */
@@ -112,14 +130,39 @@ class DocumentIndexWorker {
     this.cleanupTimer.unref?.();
   }
 
-  async stop() {
+  /**
+   * 停止：不再认领新任务，等待进行中的尝试结束（KTD15）。
+   * 给了 timeoutMs 且到时仍未结束时返回 drained: false：进程随后退出，进行中的任务保持 processing，
+   * 由下次启动时的重新入队接手（计入 interruptions，不计入 attempts）；每次尝试前会先清理同一 docId
+   * 的旧向量，因此不会留下重复的 chunk。
+   * @param {{timeoutMs?: number}} [options] 不给 timeoutMs 时一直等待
+   * @returns {Promise<{drained: boolean, jobId: number|null}>}
+   */
+  async stop({ timeoutMs } = {}) {
     this.running = false;
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
     this.cleanupTimer = null;
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
     this.wake();
-    await this.loopPromise;
+    if (!this.loopPromise) return { drained: true, jobId: null };
+    const settled = this.loopPromise.then(
+      () => true,
+      () => true
+    );
+    if (timeoutMs === undefined) {
+      await settled;
+      return { drained: true, jobId: null };
+    }
+    let timer = null;
+    const drained = await Promise.race([
+      settled,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), Math.max(0, timeoutMs));
+      }),
+    ]);
+    clearTimeout(timer);
+    return { drained, jobId: drained ? null : this.currentJobId };
   }
 
   async #cleanupTerminalJobs() {
@@ -150,11 +193,12 @@ class DocumentIndexWorker {
         }
       }
       try {
-        job = await DocumentIndexJob.claimNext();
+        if (this.#mayClaim()) job = await DocumentIndexJob.claimNext();
       } catch (error) {
         this.log("Failed to claim the next job:", error.message);
       }
       if (job) {
+        this.currentJobId = job.id;
         try {
           await this.runJob(job);
         } catch (error) {
@@ -174,6 +218,8 @@ class DocumentIndexWorker {
               markError?.message
             );
           }
+        } finally {
+          this.currentJobId = null;
         }
         continue;
       }

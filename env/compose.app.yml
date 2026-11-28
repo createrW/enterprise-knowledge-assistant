@@ -1,6 +1,9 @@
 # 应用栈：与 compose.yml 合并使用（同一 compose 项目 ckb、同一网络 ckb-net）。
 # 只有 anythingllm 向主机发布端口，且只绑定 127.0.0.1:13001；mock 服务只在内网可达。
 # 用法见 env/bin/app-up；变量插值来自 env/ckb.env（--env-file）。
+# 生产运行约束（KTD15）：重启策略、内存上限、no-new-privileges、mock 服务去掉全部 capability、
+# 按健康检查的依赖。anythingllm 的镜像由上游 Dockerfile 构建（基础镜像 ubuntu:noble-20251013
+# 按日期标签引用，上游文件不改，见 docs/startup.md）；本项目自有的 Dockerfile 按摘要固定基础镜像。
 services:
   anythingllm:
     build:
@@ -8,11 +11,21 @@ services:
       dockerfile: ./docker/Dockerfile
       args:
         # 与主机 uid 对齐，避免可写挂载的 app.env 出现权限问题
-        ARG_UID: "501"
-        ARG_GID: "501"
+        ARG_UID: "${CKB_UID:-501}"
+        ARG_GID: "${CKB_GID:-501}"
     image: ckb/anythingllm:local
     container_name: ckb-anythingllm
-    user: "501:501"
+    user: "${CKB_UID:-501}:${CKB_GID:-501}"
+    # 项目自有入口（KTD15）：迁移后启动服务端与 collector，转发停止信号，任一子进程退出即整体退出。
+    # tini（init: true）作为 1 号进程回收僵尸进程并把信号转给入口脚本
+    entrypoint: ["/bin/bash", "/app/ckb/entrypoint.sh"]
+    init: true
+    # 服务端优雅停止最多等待 30 秒（SHUTDOWN_GRACE_MS），之后冲刷追踪、释放租约，整体有 40 秒的看门狗
+    stop_grace_period: 45s
+    restart: unless-stopped
+    mem_limit: ${CKB_APP_MEM_LIMIT:-2g}
+    security_opt:
+      - no-new-privileges:true
     environment:
       STORAGE_DIR: /app/server/storage
       # 日志为 JSON 行，每行带 request_id（KTD9）；设 CKB_LOG_FORMAT=text 恢复上游的彩色文本
@@ -24,6 +37,7 @@ services:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
       - ./app.env:/app/server/.env
       - app_storage:/app/server/storage
+      - ./app/entrypoint.sh:/app/ckb/entrypoint.sh:ro
     ports:
       - "127.0.0.1:13001:3001"
     # 健康检查用就绪检查（KTD8）：数据库、向量库与索引 worker 都正常才算健康
@@ -33,11 +47,14 @@ services:
       timeout: 5s
       retries: 6
       start_period: 60s
-    # 启动时会按已保存的配置连接 MCP 服务（tickets 指向 mock-mcp）：mock 服务要先于应用启动
+    # 启动时会按已保存的配置连接 MCP 服务（tickets 指向 mock-mcp）：mock 服务健康之后再启动应用
     depends_on:
-      - mock-llm-a
-      - mock-llm-b
-      - mock-mcp
+      mock-llm-a:
+        condition: service_healthy
+      mock-llm-b:
+        condition: service_healthy
+      mock-mcp:
+        condition: service_healthy
     networks: [ckb-net]
 
   mock-llm-a:
@@ -49,6 +66,18 @@ services:
       MOCK_MODELS: ckb-alpha
       MOCK_EMBED_MODEL: ckb-embed
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     networks: [ckb-net]
 
   mock-llm-b:
@@ -60,6 +89,18 @@ services:
       MOCK_MODELS: ckb-beta
       MOCK_EMBED_MODEL: ckb-embed
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     networks: [ckb-net]
 
   mock-mcp:
@@ -72,6 +113,18 @@ services:
       MOCK_MCP_CREDENTIALS: '{"${CKB_MCP_TOKEN_ALICE:?先运行 env/bin/app-init}":"alice","${CKB_MCP_TOKEN_BOB:?先运行 env/bin/app-init}":"bob"}'
       # 非只读的 ticket_comment 只在测试与演示环境启用，用于验证写操作确认
       MOCK_MCP_ENABLE_WRITE: ${CKB_MCP_ENABLE_WRITE:-1}
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     networks: [ckb-net]
 
 volumes:
