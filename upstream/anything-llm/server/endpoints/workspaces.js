@@ -303,8 +303,9 @@ function workspaceEndpoints(app) {
 
   workspaceDocumentEndpoints(app);
 
-  // 成员在对话中可选择的模型（工作区白名单，或仅默认模型），
-  // 以及白名单编辑器所需的信息。
+  // 成员在对话中可选择的模型（工作区白名单，或仅默认模型）。
+  // 白名单原文与全实例已配置的 provider 只给管理员（白名单编辑器）：
+  // 成员只需要自己可选的模型（U5，models-7）。
   app.get(
     "/workspace/:slug/models",
     [validatedRequest, flexUserRoleValid([ROLES.all]), validWorkspaceSlug],
@@ -312,14 +313,21 @@ function workspaceEndpoints(app) {
       try {
         const workspace = response.locals.workspace;
         const fallback = defaultModelOf(workspace);
+        const isAdmin =
+          !response.locals.multiUserMode ||
+          response.locals.user?.role === ROLES.admin;
         response.status(200).json({
           default: fallback,
           models: allowedModelsOf(workspace).map((choice) => ({
             ...choice,
             default: sameChoice(choice, fallback),
           })),
-          allowlist: storedAllowlist(workspace),
-          providers: configuredProviders(),
+          ...(isAdmin
+            ? {
+                allowlist: storedAllowlist(workspace),
+                providers: configuredProviders(),
+              }
+            : {}),
         });
       } catch (e) {
         console.error(e.message, e);

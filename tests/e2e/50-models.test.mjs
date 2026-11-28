@@ -85,11 +85,19 @@ test("成员可以读取本工作区可选的模型；空白名单只含默认�
     { ...A, default: true },
     { ...B, default: false },
   ]);
-  assert.deepEqual(mine.data.providers, ["generic-openai", "litellm"]);
+  // 白名单原文与全实例 provider 只给管理员（U5，models-7）。
+  assert.equal("allowlist" in mine.data, false);
+  assert.equal("providers" in mine.data, false);
+  const asAdmin = await api("GET", `/workspace/${rd.slug}/models`, { token: adminToken });
+  assert.deepEqual(asAdmin.data.providers, ["generic-openai", "litellm"]);
 
   const theirs = await api("GET", `/workspace/${fin.slug}/models`, { token: bobToken });
   assert.deepEqual(theirs.data.models, [{ ...A, default: true }]);
-  assert.deepEqual(theirs.data.allowlist, []);
+  assert.equal("allowlist" in theirs.data, false);
+  assert.deepEqual(
+    (await api("GET", `/workspace/${fin.slug}/models`, { token: adminToken })).data.allowlist,
+    []
+  );
   assert.equal((await api("GET", `/workspace/${fin.slug}/models`, { token: aliceToken })).status, 404);
 });
 
@@ -169,7 +177,7 @@ test("只有管理员能编辑白名单", async () => {
     json: { allowedModels: [A] },
   });
   assert.equal(v1.status, 403);
-  const models = await api("GET", `/workspace/${rd.slug}/models`, { token: aliceToken });
+  const models = await api("GET", `/workspace/${rd.slug}/models`, { token: adminToken });
   assert.deepEqual(models.data.allowlist, [A, B]);
 });
 
@@ -203,7 +211,7 @@ test("白名单不含默认模型时保存被拒；白名单非空时把默认�
     json: { chatProvider: "default" },
   });
   assert.equal(reset.status, 200);
-  assert.deepEqual((await api("GET", `/workspace/${rd.slug}/models`, { token: aliceToken })).data.allowlist, [A, B]);
+  assert.deepEqual((await api("GET", `/workspace/${rd.slug}/models`, { token: adminToken })).data.allowlist, [A, B]);
 });
 
 test("管理员移除模型后，持有旧选择的员工得到 403 和新的允许列表", async () => {

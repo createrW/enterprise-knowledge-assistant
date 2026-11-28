@@ -26,8 +26,14 @@ const MAX_NAME_LENGTH = 200;
 
 /** @returns {boolean} */
 function isProviderConfigured(provider) {
+  // 用 hasOwn：`constructor` 一类的键会取到原型上的属性，导致 TypeError 与 500。
+  if (
+    typeof provider !== "string" ||
+    !Object.hasOwn(PROVIDER_REQUIRED_ENV, provider)
+  )
+    return false;
   const required = PROVIDER_REQUIRED_ENV[provider];
-  return !!required && required.every((key) => !!process.env[key]);
+  return required.every((key) => !!process.env[key]);
 }
 
 /** 其模型可以加入白名单的 provider。 */
@@ -140,6 +146,34 @@ function pickModelOrReject(response, workspace, model) {
     ...(picked.allowedModels ? { allowedModels: picked.allowedModels } : {}),
   });
   return null;
+}
+
+/**
+ * 对话请求的单次截止时间（`LLM_REQUEST_TIMEOUT_MS`，默认 120 秒），作为请求级选项传给
+ * OpenAI 兼容的 SDK。上游 patchSdkTimeouts 只在请求没有自带 timeout 时才填入
+ * 全局默认值（10 分钟），因此这里的值优先；重试次数仍由其 ANYTHINGLLM_MAX_RETRIES 统一控制。
+ * @returns {{timeout: number}}
+ */
+function llmRequestOptions() {
+  const value = Number(process.env.LLM_REQUEST_TIMEOUT_MS);
+  return {
+    timeout: Number.isFinite(value) && value > 0 ? Math.floor(value) : 120_000,
+  };
+}
+
+/**
+ * 审计事件里记录的模型：本次请求实际生效的 provider 与 model
+ * （成员的选择，否则为工作区默认模型），而不是工作区设置里的默认值。
+ * @param {object} workspace
+ * @param {ModelChoice|null} choice
+ * @returns {{chatProvider: string, chatModel: string}}
+ */
+function chatEventModel(workspace, choice = null) {
+  const effective = choice ?? defaultModelOf(workspace);
+  return {
+    chatProvider: effective?.provider ?? "unknown",
+    chatModel: effective?.model ?? "System Default",
+  };
 }
 
 /**
@@ -273,6 +307,8 @@ module.exports = {
   resolveModelChoice,
   pickModelOrReject,
   withModelChoice,
+  chatEventModel,
+  llmRequestOptions,
   checkModelSettingsUpdate,
   serializeAllowlist,
 };

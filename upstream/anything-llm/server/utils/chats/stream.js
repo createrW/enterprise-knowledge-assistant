@@ -332,7 +332,8 @@ async function streamChatWithWorkspace(
     completeText = textResponse;
     metrics = addChatCostToMetrics(performanceMetrics, {
       routingMetadata,
-      workspace,
+      // 成员所选模型的 provider，而不是工作区默认的 provider。
+      workspace: withModelChoice(workspace, modelChoice),
       connector: LLMConnector,
     });
     writeResponseChunk(response, {
@@ -355,7 +356,8 @@ async function streamChatWithWorkspace(
     });
     metrics = addChatCostToMetrics(stream.metrics, {
       routingMetadata,
-      workspace,
+      // 成员所选模型的 provider，而不是工作区默认的 provider。
+      workspace: withModelChoice(workspace, modelChoice),
       connector: LLMConnector,
     });
   }

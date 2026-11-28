@@ -1,3 +1,4 @@
+const { llmRequestOptions } = require("../../helpers/modelSelection");
 const { NativeEmbedder } = require("../../EmbeddingEngines/native");
 const {
   LLMPerformanceMonitor,
@@ -133,11 +134,14 @@ class LiteLLM {
   ) {
     const result = await LLMPerformanceMonitor.measureAsyncFunction(
       this.openai.chat.completions
-        .create({
-          model: this.model,
-          messages,
-          ...temperatureParam(temperature),
-        })
+        .create(
+          {
+            model: this.model,
+            messages,
+            ...temperatureParam(temperature),
+          },
+          llmRequestOptions()
+        )
         .catch((e) => {
           throw new Error(e.message);
         })
@@ -170,12 +174,15 @@ class LiteLLM {
     { temperature = this.temperature } = {}
   ) {
     const measuredStreamRequest = await LLMPerformanceMonitor.measureStream({
-      func: this.openai.chat.completions.create({
-        model: this.model,
-        stream: true,
-        messages,
-        ...temperatureParam(temperature),
-      }),
+      func: this.openai.chat.completions.create(
+        {
+          model: this.model,
+          stream: true,
+          messages,
+          ...temperatureParam(temperature),
+        },
+        llmRequestOptions()
+      ),
       messages,
       runPromptTokenCalculation: true,
       modelTag: this.model,

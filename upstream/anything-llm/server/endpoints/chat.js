@@ -16,7 +16,10 @@ const { writeResponseChunk } = require("../utils/helpers/chat/responses");
 const { WorkspaceThread } = require("../models/workspaceThread");
 const { User } = require("../models/user");
 const { getModelTag } = require("./utils");
-const { pickModelOrReject } = require("../utils/helpers/modelSelection");
+const {
+  pickModelOrReject,
+  chatEventModel,
+} = require("../utils/helpers/modelSelection");
 
 function chatEndpoints(app) {
   if (!app) return;
@@ -92,7 +95,7 @@ function chatEndpoints(app) {
           "sent_chat",
           {
             workspaceName: workspace?.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
           },
           user?.id
         );
@@ -207,7 +210,7 @@ function chatEndpoints(app) {
           {
             workspaceName: workspace.name,
             thread: thread.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
           },
           user?.id
         );

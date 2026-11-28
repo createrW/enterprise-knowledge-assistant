@@ -1,3 +1,4 @@
+const { llmRequestOptions } = require("../../helpers/modelSelection");
 const { NativeEmbedder } = require("../../EmbeddingEngines/native");
 const { isAbortError } = require("../../helpers/abortSignals");
 const {
@@ -242,13 +243,16 @@ class GenericOpenAiLLM {
   ) {
     const result = await LLMPerformanceMonitor.measureAsyncFunction(
       this.openai.chat.completions
-        .create({
-          model: this.model,
-          messages,
-          ...temperatureParam(temperature),
-          ...maxTokensParam(this.maxTokens, GenericOpenAiLLM.maxTokensKey()),
-          ...reasoningParams("generic-openai", reasoningEffort),
-        })
+        .create(
+          {
+            model: this.model,
+            messages,
+            ...temperatureParam(temperature),
+            ...maxTokensParam(this.maxTokens, GenericOpenAiLLM.maxTokensKey()),
+            ...reasoningParams("generic-openai", reasoningEffort),
+          },
+          llmRequestOptions()
+        )
         .catch((e) => {
           throw new Error(e.message);
         })
@@ -285,15 +289,18 @@ class GenericOpenAiLLM {
     { temperature = this.temperature, reasoningEffort = null } = {}
   ) {
     const measuredStreamRequest = await LLMPerformanceMonitor.measureStream({
-      func: this.openai.chat.completions.create({
-        model: this.model,
-        stream: true,
-        messages,
-        ...temperatureParam(temperature),
-        ...maxTokensParam(this.maxTokens, GenericOpenAiLLM.maxTokensKey()),
-        ...reasoningParams("generic-openai", reasoningEffort),
-        ...this.#includeStreamOptionsUsage(),
-      }),
+      func: this.openai.chat.completions.create(
+        {
+          model: this.model,
+          stream: true,
+          messages,
+          ...temperatureParam(temperature),
+          ...maxTokensParam(this.maxTokens, GenericOpenAiLLM.maxTokensKey()),
+          ...reasoningParams("generic-openai", reasoningEffort),
+          ...this.#includeStreamOptionsUsage(),
+        },
+        llmRequestOptions()
+      ),
       messages,
       runPromptTokenCalculation: true,
       modelTag: this.model,

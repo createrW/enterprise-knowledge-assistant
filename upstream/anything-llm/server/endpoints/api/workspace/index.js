@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require("uuid");
 const {
   checkModelSettingsUpdate,
   pickModelOrReject,
+  chatEventModel,
 } = require("../../../utils/helpers/modelSelection");
 const { checkMcpSettingsUpdate } = require("../../../utils/MCP/access");
 const { Document } = require("../../../models/documents");
@@ -791,6 +792,7 @@ function apiWorkspaceEndpoints(app) {
           reset,
           modelChoice: picked.choice,
           apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
+          clientResponse: response,
         });
 
         await Telemetry.sendTelemetry("sent_chat", {
@@ -804,7 +806,7 @@ function apiWorkspaceEndpoints(app) {
           "api_sent_chat",
           {
             workspaceName: workspace?.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
           },
           response
         );
@@ -968,7 +970,7 @@ function apiWorkspaceEndpoints(app) {
           "api_sent_chat",
           {
             workspaceName: workspace?.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
           },
           response
         );

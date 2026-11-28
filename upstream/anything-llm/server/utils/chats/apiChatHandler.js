@@ -153,6 +153,7 @@ async function chatSync({
   reset = false,
   modelChoice = null,
   apiKeyPrefix = null,
+  clientResponse = null,
 }) {
   const uuid = uuidv4();
   const chatMode = mode ?? workspace?.chatMode ?? "automatic";
@@ -273,6 +274,8 @@ async function chatSync({
       attachments,
       apiSessionId: sessionId,
     });
+  // 同步对话同样在客户端断开时让模型停止生成（与流式对话一致）。
+  abortConnectorOnClientDisconnect(clientResponse, LLMConnector);
 
   const VectorDb = getVectorDbClass();
   const messageLimit = workspace?.openAiHistory ?? 20;
@@ -467,7 +470,8 @@ async function chatSync({
     });
   const performanceMetrics = addChatCostToMetrics(completionMetrics, {
     routingMetadata,
-    workspace,
+    // 成员所选模型的 provider，而不是工作区默认的 provider。
+    workspace: withModelChoice(workspace, modelChoice),
     connector: LLMConnector,
   });
 
@@ -883,7 +887,8 @@ async function streamChat({
     completeText = textResponse;
     metrics = addChatCostToMetrics(performanceMetrics, {
       routingMetadata,
-      workspace,
+      // 成员所选模型的 provider，而不是工作区默认的 provider。
+      workspace: withModelChoice(workspace, modelChoice),
       connector: LLMConnector,
     });
     writeResponseChunk(response, {
@@ -902,7 +907,8 @@ async function streamChat({
     completeText = await LLMConnector.handleStream(response, stream, { uuid });
     metrics = addChatCostToMetrics(stream.metrics, {
       routingMetadata,
-      workspace,
+      // 成员所选模型的 provider，而不是工作区默认的 provider。
+      workspace: withModelChoice(workspace, modelChoice),
       connector: LLMConnector,
     });
   }

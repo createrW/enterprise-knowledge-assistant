@@ -1,5 +1,8 @@
 const { v4: uuidv4 } = require("uuid");
-const { pickModelOrReject } = require("../../../utils/helpers/modelSelection");
+const {
+  pickModelOrReject,
+  chatEventModel,
+} = require("../../../utils/helpers/modelSelection");
 const { WorkspaceThread } = require("../../../models/workspaceThread");
 const {
   apiAccess,
@@ -436,6 +439,7 @@ function apiWorkspaceThreadEndpoints(app) {
           reset,
           modelChoice: picked.choice,
           apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
+          clientResponse: response,
         });
         await WorkspaceThread.autoRenameThread({
           thread,
@@ -454,7 +458,7 @@ function apiWorkspaceThreadEndpoints(app) {
           "api_sent_chat",
           {
             workspaceName: workspace?.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
             threadName: thread?.name,
             userId: user?.id,
           },
@@ -649,7 +653,7 @@ function apiWorkspaceThreadEndpoints(app) {
           "api_sent_chat",
           {
             workspaceName: workspace?.name,
-            chatModel: workspace?.chatModel || "System Default",
+            ...chatEventModel(workspace, picked.choice),
             threadName: thread?.name,
             userId: user?.id,
           },
