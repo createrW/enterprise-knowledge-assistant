@@ -50,6 +50,30 @@ async function listAllMCPTools(mcp, _meta = undefined) {
   return tools;
 }
 
+/**
+ * 修改 server 时处理凭证重置时间（U6，tools-14）：URL 变了，员工此前保存的凭证
+ * 是给旧地址的，需要重新确认（记下 credentialsResetAt，早于它保存的凭证不再使用）；
+ * URL 没变时沿用已有的重置时间（管理员提交的定义里通常不带这个字段）。
+ * 写成模块级函数：MCPCompatibilityLayer 是单例，子类上的私有成员会在第二次构造时
+ * 重复安装而报错。
+ * @param {object|undefined} previous - 修改前的 server 定义
+ * @param {object} config - 新的 server 定义
+ * @returns {object}
+ */
+function withCredentialReset(previous, config) {
+  if (!config || typeof config !== "object" || Array.isArray(config))
+    return config;
+  const previousReset = previous?.anythingllm?.credentialsResetAt;
+  const urlChanged =
+    typeof previous?.url === "string" && previous.url !== config.url;
+  const resetAt = urlChanged ? new Date().toISOString() : previousReset;
+  if (!resetAt) return config;
+  return {
+    ...config,
+    anythingllm: { ...(config.anythingllm || {}), credentialsResetAt: resetAt },
+  };
+}
+
 class MCPCompatibilityLayer extends MCPHypervisor {
   static _instance;
 
@@ -150,12 +174,18 @@ class MCPCompatibilityLayer extends MCPHypervisor {
                   ...tool.inputSchema,
                 },
                 handler: async function (args = {}) {
+                  // 服务日志与调试输出只出现脱敏后的参数（U6，tools-12）。
+                  const {
+                    redact,
+                    redactText,
+                    maskSecrets,
+                  } = require("../security/redact");
                   aibitat.handlerProps.log(
                     `Executing MCP server: ${name}:${tool.name} with args:`,
-                    args
+                    JSON.stringify(redact(args))
                   );
                   aibitat.introspect(
-                    `Executing MCP server: ${name} with ${JSON.stringify(args, null, 2)}`
+                    `Executing MCP server: ${name} with ${JSON.stringify(maskSecrets(args), null, 2)}`
                   );
                   let outcome;
                   try {
@@ -171,20 +201,23 @@ class MCPCompatibilityLayer extends MCPHypervisor {
                     });
                   } catch (error) {
                     // 与上游一致的最后兜底：工具失败不能结束 agent 的这一轮。
+                    const message = redactText(
+                      error?.message || "An unknown error occurred"
+                    );
                     aibitat.handlerProps.log(
                       `MCP server: ${name}:${tool.name} failed with error:`,
-                      error
+                      message
                     );
-                    return `The tool ${name}:${tool.name} failed with error: ${error?.message || "An unknown error occurred"}`;
+                    return `The tool ${name}:${tool.name} failed with error: ${message}`;
                   }
                   aibitat.handlerProps.log(
                     `MCP server: ${name}:${tool.name} ${outcome.status}`,
-                    outcome.error ?? ""
+                    redactText(outcome.error ?? "")
                   );
                   aibitat.introspect(
                     outcome.status === "succeeded"
                       ? `MCP server: ${name}:${tool.name} completed successfully`
-                      : `MCP server: ${name}:${tool.name} ${outcome.status}: ${outcome.error}`
+                      : `MCP server: ${name}:${tool.name} ${outcome.status}: ${redactText(outcome.error ?? "")}`
                   );
                   return outcome.text;
                 },
@@ -309,9 +342,29 @@ class MCPCompatibilityLayer extends MCPHypervisor {
         error: `MCP server ${name} not found in config file.`,
       };
 
+    // 先删除员工为该 server 保存的凭证：删不掉就不删除 server，否则以后同名的
+    // 新 server 会沿用旧凭证（U6，tools-14）。
+    try {
+      const { UserMcpCredential } = require("../../models/userMcpCredential");
+      await UserMcpCredential.removeForServer(name);
+    } catch (error) {
+      this.log(
+        `Failed to remove credentials of MCP server ${name}:`,
+        error.message
+      );
+      return {
+        success: false,
+        error: `Could not remove the stored credentials of ${name}; the server was not deleted.`,
+      };
+    }
+
     // Removing local configuration must not depend on the server being reachable.
     this.pruneMCPServer(name);
-    this.removeMCPServerFromConfig(name);
+    try {
+      this.removeMCPServerFromConfig(name);
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
 
     delete this.mcps[name];
     delete this.mcpLoadingResults[name];
@@ -342,6 +395,11 @@ class MCPCompatibilityLayer extends MCPHypervisor {
     if (!create && !exists)
       return fail(`MCP server ${name} not found in config file.`);
 
+    if (!create)
+      config = withCredentialReset(
+        this.mcpServerConfigs.find((s) => s.name === name)?.server,
+        config
+      );
     const written = this.writeMCPServerToConfig(name, config);
     if (!written.success) return fail(written.error);
 

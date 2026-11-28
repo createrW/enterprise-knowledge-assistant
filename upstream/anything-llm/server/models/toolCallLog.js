@@ -2,6 +2,12 @@ const prisma = require("../utils/prisma");
 const { toBoundedInt } = require("../utils/http");
 const { ROLES } = require("../utils/middleware/multiUserProtected");
 const { User } = require("./user");
+const {
+  redact,
+  redactText,
+  maskSecrets,
+  truncate,
+} = require("../utils/security/redact");
 
 /**
  * MCP 工具调用的调用记录，调用方为 agent（KTD10）。每次调用最终恰好处于
@@ -19,72 +25,11 @@ const TOOL_CALL_STATUSES = [
   "timeout",
 ];
 
-/** 其值从不存储的参数名。 */
-const SENSITIVE_KEY =
-  /(token|secret|passw(or)?d|authori[sz]ation|api[-_]?key|access[-_]?key|private[-_]?key|credential|cookie)/i;
-const MASK = "********";
-const MAX_VALUE_LENGTH = 200;
 const MAX_PREVIEW_LENGTH = 500;
 const MAX_ERROR_LENGTH = 500;
 const PAGE_SIZE = 50;
-
-function truncate(text, max) {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-/**
- * 存储的参数：疑似敏感的键其值被掩码，自由文本中的凭证
- * 被掩码，过长的字符串和列表被截断，过深的结构
- * 被截去。
- * @param {unknown} value
- * @returns {unknown}
- */
-function redact(value, depth = 0) {
-  if (typeof value === "string")
-    return truncate(redactText(value), MAX_VALUE_LENGTH);
-  if (Array.isArray(value))
-    return value.slice(0, 20).map((item) => redact(item, depth + 1));
-  if (value && typeof value === "object") {
-    if (depth >= 4) return "[…]";
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        SENSITIVE_KEY.test(key) ? MASK : redact(item, depth + 1),
-      ])
-    );
-  }
-  return value;
-}
-
-/**
- * 用于确认展示的参数：凭证的掩码方式与调用记录一致，
- * 但不做任何截断或截去，让用户确认的是
- * 实际将发送的全部其余内容。
- * @param {unknown} value
- * @returns {unknown}
- */
-function maskSecrets(value) {
-  if (typeof value === "string") return redactText(value);
-  if (Array.isArray(value)) return value.map(maskSecrets);
-  if (value && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        SENSITIVE_KEY.test(key) ? MASK : maskSecrets(item),
-      ])
-    );
-  return value;
-}
-
-/** 掩码自由文本（例如错误或结果）中出现的凭证。 */
-function redactText(text = "") {
-  return String(text)
-    .replace(/(bearer\s+)[A-Za-z0-9._~+/-]+=*/gi, `$1${MASK}`)
-    .replace(
-      /((?:token|secret|password|api[-_]?key|credential)["']?\s*[:=]\s*["']?)[^\s"',;)}]+/gi,
-      `$1${MASK}`
-    );
-}
+// 生成预览时最多读取的文本长度：预览只有 500 字，不必解析整份结果（tools-6）。
+const MAX_PREVIEW_SOURCE = 16 * 1024;
 
 /**
  * 工具结果的简短、已脱敏预览：取文本部分，JSON 结果
@@ -94,16 +39,23 @@ function redactText(text = "") {
  */
 function previewOf(result) {
   if (!result) return null;
-  const text = (result.content || [])
-    .filter((part) => part?.type === "text" && part.text)
-    .map((part) => part.text)
-    .join("\n");
+  let text = "";
+  for (const part of result.content || []) {
+    if (part?.type !== "text" || !part.text) continue;
+    text += (text ? "\n" : "") + String(part.text);
+    if (text.length >= MAX_PREVIEW_SOURCE) break;
+  }
   if (!text) return null;
   let shown;
-  try {
-    shown = JSON.stringify(redact(JSON.parse(text)));
-  } catch {
-    shown = redactText(text);
+  if (text.length < MAX_PREVIEW_SOURCE) {
+    try {
+      shown = JSON.stringify(redact(JSON.parse(text)));
+    } catch {
+      shown = redactText(text);
+    }
+  } else {
+    // 超长的结果不做 JSON 解析，只对开头一段脱敏后截断。
+    shown = redactText(text.slice(0, MAX_PREVIEW_SOURCE));
   }
   return truncate(shown, MAX_PREVIEW_LENGTH);
 }

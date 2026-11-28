@@ -34,6 +34,14 @@ function fakeLayer(callTool = jest.fn(async () => okResult)) {
     getCredentialConfig: () => null,
     getReadOnlyTools: () => ["ticket_lookup"],
     getToolCallTimeout: () => 5_000,
+    // 工具调用依据的配置快照（U6）。
+    toolPolicy: () => ({
+      credentialConfig: null,
+      readOnlyTools: ["ticket_lookup"],
+      suppressedTools: [],
+      timeoutMs: 5_000,
+      credentialsResetAt: null,
+    }),
   };
 }
 

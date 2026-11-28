@@ -2,9 +2,79 @@ const { v4: uuidv4 } = require("uuid");
 const { withMCPIdentity } = require("./identity");
 const { authorizeToolCall, credentialHeadersFor } = require("./access");
 const { ToolCallLog } = require("../../models/toolCallLog");
+const { redactText } = require("../security/redact");
 
 /** MCP “请求超时”错误码（McpError / ErrorCode.RequestTimeout）。 */
 const REQUEST_TIMEOUT_CODE = -32001;
+
+/** 工具结果进入模型与调用记录之前的大小上限（字节，默认 256 KB）。 */
+function toolResultMaxBytes() {
+  const value = Number(process.env.TOOL_RESULT_MAX_BYTES);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 256 * 1024;
+}
+
+/** 按 UTF-8 字节截断，不留下被截开的半个字符。 */
+function sliceUtf8(text, maxBytes) {
+  const bytes = Buffer.from(text, "utf8");
+  if (bytes.length <= maxBytes) return text;
+  return bytes
+    .subarray(0, maxBytes)
+    .toString("utf8")
+    .replace(/\uFFFD+$/, "");
+}
+
+/**
+ * 把工具结果限制在上限之内（U6，tools-6）：文本按字节截断，超出上限的其余内容块
+ * 丢弃，并追加一条截断说明，让模型知道结果不完整。没超过上限时原样返回。
+ * @param {object|null} result - MCP CallToolResult
+ * @param {number} [maxBytes]
+ * @returns {object|null}
+ */
+function limitToolResult(result, maxBytes = toolResultMaxBytes()) {
+  if (!result || typeof result !== "object") return result;
+  const parts = Array.isArray(result.content) ? result.content : [];
+  const sizeOf = (part) =>
+    part?.type === "text" && typeof part.text === "string"
+      ? Buffer.byteLength(part.text, "utf8")
+      : Buffer.byteLength(JSON.stringify(part) ?? "", "utf8");
+  const structuredBytes =
+    result.structuredContent === undefined
+      ? 0
+      : Buffer.byteLength(
+          JSON.stringify(result.structuredContent) ?? "",
+          "utf8"
+        );
+  const total =
+    parts.reduce((sum, part) => sum + sizeOf(part), 0) + structuredBytes;
+  if (total <= maxBytes) return result;
+
+  const kept = [];
+  let used = 0;
+  for (const part of parts) {
+    const size = sizeOf(part);
+    if (used + size <= maxBytes) {
+      kept.push(part);
+      used += size;
+      continue;
+    }
+    if (part?.type === "text" && typeof part.text === "string") {
+      const room = maxBytes - used;
+      if (room > 0) kept.push({ ...part, text: sliceUtf8(part.text, room) });
+    }
+    break;
+  }
+  const { structuredContent: _dropped, ...rest } = result;
+  return {
+    ...rest,
+    content: [
+      ...kept,
+      {
+        type: "text",
+        text: `[Tool result truncated: ${total} bytes exceeded the ${maxBytes}-byte limit; the rest was not passed on.]`,
+      },
+    ],
+  };
+}
 
 /** 被标记为错误（`isError`）的 MCP 工具结果的文本。 */
 function errorTextOf(result) {
@@ -102,7 +172,20 @@ async function runMcpToolCall({
   };
 
   let credential;
+  let policy;
   try {
+    // 本次调用依据的配置快照：配置文件缺失或损坏、server 已被删除时一律拒绝（tools-10）。
+    try {
+      policy = layer.toolPolicy(serverName);
+    } catch (error) {
+      return finish({
+        status: "denied",
+        error: error.message,
+        reasonCode: "mcp_config_unavailable",
+        text: `The tool ${label} is not available: ${error.message}`,
+      });
+    }
+
     const access = await authorizeToolCall(invocation, serverName);
     if (!access.allowed)
       return finish({
@@ -112,19 +195,36 @@ async function runMcpToolCall({
         text: `The tool ${label} is not available: ${access.reason}`,
       });
 
+    // 管理员在会话进行中停用了该工具：会话加载时的工具列表已经过时（tools-3）。
+    if (policy.suppressedTools.includes(toolName))
+      return finish({
+        status: "denied",
+        error: `The tool ${label} has been disabled by an administrator.`,
+        reasonCode: "tool_disabled",
+        text: `The tool ${label} has been disabled by an administrator, so it was not run.`,
+      });
+
     credential = await credentialHeadersFor(
-      layer.getCredentialConfig(serverName),
+      policy.credentialConfig,
       userId,
-      serverName
+      serverName,
+      { notBefore: policy.credentialsResetAt }
     );
     if (credential.missing)
       return finish({
         status: "credential_missing",
-        error: `No credential for ${serverName} is configured.`,
-        text: `The tool ${label} needs the user's own credential for ${serverName}, which is not configured. Tell the user to add it in their account settings (Tool credentials) and then try again.`,
+        error: credential.needsReconfirm
+          ? `The credential for ${serverName} must be confirmed again because the server address changed.`
+          : `No credential for ${serverName} is configured.`,
+        reasonCode: credential.needsReconfirm
+          ? "credential_needs_reconfirm"
+          : null,
+        text: credential.needsReconfirm
+          ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again because the server address changed. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
+          : `The tool ${label} needs the user's own credential for ${serverName}, which is not configured. Tell the user to add it in their account settings (Tool credentials) and then try again.`,
       });
 
-    const readOnly = layer.getReadOnlyTools(serverName).includes(toolName);
+    const readOnly = policy.readOnlyTools.includes(toolName);
     if (!readOnly) {
       if (
         channel === "api" ||
@@ -161,7 +261,7 @@ async function runMcpToolCall({
     return finish({
       status: "failed",
       error: message,
-      text: `The tool ${label} failed with error: ${message}`,
+      text: `The tool ${label} failed with error: ${redactText(message)}`,
     });
   }
 
@@ -178,7 +278,7 @@ async function runMcpToolCall({
   showStatus("running");
   const started = Date.now();
   try {
-    const result = await withMCPIdentity(
+    const raw = await withMCPIdentity(
       identity,
       () =>
         mcp.callTool(
@@ -188,10 +288,11 @@ async function runMcpToolCall({
             ...(identity && { _meta: identity._meta }),
           },
           undefined,
-          { timeout: layer.getToolCallTimeout(serverName) }
+          { timeout: policy.timeoutMs }
         ),
       credential.headers
     );
+    const result = limitToolResult(raw);
     const durationMs = Date.now() - started;
     if (result?.isError) {
       const error = errorTextOf(result);
@@ -200,7 +301,7 @@ async function runMcpToolCall({
         error,
         result,
         durationMs,
-        text: `The tool ${label} failed with error: ${error}`,
+        text: `The tool ${label} failed with error: ${redactText(error)}`,
       });
     }
     return finish({
@@ -215,11 +316,11 @@ async function runMcpToolCall({
     return finish({
       status: timedOut ? "timeout" : "failed",
       error: message,
-      timeoutMs: timedOut ? layer.getToolCallTimeout(serverName) : null,
+      timeoutMs: timedOut ? policy.timeoutMs : null,
       durationMs: Date.now() - started,
-      text: `The tool ${label} failed with error: ${message}`,
+      text: `The tool ${label} failed with error: ${redactText(message)}`,
     });
   }
 }
 
-module.exports = { runMcpToolCall };
+module.exports = { runMcpToolCall, limitToolResult };

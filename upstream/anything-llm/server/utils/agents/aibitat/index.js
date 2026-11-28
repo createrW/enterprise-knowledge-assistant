@@ -1093,7 +1093,8 @@ https://docs.anythingllm.com/agent/intelligent-tool-selection
       }
 
       this.handlerProps?.log?.(
-        `[debug]: ${fn.caller} is attempting to call \`${name}\` tool ${JSON.stringify(args, null, 2)}`
+        // 调试输出同样经过统一脱敏：工具参数里可能有凭证（U6，tools-12）。
+        `[debug]: ${fn.caller} is attempting to call \`${name}\` tool ${JSON.stringify(require("../../security/redact").redact(args), null, 2)}`
       );
 
       const result = await fn.handler(args);

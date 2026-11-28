@@ -18,6 +18,17 @@ const {
   identityFetch,
   stripReservedHeaders,
 } = require("../identity");
+const { redactText } = require("../../security/redact");
+
+/** MCP 配置文件缺失或无法解析：与授权相关的读取一律拒绝（U6，tools-10）。 */
+class McpConfigUnavailableError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "McpConfigUnavailableError";
+  }
+}
+
+const RESERVED_HEADER_PREFIX = "x-anythingllm-";
 
 /**
  * @typedef {'stdio' | 'http'} MCPServerTypes
@@ -114,6 +125,7 @@ class MCPHypervisor {
         JSON.stringify({ mcpServers: {} }, null, 2),
         { encoding: "utf8" }
       );
+      this.#invalidateConfigCache();
     }
 
     this.log(`MCP Config File: ${this.mcpServerJSONPath}`);
@@ -123,19 +135,120 @@ class MCPHypervisor {
     console.log(`\x1b[36m[${this.className}]\x1b[0m ${text}`, ...args);
   }
 
+  /** 解析后的配置缓存，按文件的修改时间与大小判断是否仍然有效；写配置时失效。 */
+  #configCache = null;
+
+  #invalidateConfigCache() {
+    this.#configCache = null;
+  }
+
   /**
-   * Get the MCP servers from the JSON file.
-   * @returns { { name: string, server: { command: string, args: string[], env: { [key: string]: string } } }[] } The MCP servers.
+   * 严格读取 MCP 配置（带缓存）。文件缺失、无法解析或没有 mcpServers 对象时抛出
+   * McpConfigUnavailableError，供工具调用默认拒绝。
+   * @returns {{name: string, server: object}[]}
    */
-  get mcpServerConfigs() {
-    const servers = safeJsonParse(
-      fs.readFileSync(this.mcpServerJSONPath, "utf8"),
-      { mcpServers: {} }
-    );
-    return Object.entries(servers.mcpServers).map(([name, server]) => ({
+  readMcpConfigStrict() {
+    let stat;
+    try {
+      stat = fs.statSync(this.mcpServerJSONPath);
+    } catch {
+      throw new McpConfigUnavailableError(
+        "The MCP configuration file is missing."
+      );
+    }
+    const key = `${stat.mtimeMs}:${stat.size}`;
+    if (this.#configCache?.key === key) return this.#configCache.servers;
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(this.mcpServerJSONPath, "utf8"));
+    } catch {
+      throw new McpConfigUnavailableError(
+        "The MCP configuration file cannot be parsed."
+      );
+    }
+    if (
+      !parsed ||
+      typeof parsed.mcpServers !== "object" ||
+      parsed.mcpServers === null ||
+      Array.isArray(parsed.mcpServers)
+    )
+      throw new McpConfigUnavailableError(
+        "The MCP configuration file has no mcpServers object."
+      );
+    const servers = Object.entries(parsed.mcpServers).map(([name, server]) => ({
       name,
       server,
     }));
+    this.#configCache = { key, servers };
+    return servers;
+  }
+
+  /**
+   * 写配置前读取：文件不存在时从空配置开始；文件存在但无法解析时拒绝写入，
+   * 以免一次保存把整份配置覆盖掉。
+   * @returns {{mcpServers: object}}
+   */
+  #readConfigForWrite() {
+    if (!fs.existsSync(this.mcpServerJSONPath)) return { mcpServers: {} };
+    const parsed = safeJsonParse(
+      fs.readFileSync(this.mcpServerJSONPath, "utf8"),
+      null
+    );
+    if (
+      !parsed ||
+      typeof parsed.mcpServers !== "object" ||
+      parsed.mcpServers === null ||
+      Array.isArray(parsed.mcpServers)
+    )
+      throw new Error(
+        "The MCP configuration file cannot be parsed; fix it before saving changes."
+      );
+    return parsed;
+  }
+
+  /**
+   * Get the MCP servers from the JSON file.
+   * 配置不可用时记录并返回空列表（管理界面仍可打开）；授权相关的读取用 toolPolicy。
+   * @returns { { name: string, server: { command: string, args: string[], env: { [key: string]: string } } }[] } The MCP servers.
+   */
+  get mcpServerConfigs() {
+    try {
+      return this.readMcpConfigStrict();
+    } catch (error) {
+      this.log(`MCP config unavailable: ${error.message}`);
+      return [];
+    }
+  }
+
+  /**
+   * 一次工具调用所依据的 server 配置快照（U6）：凭证模式、只读工具、
+   * 已停用的工具、超时与凭证重置时间。配置不可用或该 server 已不在配置中时抛出
+   * McpConfigUnavailableError，调用方记为 denied。
+   * @param {string} serverName
+   */
+  toolPolicy(serverName) {
+    const config = this.readMcpConfigStrict().find(
+      (s) => s.name === serverName
+    );
+    if (!config)
+      throw new McpConfigUnavailableError(
+        `MCP server ${serverName} is no longer configured.`
+      );
+    const options = config.server?.anythingllm ?? {};
+    const list = (value) =>
+      Array.isArray(value)
+        ? value.filter((item) => typeof item === "string")
+        : [];
+    const timeout = Number(options.timeout);
+    const resetAt = Date.parse(options.credentialsResetAt ?? "");
+    return {
+      credentialConfig: credentialConfigOf(config.server),
+      readOnlyTools: list(options.readOnlyTools),
+      suppressedTools: list(options.suppressedTools),
+      timeoutMs:
+        Number.isFinite(timeout) && timeout > 0 ? timeout * 1000 : 60_000,
+      credentialsResetAt: Number.isFinite(resetAt) ? new Date(resetAt) : null,
+    };
   }
 
   /**
@@ -144,11 +257,8 @@ class MCPHypervisor {
    * @returns {boolean} - True if the MCP server was removed, false otherwise
    */
   removeMCPServerFromConfig(name) {
-    const servers = safeJsonParse(
-      fs.readFileSync(this.mcpServerJSONPath, "utf8"),
-      { mcpServers: {} }
-    );
-    if (!servers.mcpServers[name]) return false;
+    const servers = this.#readConfigForWrite();
+    if (!Object.hasOwn(servers.mcpServers, name)) return false;
 
     delete servers.mcpServers[name];
     fs.writeFileSync(
@@ -156,6 +266,7 @@ class MCPHypervisor {
       JSON.stringify(servers, null, 2),
       "utf8"
     );
+    this.#invalidateConfigCache();
     this.log(`MCP server ${name} removed from config file`);
     return true;
   }
@@ -179,16 +290,14 @@ class MCPHypervisor {
         throw new Error("MCP server config must have a command or url.");
       this.#validateServerDefinitionByType(name, server, serverType);
 
-      const servers = safeJsonParse(
-        fs.readFileSync(this.mcpServerJSONPath, "utf8"),
-        { mcpServers: {} }
-      );
+      const servers = this.#readConfigForWrite();
       servers.mcpServers[name] = server;
       fs.writeFileSync(
         this.mcpServerJSONPath,
         JSON.stringify(servers, null, 2),
         "utf8"
       );
+      this.#invalidateConfigCache();
       this.log(`MCP server ${name} written to config file`);
       return { success: true, error: null };
     } catch (error) {
@@ -204,10 +313,12 @@ class MCPHypervisor {
    * @returns {{success: boolean, error: string | null, suppressedTools: string[]}}
    */
   updateSuppressedTools(serverName, toolName, enabled) {
-    const servers = safeJsonParse(
-      fs.readFileSync(this.mcpServerJSONPath, "utf8"),
-      { mcpServers: {} }
-    );
+    let servers;
+    try {
+      servers = this.#readConfigForWrite();
+    } catch (error) {
+      return { success: false, error: error.message, suppressedTools: [] };
+    }
 
     // Own-key check so names like "constructor" don't resolve to Object built-ins.
     if (!Object.prototype.hasOwnProperty.call(servers.mcpServers, serverName)) {
@@ -240,6 +351,7 @@ class MCPHypervisor {
       JSON.stringify(servers, null, 2),
       "utf8"
     );
+    this.#invalidateConfigCache();
 
     this.log(
       `MCP server ${serverName} tool ${toolName} ${enabled ? "enabled" : "suppressed"}`
@@ -497,6 +609,26 @@ class MCPHypervisor {
         throw new Error(
           `MCP server "${name}": per_user credentials need an HTTP (sse or streamable) server`
         );
+      const header = credential.header ?? "Authorization";
+      if (typeof header !== "string" || !/^[A-Za-z0-9-]+$/.test(header))
+        throw new Error(
+          `MCP server "${name}": anythingllm.credential.header must be an HTTP header name (letters, digits and "-")`
+        );
+      // 保留前缀用于本项目转发的身份头，凭证不能冒用（否则可伪造身份）。
+      if (header.toLowerCase().startsWith(RESERVED_HEADER_PREFIX))
+        throw new Error(
+          `MCP server "${name}": anythingllm.credential.header must not use the reserved X-AnythingLLM- prefix`
+        );
+      const scheme = credential.scheme;
+      if (
+        scheme !== undefined &&
+        scheme !== null &&
+        (typeof scheme !== "string" ||
+          !/^[A-Za-z0-9._~+/-]+$/.test(scheme.trim()))
+      )
+        throw new Error(
+          `MCP server "${name}": anythingllm.credential.scheme must be a single word such as "Bearer"`
+        );
     }
 
     if (type === "http") {
@@ -600,9 +732,14 @@ class MCPHypervisor {
     // Add connection event listeners
     transport.onclose = () => this.log(`${name} - Transport closed`);
     transport.onerror = (error) =>
-      this.log(`${name} - Transport error:`, error);
+      this.log(
+        `${name} - Transport error: ${redactText(error?.message || String(error))}`
+      );
+    // 报文正文（工具参数与结果）可能含业务数据与凭证，只记方法名与请求 ID（U6，tools-1）。
     transport.onmessage = (message) =>
-      this.log(`${name} - Transport message:`, message);
+      this.log(
+        `${name} - Transport message: method=${message?.method ?? "-"} id=${message?.id ?? "-"}`
+      );
 
     // Connect and await the connection with a timeout
     this.mcps[name] = mcp;

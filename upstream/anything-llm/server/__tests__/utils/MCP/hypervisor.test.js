@@ -154,3 +154,60 @@ describe("MCPHypervisor server definition parsing & validation", () => {
     expect(results["bad-args"].message).toMatch(/args must be an array/);
   });
 });
+
+describe("MCP transport logging (tools-1)", () => {
+  let storageDir;
+
+  beforeEach(() => {
+    storageDir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-transport-log-"));
+    process.env.STORAGE_DIR = storageDir;
+    MCPHypervisor._instance = undefined;
+  });
+
+  afterEach(() => {
+    MCPHypervisor._instance = undefined;
+    fs.rmSync(storageDir, { recursive: true, force: true });
+    delete process.env.STORAGE_DIR;
+  });
+
+  it("logs only the method and request id of each JSON-RPC message, never its body", async () => {
+    let hypervisor;
+    const sseServer = await startSSETestServer();
+    const port = sseServer.address().port;
+    const lines = [];
+    const logSpy = jest
+      .spyOn(console, "log")
+      .mockImplementation((...args) => lines.push(args.map(String).join(" ")));
+    try {
+      const pluginsDir = path.join(storageDir, "plugins");
+      fs.mkdirSync(pluginsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pluginsDir, "anythingllm_mcp_servers.json"),
+        JSON.stringify({
+          mcpServers: { quiet: { url: `http://localhost:${port}` } },
+        })
+      );
+      hypervisor = new MCPHypervisor();
+      const results = await hypervisor.bootMCPServers();
+      expect(results.quiet.status).toBe("success");
+
+      const transport = lines.filter((line) =>
+        line.includes("Transport message")
+      );
+      expect(transport.length).toBeGreaterThan(0);
+      for (const line of transport) {
+        expect(line).toMatch(/method=\S+ id=\S+/);
+        expect(line).not.toMatch(
+          /jsonrpc|"result"|protocolVersion|\[object Object\]/
+        );
+      }
+    } finally {
+      // 先断开客户端，避免测试结束后 SSE 客户端还在重连并写日志。
+      hypervisor?.pruneMCPServers();
+      logSpy.mockRestore();
+      if (typeof sseServer.closeAllConnections === "function")
+        sseServer.closeAllConnections();
+      sseServer.close();
+    }
+  });
+});

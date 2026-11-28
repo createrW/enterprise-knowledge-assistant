@@ -124,12 +124,33 @@ async function authorizeToolCall(invocation, serverName) {
  *   server 不需要凭证时 headers 为 null；需要凭证但用户尚未配置时 missing 为 true
  *   （此时不得发送该调用）。
  */
-async function credentialHeadersFor(credentialConfig, userId, serverName) {
+async function credentialHeadersFor(
+  credentialConfig,
+  userId,
+  serverName,
+  { notBefore = null } = {}
+) {
   if (!credentialConfig) return { headers: null, missing: false };
   if (!userId) return { headers: null, missing: true };
   const { UserMcpCredential } = require("../../models/userMcpCredential");
-  const secret = await UserMcpCredential.secretFor(userId, serverName);
-  if (!secret) return { headers: null, missing: true };
+  const secret = await UserMcpCredential.secretFor(userId, serverName, {
+    notBefore,
+  });
+  if (!secret) {
+    // server 地址变更后，旧凭证不再发送；区分“没配置”与“需要重新确认”（U6）。
+    const [status] = notBefore
+      ? await UserMcpCredential.statusFor(
+          userId,
+          [serverName],
+          new Map([[serverName, notBefore]])
+        )
+      : [null];
+    return {
+      headers: null,
+      missing: true,
+      needsReconfirm: !!status?.needsReconfirm,
+    };
+  }
   const value = credentialConfig.scheme
     ? `${credentialConfig.scheme} ${secret}`
     : secret;

@@ -26,7 +26,23 @@ function mcpCredentialEndpoints(app) {
         const user = await userFromSession(request, response);
         if (!user) return response.status(200).json({ servers: [] });
         const names = await credentialServersFor(user);
-        const servers = await UserMcpCredential.statusFor(user.id, names);
+        // server 地址变更后，旧凭证标记为需要重新确认（U6）。
+        const MCPCompatibilityLayer = require("../utils/MCP");
+        const layer = new MCPCompatibilityLayer();
+        const resets = new Map();
+        for (const name of names) {
+          try {
+            const resetAt = layer.toolPolicy(name).credentialsResetAt;
+            if (resetAt) resets.set(name, resetAt);
+          } catch {
+            // 配置不可用时没有可比较的时间，按已配置展示；调用时仍会被拒绝
+          }
+        }
+        const servers = await UserMcpCredential.statusFor(
+          user.id,
+          names,
+          resets
+        );
         response.status(200).json({ servers });
       } catch (e) {
         console.error(e.message, e);

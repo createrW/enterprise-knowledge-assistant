@@ -119,8 +119,11 @@ const httpSocket = {
           skillName,
           payload = {},
           description = null,
+          // 与 WebSocket 版一致：会改动外部数据的调用（非只读的 MCP 工具）必须由
+          // 用户逐次确认，不走自动批准与白名单（U6）。
+          requireExplicitApproval = false,
         }) {
-          if (skillIsAutoApproved({ skillName })) {
+          if (!requireExplicitApproval && skillIsAutoApproved({ skillName })) {
             return {
               approved: true,
               message: "Skill is auto-approved.",
@@ -130,10 +133,9 @@ const httpSocket = {
           const {
             AgentSkillWhitelist,
           } = require("../../../../models/agentSkillWhitelist");
-          const isWhitelisted = await AgentSkillWhitelist.isWhitelisted(
-            skillName,
-            null
-          );
+          const isWhitelisted =
+            !requireExplicitApproval &&
+            (await AgentSkillWhitelist.isWhitelisted(skillName, null));
           if (isWhitelisted) {
             console.log(
               chalk.green(`Skill ${skillName} is whitelisted - auto-approved.`)
