@@ -6,6 +6,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
+// 第一个用例要加载 LanceDB 的原生模块并在磁盘上建表：全量并行运行、缓存是冷的时候可能超过默认的 5 秒
+jest.setTimeout(30_000);
+
 const STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "lance-memory-"));
 process.env.STORAGE_DIR = STORAGE_DIR;
 process.env.DOCUMENT_INDEX_EMBED_BATCH_SIZE = "2";
