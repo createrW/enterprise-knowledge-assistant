@@ -706,11 +706,20 @@ describe("websocket plugin toolApprovalAck", () => {
     const { socket, pending, requestId } = await openApproval();
     expect(acksOf(socket)).toEqual([]);
     socket.handleToolApproval(
-      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+      JSON.stringify({
+        type: "toolApprovalResponse",
+        requestId,
+        approved: true,
+      })
     );
     await pending;
     expect(acksOf(socket)).toEqual([
-      { type: "toolApprovalAck", requestId, approved: true, reason: "approved" },
+      {
+        type: "toolApprovalAck",
+        requestId,
+        approved: true,
+        reason: "approved",
+      },
     ]);
   });
 
@@ -746,7 +755,11 @@ describe("websocket plugin toolApprovalAck", () => {
   it("sends no acknowledgement when the connection is no longer open", async () => {
     const { socket, pending, requestId } = await openApproval(3);
     socket.handleToolApproval(
-      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+      JSON.stringify({
+        type: "toolApprovalResponse",
+        requestId,
+        approved: true,
+      })
     );
     await expect(pending).resolves.toMatchObject({ approved: true });
     expect(acksOf(socket)).toEqual([]);
@@ -758,7 +771,11 @@ describe("websocket plugin toolApprovalAck", () => {
       throw new Error("socket closed mid-send");
     });
     socket.handleToolApproval(
-      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+      JSON.stringify({
+        type: "toolApprovalResponse",
+        requestId,
+        approved: true,
+      })
     );
     await expect(pending).resolves.toMatchObject({
       approved: true,

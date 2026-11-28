@@ -1,3 +1,4 @@
+require("../utils/logger")({ service: "bg-worker" }); // 子进程的输出与主进程一致：LOG_FORMAT=json 时为 JSON 行
 const { Document } = require("../models/documents.js");
 const { DocumentSyncQueue } = require("../models/documentSyncQueue.js");
 const { DocumentVectors } = require("../models/vectors.js");

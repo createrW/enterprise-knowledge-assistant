@@ -53,12 +53,15 @@ const {
 } = require("./endpoints/utils/googleAgentSkillEndpoints");
 const { memoryEndpoints } = require("./endpoints/memory");
 const { httpLogger } = require("./middleware/httpLogger");
-const { httpErrorHandler } = require("./utils/http/asyncRoute");
+const { httpErrorHandler, requestIdOf } = require("./utils/http/asyncRoute");
+const { requestIdMiddleware } = require("./utils/observability/requestId");
 const app = express();
 const apiRouter = express.Router();
 const FILE_LIMIT = "3GB";
 const EMBED_BODY_LIMIT = "1mb";
 
+// 关联 ID 挂在最前面（KTD5）：之后的全部中间件、处理函数、日志与审计事件都在同一个请求上下文里
+app.use(requestIdMiddleware);
 // Only log HTTP requests in development mode and if the ENABLE_HTTP_LOGGER environment variable is set to true
 if (
   process.env.NODE_ENV === "development" &&
@@ -87,11 +90,19 @@ app.use(
   })
 );
 app.use((err, request, response, next) => {
+  const requestId = requestIdOf(response);
   if (err?.type === "entity.too.large")
-    return response.status(413).json({ error: "Request payload too large." });
+    return response
+      .status(413)
+      .json({ error: "Request payload too large.", requestId });
   if (err instanceof SyntaxError && "body" in err)
-    return response.status(400).json({ error: "Malformed request body." });
-  if (err) return response.status(400).json({ error: "Invalid request body." });
+    return response
+      .status(400)
+      .json({ error: "Malformed request body.", requestId });
+  if (err)
+    return response
+      .status(400)
+      .json({ error: "Invalid request body.", requestId });
   next();
 });
 

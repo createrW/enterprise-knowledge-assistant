@@ -5,6 +5,7 @@ const {
   logApiAuthRejection,
   presentedKeyPrefix,
 } = require("../security/auditActor");
+const { annotateContext } = require("../observability/requestContext");
 
 /**
  * 通过 bearer API key 认证开发者 API 请求。
@@ -86,6 +87,11 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
   }
 
   response.locals.apiKey = ApiKey.filterFields(apiKey);
+  // 之后的日志带上调用者与 key 前缀（不是 key 本身）
+  annotateContext({
+    userId: response.locals.user?.id ?? null,
+    keyPrefix: apiKey.secretPrefix ?? null,
+  });
   ApiKey.touchLastUsed(apiKey);
   next();
 }

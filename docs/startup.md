@@ -126,6 +126,7 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 | `seed` 提示“拒绝播种” | `CKB_BASE_URL` 指向的不是本项目演示栈。确实要播种其他实例时加 `--allow-target=<主机名>` |
 | `seed` 提示用户“不是播种创建的账号” | 同名账号不是播种创建的（个人简介没有 `[ckb-demo-seed]` 标记），播种不会改动它的口令与状态。演示栈执行 `env/bin/app-reset` 重建即可 |
 | `app-up` 提示启用多用户模式失败 | 脚本已停止 anythingllm，避免留下没有口令的实例。按提示查看日志，排除原因后重新执行 `env/bin/app-up` |
+| 想查某次请求的日志 | 每个响应都带响应头 `X-Request-Id`（错误响应体里的 `requestId` 是同一个值）。应用日志默认是 JSON 行，每行带 `request_id`：`bash -c 'source env/bin/_ckb_env.sh && ckb_app_compose logs --no-log-prefix anythingllm' \| grep <关联 ID>`。需要上游的彩色文本时，启动前设置 `CKB_LOG_FORMAT=text` |
 | jest 的 worker 被 SIGKILL | VM 内存只有 5 GiB，应用栈运行时并行 worker 过多会被终止。加 `--maxWorkers=2`，或先执行 `env/bin/app-down` |
 | 聊天提示工作区不存在 | 员工只能访问本部门的工作区（研发部 `rd`、财务部 `finance`），这是预期行为 |
 | agent 提示缺少工具凭证 | 在账户设置的"工具凭证"中为 `tickets` 设置本人的凭证。演示中只有管理员没有配置 |

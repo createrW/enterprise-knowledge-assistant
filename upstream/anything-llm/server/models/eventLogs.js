@@ -1,8 +1,23 @@
 const prisma = require("../utils/prisma");
+const { currentRequestId } = require("../utils/observability/requestContext");
+
+/**
+ * 审计事件的元数据带上当前请求的关联 ID（KTD5），便于从事件追到同一请求的日志。
+ * 只使用服务端生成的关联 ID，不使用调用方传入的 X-Request-Id；调用方已经写了 requestId 时不覆盖。
+ */
+function withRequestId(metadata) {
+  const requestId = currentRequestId();
+  if (!requestId) return metadata;
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    return metadata.requestId ? metadata : { ...metadata, requestId };
+  }
+  return metadata ? metadata : { requestId };
+}
 
 const EventLogs = {
   logEvent: async function (event, metadata = {}, userId = null) {
     try {
+      metadata = withRequestId(metadata);
       const eventLog = await prisma.event_logs.create({
         data: {
           event,

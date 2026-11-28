@@ -20,6 +20,7 @@
  *   { type: "all_complete", workspaceSlug, embedded, failed }
  */
 
+require("../utils/logger")({ service: "bg-worker" }); // 子进程的输出与主进程一致：LOG_FORMAT=json 时为 JSON 行
 const { v4: uuidv4 } = require("uuid");
 const prisma = require("../utils/prisma");
 const { getVectorDbClass } = require("../utils/helpers");

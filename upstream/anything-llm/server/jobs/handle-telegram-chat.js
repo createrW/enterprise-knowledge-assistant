@@ -1,6 +1,7 @@
 // Suppress deprecated content-type warning when sending files via the Telegram bot API.
 // https://github.com/yagop/node-telegram-bot-api/blob/master/doc/usage.md#file-options-metadata
 process.env.NTBA_FIX_350 = 1;
+require("../utils/logger")({ service: "bg-worker" }); // 子进程的输出与主进程一致：LOG_FORMAT=json 时为 JSON 行
 const TelegramBot = require("node-telegram-bot-api");
 const { log, conclude } = require("./helpers/index.js");
 const { Workspace } = require("../models/workspace");

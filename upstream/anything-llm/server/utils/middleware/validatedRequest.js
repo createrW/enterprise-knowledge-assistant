@@ -3,6 +3,7 @@ const { EncryptionManager } = require("../EncryptionManager");
 const { decodeJWT } = require("../http");
 const { UserMetaCache } = require("../userLocale");
 const { multiUserModeOrReject } = require("../security/multiUserMode");
+const { annotateContext } = require("../observability/requestContext");
 const EncryptionMgr = new EncryptionManager();
 
 /**
@@ -118,6 +119,8 @@ async function validateMultiUserRequest(request, response, next) {
   }
 
   response.locals.user = user;
+  // 之后的日志带上用户 ID
+  annotateContext({ userId: user.id });
   UserMetaCache.setFromRequest(request, user.id);
   next();
 }

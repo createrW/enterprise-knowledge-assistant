@@ -37,7 +37,16 @@ export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
 export CKB_MOCK_A_URL="${CKB_MOCK_A_URL:-http://mock-llm-a:8080}"
 export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
 export CKB_MOCK_MCP_URL="${CKB_MOCK_MCP_URL:-http://mock-mcp:8090}"
-export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
+# 应用日志：devbox 中没有 docker，按关联 ID 搜索日志的用例读取主机侧跟随写入的这个文件
+APP_LOG_REL=".research/_work/e2e-app.log"
+mkdir -p "$CKB_REPO_DIR/.research/_work"
+: >"$CKB_REPO_DIR/$APP_LOG_REL"
+# 9>&- 关闭锁的描述符：跟随进程万一比脚本活得久，也不会一直占着锁
+docker logs -f --tail 0 ckb-anythingllm >>"$CKB_REPO_DIR/$APP_LOG_REL" 2>&1 9>&- &
+LOG_FOLLOWER=$!
+trap 'kill "$LOG_FOLLOWER" 2>/dev/null || true' EXIT
+export CKB_APP_LOG="/workspace/$APP_LOG_REL"
+export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_APP_LOG"
 cd "$CKB_REPO_DIR"
 # 测试共享同一套播种数据，且部分用例会修改数据：按文件名顺序串行执行。
 # 没有给出文件时把 glob 原样交给 node --test 展开。

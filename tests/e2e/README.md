@@ -17,6 +17,7 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重�
 - 一次完整运行约 4 分钟。其中 `61` 的确认超时用例要真实等待 120 秒。
 - 超时：整次运行默认 1800 秒（`CKB_E2E_TIMEOUT_S`），单个测试默认 300000 毫秒（`CKB_E2E_TEST_TIMEOUT_MS`，测试自身声明的 `timeout` 优先）；每个 HTTP 请求默认 60 秒（`scripts/lib/http.mjs`，可按调用传 `timeoutMs`）。
 - `env/bin/e2e` 与其他改动应用栈的脚本互斥，另一个脚本在运行时会以退出码 75 立即失败。
+- devbox 中没有 docker：`env/bin/e2e` 在主机侧把应用容器的日志跟随写入 `.research/_work/e2e-app.log`，测试通过 `CKB_APP_LOG` 读取它，按关联 ID 搜索日志行。
 
 ## 文件与覆盖范围
 
@@ -25,6 +26,8 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重�
 | `00-smoke` | 栈在线、多用户登录、部门可见性、端点 A 回答且 prompt 不含财务部内容 |
 | `10-v1-leak-baseline` | U3 复现的上游缺口：员工的 key 不能列出或读取他部门（修复前为红，修复后为绿） |
 | `12-api-key-binding`、`13-self-service-keys` | API key 绑定用户、代发与自助签发、停用、吊销、级联删除 |
+| `14-malformed-requests` | 畸形请求：从请求体取工作区的 `/v1` 路由收到无法解析或不是对象的请求体时返回 400，进程不会因此退出（用一条保活连接证明前后是同一个进程） |
+| `15-observability` | 关联 ID：网页、`/v1` 与官方 CLI 的请求都带服务端生成的 `X-Request-Id`，并能在应用日志中搜到；调用方传入的 ID 只作为 `client_request_id`；审计事件带关联 ID；agent WebSocket 每个连接一个关联 ID；运行期间的日志都是 JSON 行 |
 | `20-v1-access` | `/v1` 全路由访问分级：成员 404、管理与写操作 403、冒名无效、OpenAI 兼容接口、公开豁免 |
 | `21-cli-parity` | 官方 CLI 与 Web 的权限与 sources 一致（AE3） |
 | `30-indexing` | 后台索引任务、失败重试与手动重试、成员看不到错误详情（AE6） |
