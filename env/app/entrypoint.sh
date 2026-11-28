@@ -28,8 +28,15 @@ run_migrations() {
   cd /app/server
   # 关闭 Prisma CLI 遥测（与上游一致）
   export CHECKPOINT_DISABLE=1
+  # 有待执行的迁移时先生成数据库快照，保留最近 5 份（KTD16）；快照失败就不迁移
+  local snapshot_script
+  snapshot_script="$(dirname "${BASH_SOURCE[0]}")/premigrate-snapshot.cjs"
+  if [ ! -f "$snapshot_script" ]; then
+    log "缺少 ${snapshot_script}：编排没有挂载 env/app 目录（容器按旧配置创建），先执行 env/bin/app-up 重新创建容器（退出码 78）"
+    exit 78
+  fi
   npx prisma generate --schema=./prisma/schema.prisma
-  # [KTD16] 有待执行的迁移时先生成数据库快照：由备份单元加在这里
+  node "$snapshot_script" ./prisma/migrations
   npx prisma migrate deploy --schema=./prisma/schema.prisma
 }
 

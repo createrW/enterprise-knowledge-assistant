@@ -13,6 +13,8 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中 dock
 tests/e2e/lease-conflict.sh         # AE7 的单实例租约：同一存储卷上的第二个实例以 75 退出、持有者崩溃后接管（需要应用栈已启动，约 3 到 4 分钟）
 tests/e2e/entrypoint-supervise.sh   # 入口脚本的信号转发与退出码（替身子进程，不需要应用栈）
 tests/e2e/workspace-delete-during-indexing.sh [delete|v1|admin|reset]   # 索引进行中删除工作区或清空向量库，不留下正文（需要应用栈已启动）
+tests/e2e/backup-restore.sh         # AE8 的备份与恢复（需要应用栈已启动并播种，约 3 分钟）
+tests/e2e/premigrate-snapshot.sh    # 迁移前快照的生成与保留（临时 SQLite 库，不需要应用栈）
 ```
 
 - 测试共享同一套播种数据，部分用例会修改数据，所以按文件名顺序串行执行（`--test-concurrency=1`）。
@@ -43,6 +45,8 @@ tests/e2e/workspace-delete-during-indexing.sh [delete|v1|admin|reset]   # 索引
 | `restart-recovery.sh` | 嵌入进行中 `docker stop`：以 0 退出、耗时明显短于 45 秒的停止宽限；长于 30 秒的尝试留给重启后重新入队，任务完成且没有重复 chunk（AE6）。collector 进程被杀：容器整体退出并由重启策略拉起、重新就绪 |
 | `lease-conflict.sh` | 同一存储卷上的第二个实例等待约一个租约周期后以 75 退出，日志带持有者的实例 ID、主机名与最后心跳，期间第一个实例一直就绪；持有者被 `docker kill` 后再次启动，等旧租约过期后接管（AE7） |
 | `workspace-delete-during-indexing.sh` | 嵌入请求被 mock 延迟期间删除工作区（网页、`/v1`、管理接口三个入口）：尝试结束后 LanceDB 中没有该工作区的表（任何版本都读不出正文）、没有向量缓存；清空向量库（`reset`）：文档不会重新出现、任务以取消结束、没有向量与缓存。LanceDB 由 `lib/lance-inspect.cjs` 在应用容器内检查 |
+| `backup-restore.sh` | 备份后清空应用卷并恢复：文档、聊天、工具调用记录都在，凭证可解密，就绪 200，备份文件 600、目录 700；另一套密钥恢复在停止应用之前以 3 退出、应用与卷都未改动；显式接受后恢复完成、凭证全部无法解密、alice 的工具调用不会以 alice 的凭证到达 mock MCP，换回密钥后恢复可用；没有完成标记或归档被改动的备份以 2 退出；有待执行迁移时启动先生成迁移前快照（AE8） |
+| `premigrate-snapshot.sh` | 迁移前快照：没有待执行迁移时不生成；有时生成（600、目录 700、完整一致）；只保留最近 5 份；没有数据库时什么也不做；写不进去时以非零码退出 |
 | `entrypoint-supervise.sh` | 入口脚本：请求停止时先停服务端、再停 collector，以服务端的退出码退出；任一子进程退出（崩溃、75、SIGKILL、进入监督之前就退出）时停止另一个并以先退出者的退出码退出；停止中再次收到信号立即转发 |
 
 AE 与矩阵每一行对应的测试和最近一次的运行结果，见 [docs/validation/acceptance-report.md](../../docs/validation/acceptance-report.md)。

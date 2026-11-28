@@ -69,7 +69,7 @@ docker run -d --name "$PROBE" --network ckb-net --init --user "$user" \
   -e STORAGE_DIR=/app/server/storage -e LOG_FORMAT=json \
   -v "$volume:/app/server/storage" \
   -v "$REPO_DIR/env/app.env:/app/server/.env:ro" \
-  -v "$REPO_DIR/env/app/entrypoint.sh:/app/ckb/entrypoint.sh:ro" \
+  -v "$REPO_DIR/env/app:/app/ckb:ro" \
   --entrypoint /bin/bash "$image" /app/ckb/entrypoint.sh >/dev/null
 statuses=""
 while [ "$(docker inspect --format '{{.State.Running}}' "$PROBE")" = true ] && [ "$SECONDS" -lt 150 ]; do

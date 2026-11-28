@@ -31,6 +31,8 @@ services:
       - upstream_nm_collector:/workspace/upstream/anything-llm/collector/node_modules
       - upstream_nm_frontend:/workspace/upstream/anything-llm/frontend/node_modules
       - mock_mcp_nm:/workspace/services/mock-mcp/node_modules
+      # 备份卷（KTD16）：env/bin/backup 在一次性容器中写入，devbox 只读查看
+      - backups:/backups:ro
     networks: [ckb-net]
 
 volumes:
@@ -41,6 +43,7 @@ volumes:
   upstream_nm_collector:
   upstream_nm_frontend:
   mock_mcp_nm:
+  backups:
 
 networks:
   ckb-net:

@@ -158,3 +158,28 @@ ckb_wait_app_ready() {
   done
   return 1
 }
+
+# 备份与恢复（KTD16）：打包、校验都在 devbox 镜像的一次性容器中进行，不新增镜像。
+# shellcheck disable=SC2034 # 供 source 本文件的脚本使用
+CKB_APP_CONTAINER=ckb-anythingllm
+# shellcheck disable=SC2034 # 供 source 本文件的脚本使用
+CKB_APP_VOLUME=ckb_app_storage
+CKB_BACKUP_VOLUME=ckb_backups
+CKB_DEVBOX_IMAGE=ckb/devbox:node24
+
+# 一次性容器：不联网、no-new-privileges、以本项目的 uid 运行；其余参数原样传给 docker run
+ckb_oneoff() {
+  docker run --rm -i --network none --security-opt no-new-privileges:true \
+    --user "${CKB_UID:-501}:${CKB_GID:-501}" "$@"
+}
+
+# 备份卷不存在则创建（带 compose 标签，compose 视其为项目自己的卷），并把卷根目录交给本项目的 uid、权限 700
+ckb_ensure_backup_volume() {
+  if ! docker volume inspect "$CKB_BACKUP_VOLUME" >/dev/null 2>&1; then
+    docker volume create --label com.docker.compose.project=ckb \
+      --label com.docker.compose.volume=backups "$CKB_BACKUP_VOLUME" >/dev/null
+  fi
+  docker run --rm --network none --security-opt no-new-privileges:true --user 0 \
+    -v "$CKB_BACKUP_VOLUME:/backups" "$CKB_DEVBOX_IMAGE" \
+    sh -c "chown ${CKB_UID:-501}:${CKB_GID:-501} /backups && chmod 700 /backups"
+}

@@ -37,7 +37,8 @@ services:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
       - ./app.env:/app/server/.env
       - app_storage:/app/server/storage
-      - ./app/entrypoint.sh:/app/ckb/entrypoint.sh:ro
+      # 项目自有的入口脚本与迁移前快照脚本（只读）
+      - ./app:/app/ckb:ro
     ports:
       - "127.0.0.1:13001:3001"
     # 健康检查用就绪检查（KTD8）：数据库、向量库与索引 worker 都正常才算健康

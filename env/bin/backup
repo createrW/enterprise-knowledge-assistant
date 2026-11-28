@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# 备份（U12，KTD16）：停机一致性快照。
+#   停止 anythingllm（优雅停止，释放租约）→ 在一次性容器中打包应用卷（只读挂载）到备份卷 ckb_backups →
+#   无论成败都重新启动应用。
+# 备份内容：数据库、LanceDB、documents、originals、comkey、plugins、assets、push-notifications。
+#   模型文件（models）与向量缓存（vector-cache）可以重建，不进备份；generated-files 是临时产物，也不进备份。
+# 清单 manifest.json：每个文件的哈希、归档的哈希、关键表的行数、最近一次迁移、镜像、嵌入引擎与模型、
+#   密钥指纹（SIG_KEY、SIG_SALT、JWT_SECRET 的 SHA-256 前 16 个十六进制字符，不含原值）。
+# 先写临时目录，校验通过后原子改名，最后写完成标记 COMPLETE（内容为清单的哈希）；没有完成标记的备份不能用于恢复。
+# 备份文件 600、目录 700。备份包含全部部门的明文数据：离机存放前必须加密。
+# 用法：env/bin/backup [--include-secrets]
+#   --include-secrets  把上面三个密钥另写一份 secrets.env（600）。默认不含密钥：恢复时需要原来的 env/app.env
+set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+
+include_secrets=0
+for arg in "$@"; do
+  case "$arg" in
+    --include-secrets) include_secrets=1 ;;
+    *)
+      echo "用法：env/bin/backup [--include-secrets]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+ckb_require_vm
+ckb_lock
+ckb_check_app_env "$CKB_ENV_DIR/app.env"
+
+if ! docker inspect "$CKB_APP_CONTAINER" >/dev/null 2>&1; then
+  echo "没有找到容器 ${CKB_APP_CONTAINER}：先运行 env/bin/app-up" >&2
+  exit 1
+fi
+backup_id="ckb-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+image_id="$(docker inspect --format '{{.Image}}' "$CKB_APP_CONTAINER")"
+was_running="$(docker inspect --format '{{.State.Running}}' "$CKB_APP_CONTAINER")"
+
+restart_app() {
+  local code=$?
+  if [ "$was_running" = true ]; then
+    echo "重新启动 anythingllm..."
+    docker start "$CKB_APP_CONTAINER" >/dev/null || true
+    ckb_wait_app_ready 180 || echo "anythingllm 在 180 秒内没有就绪，查看 docker logs ${CKB_APP_CONTAINER}" >&2
+  fi
+  exit "$code"
+}
+trap restart_app EXIT
+
+ckb_ensure_backup_volume
+if [ "$was_running" = true ]; then
+  echo "停止 anythingllm（冷备份）..."
+  docker stop "$CKB_APP_CONTAINER" >/dev/null
+fi
+
+echo "打包到备份卷 ${CKB_BACKUP_VOLUME}：${backup_id}"
+ckb_oneoff -v "$CKB_APP_VOLUME:/data:ro" -v "$CKB_BACKUP_VOLUME:/backups" \
+  -v "$CKB_ENV_DIR/app.env:/run/ckb/app.env:ro" \
+  -e BACKUP_ID="$backup_id" -e IMAGE_ID="$image_id" -e INCLUDE_SECRETS="$include_secrets" \
+  "$CKB_DEVBOX_IMAGE" bash -s <<'INNER'
+set -euo pipefail
+umask 077
+dest="/backups/$BACKUP_ID"
+tmp="/backups/.tmp-$BACKUP_ID"
+if [ -e "$dest" ]; then
+  echo "备份 $BACKUP_ID 已存在" >&2
+  exit 1
+fi
+cd /data
+if [ ! -f anythingllm.db ]; then
+  echo "应用卷中没有数据库，没有可备份的内容" >&2
+  exit 1
+fi
+rm -rf "$tmp"
+mkdir -m 700 "$tmp"
+items=()
+for p in anythingllm.db anythingllm.db-wal anythingllm.db-shm lancedb documents originals comkey plugins assets push-notifications; do
+  if [ -e "$p" ]; then items+=("$p"); fi
+done
+# 每个文件的哈希：恢复解包后逐一核对
+find "${items[@]}" -type f -print0 | sort -z | xargs -0 -r sha256sum >"$tmp/files.sha256"
+tar -czf "$tmp/storage.tar.gz" "${items[@]}"
+python3 - "$tmp" "${items[@]}" <<'PY'
+import datetime, hashlib, json, os, sqlite3, sys
+tmp, items = sys.argv[1], sys.argv[2:]
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def env_values(path):
+    values = {}
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values
+
+env = env_values("/run/ckb/app.env")
+fingerprints = {k: hashlib.sha256(env[k].encode()).hexdigest()[:16] if env.get(k) else None for k in ("SIG_KEY", "SIG_SALT", "JWT_SECRET")}
+db = sqlite3.connect("file:/data/anythingllm.db?mode=ro", uri=True)
+tables = ["workspaces", "workspace_documents", "document_vectors", "workspace_chats", "tool_call_logs", "user_mcp_credentials", "users", "api_keys"]
+counts = {}
+for t in tables:
+    try:
+        counts[t] = db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
+    except sqlite3.Error:
+        counts[t] = None
+latest = db.execute("SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1").fetchone()
+files_list = os.path.join(tmp, "files.sha256")
+manifest = {
+    "format": "ckb-backup/v1",
+    "id": os.environ["BACKUP_ID"],
+    "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "includes": items,
+    "archive": {"name": "storage.tar.gz", "sha256": sha256_of(os.path.join(tmp, "storage.tar.gz")), "bytes": os.path.getsize(os.path.join(tmp, "storage.tar.gz"))},
+    "files": {"list": "files.sha256", "count": sum(1 for _ in open(files_list)), "sha256": sha256_of(files_list)},
+    "table_counts": counts,
+    "latest_migration": latest[0] if latest else None,
+    "image_id": os.environ.get("IMAGE_ID"),
+    "embedding": {"engine": env.get("EMBEDDING_ENGINE"), "model": env.get("EMBEDDING_MODEL_PREF")},
+    "key_fingerprints": fingerprints,
+    "secrets_included": os.environ.get("INCLUDE_SECRETS") == "1",
+}
+with open(os.path.join(tmp, "manifest.json"), "w", encoding="utf-8") as f:
+    json.dump(manifest, f, ensure_ascii=False, indent=2)
+if manifest["secrets_included"]:
+    with open(os.path.join(tmp, "secrets.env"), "w", encoding="utf-8") as f:
+        for k in ("SIG_KEY", "SIG_SALT", "JWT_SECRET"):
+            if env.get(k):
+                f.write(f'{k}="{env[k]}"\n')
+print(f"已打包 {manifest['files']['count']} 个文件，归档 {manifest['archive']['bytes']} 字节，最近一次迁移 {manifest['latest_migration']}")
+PY
+sync
+mv "$tmp" "$dest"
+sha256sum "$dest/manifest.json" | cut -d' ' -f1 >"$dest/COMPLETE"
+sync
+INNER
+echo "备份完成：${backup_id}（在卷 ${CKB_BACKUP_VOLUME} 中；离机存放前须加密）"

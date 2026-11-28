@@ -90,3 +90,22 @@ key 4 存储的哈希与用保存的明文计算出的 SHA-256 一致（前 16 �
 ```json
 { "keyId": 4, "name": "legacy-ops-key", "previousOwner": "admin", "owner": "alice", "wasLegacyDisabled": true, "assignedBy": "admin" }
 ```
+
+## 步骤六：失败注入与恢复演练（U12）
+
+- 日期：2026-11-28
+- 目的：升级前先备份；升级失败或数据丢失时，能用一条命令恢复到备份时的状态，并由恢复脚本自动确认数据完整、凭证可用。
+- 执行方式：`tests/e2e/backup-restore.sh`（在演示栈上运行，约 3 分钟），以及独立的 `tests/e2e/premigrate-snapshot.sh`、`tests/e2e/backup-verify.sh`。
+
+| 注入的故障 | 操作 | 结果 |
+|---|---|---|
+| 应用卷数据全部丢失 | `env/bin/backup` 之后停止应用并清空应用卷，再 `env/bin/restore <备份 ID>` | 退出码 0。自动校验全部通过：完整性检查 ok；关键表行数与备份时一致；4 份活动文档都有向量，且与 LanceDB 行数一致；2 条工具凭证都能解密；就绪检查 200。备份前研发部与财务部各 2 份文档、alice 在研发部 66 条聊天、33 条工具调用记录，恢复后完全一致，alice 提问能得到带引用的回答 |
+| 用另一套密钥恢复（`SIG_KEY`、`SIG_SALT` 被换掉） | `env/bin/restore <备份 ID>` | 退出码 3，输出写明不一致的是 `SIG_KEY,SIG_SALT`；应用没有被停止或重启，应用卷的数据库哈希不变 |
+| 同上，确认接受凭证无法解密 | `env/bin/restore <备份 ID> --accept-undecryptable-credentials` | 退出码 0，校验报告注明凭证需要重新填写；2 条凭证全部无法解密；alice 经 @agent 查询工单时，mock MCP 没有收到以 alice 的凭证发出的调用。换回原来的密钥再恢复后，凭证全部可用，alice 的调用以本人凭证到达 mock MCP |
+| 备份过程被中断（没有完成标记） | 复制一份备份并删除 `COMPLETE`，再恢复 | 退出码 2，说明备份可能被中断；`env/bin/restore --list` 把它标为“没有完成标记”；应用未被停止 |
+| 备份归档被改动 | 在 `storage.tar.gz` 末尾追加一个字节，再恢复 | 退出码 2，说明哈希不一致；应用未被停止 |
+| 用旧版本的库启动（有待执行的迁移） | 撤掉最近一次迁移（删除 `instance_leases` 表与它的迁移记录）后启动应用 | 入口脚本先生成 `backups/pre-migrate-<时间>-20261127170000_index_job_hardening.db`（文件 600、目录 700），再执行迁移；迁移完成后应用就绪 |
+
+备份文件与目录的权限分别为 600 与 700，默认不含密钥文件。恢复前的内容保留在应用卷的 `.ckb-rollback/<回滚 ID>` 中，校验未通过时用 `env/bin/restore --rollback <回滚 ID>` 放回。
+
+结论：升级前执行 `env/bin/backup`；升级失败时 `env/bin/restore <备份 ID>` 即可回到备份时的状态，恢复脚本会自动确认数据完整与凭证可用。恢复时必须使用备份时的 `env/app.env`（或单独保管的 `secrets.env`），否则工具凭证无法解密。

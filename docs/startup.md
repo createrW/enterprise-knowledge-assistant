@@ -138,6 +138,26 @@ bash -c 'source env/bin/_ckb_env.sh; set -a; source env/ckb.env; set +a; export 
 | 78 | 配置错误：入口脚本发现 `STORAGE_DIR` 未设置（U13 起还包括密钥缺失或过弱） |
 | 137 | 被 SIGKILL 结束（例如内存超过 `CKB_APP_MEM_LIMIT`，或 collector 被杀后入口脚本以它的退出码退出） |
 
+## 备份与恢复
+
+备份是停机一致性快照：`env/bin/backup` 先优雅停止 anythingllm，在一次性容器中把应用卷打包到备份卷 `ckb_backups`，然后重新启动应用（通常十几秒）。
+
+```bash
+env/bin/backup                     # 生成 ckb-backup-<UTC 时间>；默认不含密钥
+env/bin/backup --include-secrets   # 另写一份 secrets.env（SIG_KEY、SIG_SALT、JWT_SECRET，权限 600）
+env/bin/restore --list             # 列出备份（完整 / 没有完成标记）与回滚目录
+env/bin/restore <备份 ID>          # 恢复，见下
+env/bin/restore --rollback <回滚 ID>       # 恢复后的校验未通过时放回原内容
+env/bin/restore --drop-rollback <回滚 ID>  # 确认恢复无误后删除回滚目录
+```
+
+- **内容**：数据库、LanceDB、`documents`、`originals`、`comkey`、`plugins`、`assets`、`push-notifications`。模型文件与向量缓存可以重建，不进备份。
+- **清单**：每个文件的哈希、归档的哈希、关键表的行数、最近一次迁移、镜像、嵌入引擎与模型、密钥指纹（SHA-256 前 16 个十六进制字符，不含原值）。先写临时目录，再原子改名并写完成标记；没有完成标记的备份不能用于恢复。
+- **恢复**：停止应用之前先核对完成标记与哈希（不满足以 2 退出）和密钥指纹（`SIG_KEY` 或 `SIG_SALT` 不同以 3 退出，此时工具凭证将无法解密；确认接受时加 `--accept-undecryptable-credentials`，员工之后需要重新填写凭证）。核对通过后停止应用，把当前内容移到应用卷内的 `.ckb-rollback/<回滚 ID>`，解包并逐一核对文件哈希，启动应用，再自动校验：完整性检查、关键表行数与备份时一致、每个活动文档都有向量且与 LanceDB 行数一致、工具凭证、就绪检查。未通过以 4 退出并给出回滚命令。
+- **迁移前快照**：入口脚本发现有待执行的迁移时，先用 `VACUUM INTO` 把数据库快照到应用卷的 `backups/`，保留最近 5 份；快照失败就不迁移。
+- **安全**：备份文件 600、目录 700。备份包含全部部门的明文数据，离机存放前必须加密；默认不含密钥，恢复时需要原来的 `env/app.env`，或单独保管的 `secrets.env`。
+- 导出到主机目录（例如交给离机加密）：`docker run --rm -v ckb_backups:/backups:ro -v "$PWD/.research/_work:/out" ckb/devbox:node24 tar -C /backups -cf /out/<备份 ID>.tar <备份 ID>`（经 `bash -c 'source env/bin/_ckb_env.sh && ...'` 在本项目的 VM 中执行）。
+
 ## 镜像与产物的固定
 
 - 本项目自有的 Dockerfile（`services/mock-llm`、`services/mock-mcp`、`env/devbox`）与编排里的第三方镜像（Jaeger）都按摘要固定。更新时用 `scripts/image-digest.sh <镜像:标签>` 在 devbox 中查询当前摘要，整体替换 `标签@sha256:...`。
