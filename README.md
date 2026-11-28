@@ -9,7 +9,7 @@
 
 [安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
 
-[![版本 v0.1.1，尚未发布][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![版本 v0.1.1][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
 
 </div>
 
@@ -452,7 +452,7 @@ scripts/verify-patches.sh patches/all.patch
 - 本仓库新增的代码与文档尚未单独声明许可。在声明之前，使用、修改或再分发这部分内容，请先取得作者的同意。
 
 <!-- 徽章：文字固定的静态徽章，不读取任何动态数据 -->
-[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.1%20%E6%9C%AA%E5%8F%91%E5%B8%83-2563eb
+[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.1-2563eb
 [badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
 [badge-db]: https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E5%BA%93-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
