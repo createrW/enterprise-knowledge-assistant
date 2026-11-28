@@ -6,6 +6,7 @@ jest.mock("../../../models/apiKeys", () => ({
   ApiKey: {
     findBySecret: jest.fn(),
     touchLastUsed: jest.fn(),
+    secretPrefix: jest.fn((secret) => String(secret).slice(0, 8)),
     filterFields: jest.fn((apiKey) => {
       const {
         secret: _secret,
@@ -171,5 +172,50 @@ describe("validApiKey middleware", () => {
       expect(response.status).toHaveBeenCalledWith(403);
       expect(ApiKey.findBySecret).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("validApiKey rejection log (identity-13)", () => {
+  let warn;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    SystemSettings.isMultiUserMode.mockResolvedValue(true);
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warn.mockRestore());
+
+  const logged = () => warn.mock.calls.map((call) => call.join(" ")).join("\n");
+
+  it("an unknown key logs its reason and prefix, never the whole key", async () => {
+    setKey(null);
+    await run({ authorization: "Bearer ZZZZZZZ-1234567-ABCDEFG-HIJKLMN" });
+    expect(logged()).toMatch(/"reason":"unknown_key"/);
+    expect(logged()).toMatch(/"keyPrefix":"ZZZZZZZ-"/);
+    expect(logged()).not.toMatch(/1234567-ABCDEFG/);
+  });
+
+  it.each([
+    ["key_without_owner", { userId: null, user: null }],
+    ["owner_suspended", { user: { ...ALICE, suspended: 1 } }],
+    ["legacy_key_unconfirmed", { legacyDisabled: true }],
+  ])(
+    "logs %s with the stored prefix and owner id",
+    async (reason, overrides) => {
+      setKey(keyFixture(overrides));
+      await run();
+      expect(logged()).toMatch(new RegExp(`"reason":"${reason}"`));
+      expect(logged()).toMatch(/"keyPrefix":"ABCDEFG-"/);
+    }
+  );
+
+  it("a missing key logs missing_key", async () => {
+    await run({ authorization: undefined });
+    expect(logged()).toMatch(/"reason":"missing_key"/);
+  });
+
+  it("an accepted key logs nothing", async () => {
+    setKey(keyFixture());
+    await run();
+    expect(warn).not.toHaveBeenCalled();
   });
 });

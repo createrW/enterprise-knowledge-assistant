@@ -83,7 +83,13 @@ describe("POST /v1/workspace/:slug/index-jobs/:id/retry", () => {
     });
     expect(EventLogs.logEvent).toHaveBeenCalledWith(
       "document_index_job_retried",
-      { jobId: 12, docpath: job.docpath, workspaceName: "R&D" },
+      {
+        jobId: 12,
+        docpath: job.docpath,
+        workspaceName: "R&D",
+        via: "api",
+        apiKeyPrefix: null,
+      },
       3
     );
     expect(response.status).toHaveBeenCalledWith(200);

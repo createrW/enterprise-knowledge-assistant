@@ -42,24 +42,26 @@ function userApiKeyEndpoints(app) {
       try {
         const user = await userFromSession(request, response);
         const { name = null } = reqBody(request);
-        const { apiKey, error } = await ApiKey.create({
+        const { apiKey, error, reason } = await ApiKey.create({
           name,
           userId: user.id,
           createdBy: user.id,
         });
-        if (apiKey) {
-          await EventLogs.logEvent(
-            "api_key_created",
-            {
-              createdBy: user.username,
-              owner: user.username,
-              name: apiKey.name,
-            },
-            user.id
-          );
-        }
+        if (!apiKey)
+          return response
+            .status(reason === "internal" ? 500 : 400)
+            .json({ apiKey: null, error });
+        await EventLogs.logEvent(
+          "api_key_created",
+          {
+            createdBy: user.username,
+            owner: user.username,
+            name: apiKey.name,
+          },
+          user.id
+        );
         // 密钥明文仅出现在本次响应中，之后不再显示。
-        response.status(apiKey ? 200 : 500).json({ apiKey, error });
+        response.status(200).json({ apiKey, error: null });
       } catch (e) {
         console.error(e);
         response
@@ -80,10 +82,13 @@ function userApiKeyEndpoints(app) {
         const user = await userFromSession(request, response);
         // 以密钥所有者的身份操作：即使是管理员，在此也只能撤销自己的密钥，
         // 撤销其他人的密钥须使用管理端点。
-        const { success, error } = await ApiKey.revoke(Number(id), {
+        const { success, error, reason } = await ApiKey.revoke(Number(id), {
           id: user.id,
         });
-        if (!success) return response.status(404).json({ success, error });
+        if (!success)
+          return response
+            .status(reason === "not_found" ? 404 : 500)
+            .json({ success, error });
 
         await EventLogs.logEvent(
           "api_key_deleted",

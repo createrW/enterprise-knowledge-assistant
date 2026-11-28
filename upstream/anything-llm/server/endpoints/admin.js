@@ -542,23 +542,28 @@ function adminEndpoints(app) {
             .json({ apiKey: null, error: "User not found." });
         }
 
-        const { apiKey, error } = await ApiKey.create({
+        const { apiKey, error, reason } = await ApiKey.create({
           name,
           userId: owner.id,
           createdBy: user.id,
         });
+        // 创建失败不写“已创建”事件；校验失败返回 400，其余返回通用错误。
+        if (!apiKey)
+          return response
+            .status(reason === "internal" ? 500 : 400)
+            .json({ apiKey: null, error });
         await EventLogs.logEvent(
           "api_key_created",
           {
             createdBy: user?.username,
             owner: owner.username,
-            name: apiKey?.name,
+            name: apiKey.name,
           },
           user?.id
         );
         return response.status(200).json({
           apiKey,
-          error,
+          error: null,
         });
       } catch (e) {
         console.error(e);
@@ -574,14 +579,22 @@ function adminEndpoints(app) {
       try {
         const { id } = request.params;
         if (!id || isNaN(Number(id))) return response.sendStatus(400).end();
-        await ApiKey.delete({ id: Number(id) });
+        // 检查吊销结果：数据库写失败时返回 5xx，不写“已删除”事件。
+        const { success, error, reason } = await ApiKey.revoke(
+          Number(id),
+          response.locals?.user ?? null
+        );
+        if (!success)
+          return response
+            .status(reason === "not_found" ? 404 : 500)
+            .json({ success: false, error });
 
         await EventLogs.logEvent(
           "api_key_deleted",
-          { deletedBy: response.locals?.user?.username },
+          { deletedBy: response.locals?.user?.username, keyId: Number(id) },
           response?.locals?.user?.id
         );
-        return response.status(200).end();
+        return response.status(200).json({ success: true, error: null });
       } catch (e) {
         console.error(e);
         response.sendStatus(500).end();

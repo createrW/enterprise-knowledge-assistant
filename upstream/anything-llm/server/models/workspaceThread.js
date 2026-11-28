@@ -32,6 +32,9 @@ const WorkspaceThread = {
     return slugifyModule(...args);
   },
 
+  /** 自定义 slug 已被占用时的固定文案：不说明占用者在哪个工作区。 */
+  SLUG_UNAVAILABLE: "This thread slug is not available. Choose another slug.",
+
   new: async function (workspace, userId = null, data = {}) {
     try {
       const thread = await prisma.workspace_threads.create({
@@ -46,10 +49,17 @@ const WorkspaceThread = {
         },
       });
 
-      return { thread, message: null };
+      return { thread, message: null, conflict: false };
     } catch (error) {
       console.error(error.message);
-      return { thread: null, message: error.message };
+      // slug 全局唯一：冲突时只返回固定文案，不回传数据库报错（其中含约束名与字段）。
+      if (error?.code === "P2002")
+        return { thread: null, message: this.SLUG_UNAVAILABLE, conflict: true };
+      return {
+        thread: null,
+        message: "Could not create the thread.",
+        conflict: false,
+      };
     }
   },
 

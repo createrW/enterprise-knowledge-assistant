@@ -565,11 +565,15 @@ const System = {
       headers: baseHeaders(),
       body: JSON.stringify(data),
     })
-      .then((res) => {
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
         if (!res.ok) {
-          throw new Error(res.statusText || "Error generating api key.");
+          // 显示服务端给出的原因（例如名称过长、key 数量已达上限）。
+          throw new Error(
+            data?.error || res.statusText || "Error generating api key."
+          );
         }
-        return res.json();
+        return data;
       })
       .catch((e) => {
         console.error(e);

@@ -22,7 +22,7 @@ const {
   visibleThreadsWhere,
 } = require("../../../utils/middleware/apiAccess");
 const { VALID_CHAT_MODE } = require("../../../utils/chats/stream");
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const {
   convertToChatHistory,
   writeResponseChunk,
@@ -111,9 +111,13 @@ function apiWorkspaceEndpoints(app) {
         TTSSelection: process.env.TTS_PROVIDER || "native",
         LLMModel: getModelTag(),
       });
-      await EventLogs.logEvent("api_workspace_created", {
-        workspaceName: workspace?.name || "Unknown Workspace",
-      });
+      await logApiEvent(
+        "api_workspace_created",
+        {
+          workspaceName: workspace?.name || "Unknown Workspace",
+        },
+        response
+      );
       response.status(200).json({ workspace, message });
     } catch (e) {
       console.error(e.message, e);
@@ -286,9 +290,13 @@ function apiWorkspaceEndpoints(app) {
         await Document.delete({ workspaceId: workspaceId });
         await Workspace.delete({ id: workspaceId });
 
-        await EventLogs.logEvent("api_workspace_deleted", {
-          workspaceName: workspace?.name || "Unknown Workspace",
-        });
+        await logApiEvent(
+          "api_workspace_deleted",
+          {
+            workspaceName: workspace?.name || "Unknown Workspace",
+          },
+          response
+        );
         try {
           await VectorDb["delete-namespace"]({ namespace: slug });
         } catch (e) {
@@ -416,7 +424,7 @@ function apiWorkspaceEndpoints(app) {
     }
     #swagger.parameters['limit'] = {
         in: 'query',
-        description: 'Optional number of chat messages to return (default: 100)',
+        description: 'Optional number of chat messages to return (default: 100, at most 1000)',
         required: false,
         type: 'integer'
     }
@@ -470,7 +478,8 @@ function apiWorkspaceEndpoints(app) {
         const workspace = response.locals.workspace;
         const user = apiUser(response);
 
-        const validLimit = toBoundedInt(limit, 100, { min: 1 });
+        // 单次最多返回 1000 条，避免一次请求读出整张对话表。
+        const validLimit = toBoundedInt(limit, 100, { min: 1, max: 1000 });
         const validOrderBy = ["asc", "desc"].includes(orderBy)
           ? orderBy
           : "asc";
@@ -783,10 +792,14 @@ function apiWorkspaceEndpoints(app) {
           VectorDbSelection: process.env.VECTOR_DB || "lancedb",
           TTSSelection: process.env.TTS_PROVIDER || "native",
         });
-        await EventLogs.logEvent("api_sent_chat", {
-          workspaceName: workspace?.name,
-          chatModel: workspace?.chatModel || "System Default",
-        });
+        await logApiEvent(
+          "api_sent_chat",
+          {
+            workspaceName: workspace?.name,
+            chatModel: workspace?.chatModel || "System Default",
+          },
+          response
+        );
         return response.status(200).json({ ...result });
       } catch (e) {
         console.error(e.message, e);
@@ -943,10 +956,14 @@ function apiWorkspaceEndpoints(app) {
           VectorDbSelection: process.env.VECTOR_DB || "lancedb",
           TTSSelection: process.env.TTS_PROVIDER || "native",
         });
-        await EventLogs.logEvent("api_sent_chat", {
-          workspaceName: workspace?.name,
-          chatModel: workspace?.chatModel || "System Default",
-        });
+        await logApiEvent(
+          "api_sent_chat",
+          {
+            workspaceName: workspace?.name,
+            chatModel: workspace?.chatModel || "System Default",
+          },
+          response
+        );
         response.end();
       } catch (e) {
         console.error(e.message, e);

@@ -78,6 +78,8 @@ jest.mock("../../utils/prisma", () => {
           mockDb.api_keys.filter((r) => matches(r, where)).length
       ),
     },
+    // 交互式事务：替身按顺序执行回调，回调里抛错则整体失败。
+    $transaction: jest.fn(async (fn) => fn(require("../../utils/prisma"))),
   };
 });
 
@@ -206,12 +208,14 @@ describe("ApiKey.revoke", () => {
     expect(await ApiKey.revoke(other.id, ALICE)).toEqual({
       success: false,
       error: "API key not found.",
+      reason: "not_found",
     });
     expect(prisma.__db.api_keys.map((k) => k.id)).toContain(other.id);
 
     expect(await ApiKey.revoke(own.id, ALICE)).toEqual({
       success: true,
       error: null,
+      reason: null,
     });
     expect(prisma.__db.api_keys.map((k) => k.id)).not.toContain(own.id);
   });
@@ -332,5 +336,91 @@ describe("listings never expose secret material", () => {
       })
     ).toEqual({ id: 1, name: "k" });
     expect(ApiKey.filterFields(null)).toBeNull();
+  });
+});
+
+describe("ApiKey.create input bounds (identity-10)", () => {
+  it("trims names and treats blank names as unnamed", async () => {
+    const named = await ApiKey.create({ name: "  cli  ", userId: ALICE.id });
+    expect(named.apiKey.name).toBe("cli");
+    const blank = await ApiKey.create({ name: "   ", userId: ALICE.id });
+    expect(blank.apiKey.name).toBeNull();
+  });
+
+  it("accepts 64 characters counted as characters, not bytes", async () => {
+    const name = "研".repeat(64);
+    const { apiKey, error } = await ApiKey.create({ name, userId: ALICE.id });
+    expect(error).toBeNull();
+    expect(apiKey.name).toBe(name);
+  });
+
+  it.each([
+    ["65 characters", "x".repeat(65), /at most 64 characters/],
+    ["control characters", "cli\u0007key", /control characters/],
+    ["a non-text name", 12345, /must be text/],
+  ])("rejects %s without touching the database", async (_label, name, msg) => {
+    const result = await ApiKey.create({ name, userId: ALICE.id });
+    expect(result).toEqual({
+      apiKey: null,
+      error: expect.stringMatching(msg),
+      reason: "invalid_name",
+    });
+    expect(prisma.api_keys.create).not.toHaveBeenCalled();
+  });
+
+  it("allows at most 20 keys per owner and counts each owner separately", async () => {
+    for (let i = 0; i < 20; i++) insertKey({ userId: ALICE.id });
+    insertKey({ userId: BOB.id });
+
+    const refused = await ApiKey.create({ name: "21st", userId: ALICE.id });
+    expect(refused).toEqual({
+      apiKey: null,
+      error: expect.stringMatching(/at most 20 API keys/),
+      reason: "too_many_keys",
+    });
+    expect(
+      prisma.__db.api_keys.filter((k) => k.userId === ALICE.id)
+    ).toHaveLength(20);
+
+    const bob = await ApiKey.create({ name: "bob-2", userId: BOB.id });
+    expect(bob.error).toBeNull();
+  });
+
+  it("applies the same limit to ownerless keys (single-user mode)", async () => {
+    for (let i = 0; i < 20; i++) insertKey({ userId: null });
+    const refused = await ApiKey.create({ name: "one-more" });
+    expect(refused.reason).toBe("too_many_keys");
+  });
+
+  it("counts and inserts inside one transaction", async () => {
+    await ApiKey.create({ name: "cli", userId: ALICE.id });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("database errors return a generic message, never the driver text", async () => {
+    prisma.$transaction.mockRejectedValueOnce(
+      new Error("Invalid `prisma.api_keys.create()` invocation: SQLITE_BUSY")
+    );
+    const result = await ApiKey.create({ name: "cli", userId: ALICE.id });
+    expect(result).toEqual({
+      apiKey: null,
+      error: "Could not create the API key.",
+      reason: "internal",
+    });
+  });
+});
+
+describe("ApiKey.revoke failure reasons (identity-4)", () => {
+  it("database errors return reason internal with a generic message", async () => {
+    const key = insertKey({ userId: ALICE.id });
+    prisma.api_keys.deleteMany.mockRejectedValueOnce(
+      new Error("SQLITE_BUSY: database is locked")
+    );
+    expect(await ApiKey.revoke(key.id, ADMIN)).toEqual({
+      success: false,
+      error: "Could not revoke the API key.",
+      reason: "internal",
+    });
+    expect(prisma.__db.api_keys).toHaveLength(1);
   });
 });

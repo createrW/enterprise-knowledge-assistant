@@ -5,6 +5,7 @@ const {
   simpleSSOEnabled,
 } = require("../../../utils/middleware/simpleSSOEnabled");
 const { apiAccess } = require("../../../utils/middleware/apiAccess");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 
 function apiUserManagementEndpoints(app) {
   if (!app) return;
@@ -108,6 +109,12 @@ function apiUserManagementEndpoints(app) {
 
         const { token, error } = await TemporaryAuthToken.issue(userId);
         if (error) return response.status(500).json({ error: error });
+        // 代发的令牌可以直接以该用户身份登录，属于需要留痕的管理操作。
+        await logApiEvent(
+          "api_user_auth_token_issued",
+          { targetUserId: user.id, targetUsername: user.username },
+          response
+        );
 
         response.status(200).json({
           token: String(token),

@@ -1,4 +1,4 @@
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const { Invite } = require("../../../models/invite");
 const { SystemSettings } = require("../../../models/systemSettings");
 const { User } = require("../../../models/user");
@@ -271,9 +271,13 @@ function apiAdminEndpoints(app) {
         const { id } = request.params;
         const user = await User.get({ id: Number(id) });
         await User.delete({ id: user.id });
-        await EventLogs.logEvent("api_user_deleted", {
-          userName: user.username,
-        });
+        await logApiEvent(
+          "api_user_deleted",
+          {
+            userName: user.username,
+          },
+          response
+        );
         response.status(200).json({ success: true, error: null });
       } catch (e) {
         console.error(e);

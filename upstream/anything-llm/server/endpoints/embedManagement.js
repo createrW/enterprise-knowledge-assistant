@@ -97,7 +97,7 @@ function embedManagementEndpoints(app) {
       try {
         const body = reqBody(request);
         const offset = toBoundedInt(body.offset, 0, { min: 0 });
-        const limit = toBoundedInt(body.limit, 20, { min: 1 });
+        const limit = toBoundedInt(body.limit, 20, { min: 1, max: 1000 });
         const embedChats = await EmbedChats.whereWithEmbedAndWorkspace(
           {},
           limit,

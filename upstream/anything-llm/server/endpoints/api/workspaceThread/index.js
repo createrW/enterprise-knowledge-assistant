@@ -8,7 +8,7 @@ const {
 const { reqBody, multiUserMode } = require("../../../utils/http");
 const { VALID_CHAT_MODE } = require("../../../utils/chats/stream");
 const { Telemetry } = require("../../../models/telemetry");
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const {
   writeResponseChunk,
   convertToChatHistory,
@@ -91,11 +91,15 @@ function apiWorkspaceThreadEndpoints(app) {
           return;
         }
 
-        const { thread, message } = await WorkspaceThread.new(
+        const { thread, message, conflict } = await WorkspaceThread.new(
           workspace,
           owner?.id ?? null,
           { name, slug }
         );
+        if (!thread)
+          return response
+            .status(conflict ? 409 : 500)
+            .json({ thread: null, message });
 
         await Telemetry.sendTelemetry("workspace_thread_created", {
           multiUserMode: multiUserMode(response),
@@ -104,9 +108,13 @@ function apiWorkspaceThreadEndpoints(app) {
           VectorDbSelection: process.env.VECTOR_DB || "lancedb",
           TTSSelection: process.env.TTS_PROVIDER || "native",
         });
-        await EventLogs.logEvent("api_workspace_thread_created", {
-          workspaceName: workspace?.name || "Unknown Workspace",
-        });
+        await logApiEvent(
+          "api_workspace_thread_created",
+          {
+            workspaceName: workspace?.name || "Unknown Workspace",
+          },
+          response
+        );
         response.status(200).json({ thread, message });
       } catch (e) {
         console.error(e.message, e);
@@ -442,12 +450,16 @@ function apiWorkspaceThreadEndpoints(app) {
           TTSSelection: process.env.TTS_PROVIDER || "native",
           LLMModel: getModelTag(),
         });
-        await EventLogs.logEvent("api_sent_chat", {
-          workspaceName: workspace?.name,
-          chatModel: workspace?.chatModel || "System Default",
-          threadName: thread?.name,
-          userId: user?.id,
-        });
+        await logApiEvent(
+          "api_sent_chat",
+          {
+            workspaceName: workspace?.name,
+            chatModel: workspace?.chatModel || "System Default",
+            threadName: thread?.name,
+            userId: user?.id,
+          },
+          response
+        );
         response.status(200).json({ ...result });
       } catch (e) {
         console.error(e.message, e);
@@ -633,12 +645,16 @@ function apiWorkspaceThreadEndpoints(app) {
           TTSSelection: process.env.TTS_PROVIDER || "native",
           LLMModel: getModelTag(),
         });
-        await EventLogs.logEvent("api_sent_chat", {
-          workspaceName: workspace?.name,
-          chatModel: workspace?.chatModel || "System Default",
-          threadName: thread?.name,
-          userId: user?.id,
-        });
+        await logApiEvent(
+          "api_sent_chat",
+          {
+            workspaceName: workspace?.name,
+            chatModel: workspace?.chatModel || "System Default",
+            threadName: thread?.name,
+            userId: user?.id,
+          },
+          response
+        );
         response.end();
       } catch (e) {
         console.error(e.message, e);

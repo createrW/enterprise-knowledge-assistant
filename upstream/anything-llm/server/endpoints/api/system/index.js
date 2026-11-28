@@ -1,4 +1,4 @@
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const { SystemSettings } = require("../../../models/systemSettings");
 const { purgeDocument } = require("../../../utils/files/purgeDocument");
 const { getVectorDbClass } = require("../../../utils/helpers");
@@ -205,9 +205,13 @@ function apiSystemEndpoints(app) {
           type,
           "workspace"
         );
-        await EventLogs.logEvent("exported_chats", {
-          type,
-        });
+        await logApiEvent(
+          "exported_chats",
+          {
+            type,
+          },
+          response
+        );
         response.setHeader("Content-Type", contentType);
         response.status(200).send(data);
       } catch (e) {

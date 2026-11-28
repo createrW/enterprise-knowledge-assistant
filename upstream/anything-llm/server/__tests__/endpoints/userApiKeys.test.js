@@ -100,7 +100,13 @@ jest.mock("../../utils/prisma", () => {
         mockDb.api_keys = mockDb.api_keys.filter((r) => !matches(r, where));
         return { count: before - mockDb.api_keys.length };
       }),
+      count: jest.fn(
+        async ({ where } = {}) =>
+          mockDb.api_keys.filter((r) => matches(r, where)).length
+      ),
     },
+    // ApiKey.create 在交互式事务里计数并插入。
+    $transaction: jest.fn(async (fn) => fn(require("../../utils/prisma"))),
   };
 });
 

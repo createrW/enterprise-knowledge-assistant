@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const { DocumentIndexJob } = require("../../models/documentIndexJob");
 
 function positiveIntFromEnv(name, fallback) {
@@ -377,9 +379,46 @@ async function enqueueEmbeds(workspace, docpaths = [], userId = null) {
  * @param {{replaces: string, file: {filename: string, originalname: string}, userId?: number|null}} params
  * @returns {Promise<{status: number, job?: object, document?: object, error?: string}>}
  */
+/**
+ * 删除还没有交给 collector 的上传文件（multer 已经把它写进 collector 的热目录）。
+ * 交给 collector 之后由 collector 负责清理。
+ * @param {{path?: string, filename?: string}|null|undefined} file
+ */
+async function discardUnprocessedUpload(file) {
+  if (!file?.path || !file?.filename) return;
+  // 只删除 multer 为本次请求生成的那个文件。
+  if (path.basename(file.path) !== file.filename) return;
+  try {
+    await fs.promises.rm(file.path, { force: true });
+  } catch (error) {
+    console.error(
+      "[DocumentIndexWorker] failed to remove an unprocessed upload:",
+      error.message
+    );
+  }
+}
+
 async function enqueueReplacement(
   workspace,
   { replaces, file, userId = null }
+) {
+  // 404、400、409、collector 离线或意外异常时，上传的文件不能留在热目录里。
+  let handedToCollector = false;
+  try {
+    return await queueReplacement(workspace, {
+      replaces,
+      file,
+      userId,
+      onHandOff: () => (handedToCollector = true),
+    });
+  } finally {
+    if (!handedToCollector) await discardUnprocessedUpload(file);
+  }
+}
+
+async function queueReplacement(
+  workspace,
+  { replaces, file, userId, onHandOff }
 ) {
   const { Document } = require("../../models/documents");
   const { CollectorApi } = require("../collectorApi");
@@ -412,6 +451,7 @@ async function enqueueReplacement(
   const Collector = new CollectorApi();
   if (!(await Collector.online()))
     return { status: 500, error: "Document processing API is not online." };
+  onHandOff();
   const { success, reason, documents } = await Collector.processDocument(
     file.filename,
     {},

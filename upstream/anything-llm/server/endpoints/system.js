@@ -1071,15 +1071,19 @@ function systemEndpoints(app) {
         }
 
         const { name = null } = reqBody(request);
-        const { apiKey, error } = await ApiKey.create({ name });
+        const { apiKey, error, reason } = await ApiKey.create({ name });
+        if (!apiKey)
+          return response
+            .status(reason === "internal" ? 500 : 400)
+            .json({ apiKey: null, error });
         await EventLogs.logEvent(
           "api_key_created",
-          { name: apiKey?.name },
+          { name: apiKey.name },
           response?.locals?.user?.id
         );
         return response.status(200).json({
           apiKey,
-          error,
+          error: null,
         });
       } catch (error) {
         console.error(error);
@@ -1103,13 +1107,17 @@ function systemEndpoints(app) {
         const { id } = request.params;
         if (!id || isNaN(Number(id))) return response.sendStatus(400).end();
 
-        await ApiKey.delete({ id: Number(id) });
+        const { success, error, reason } = await ApiKey.revoke(Number(id));
+        if (!success)
+          return response
+            .status(reason === "not_found" ? 404 : 500)
+            .json({ success: false, error });
         await EventLogs.logEvent(
           "api_key_deleted",
-          { deletedBy: response.locals?.user?.username },
+          { deletedBy: response.locals?.user?.username, keyId: Number(id) },
           response?.locals?.user?.id
         );
-        return response.status(200).end();
+        return response.status(200).json({ success: true, error: null });
       } catch (error) {
         console.error(error);
         response.status(500).end();
@@ -1152,7 +1160,7 @@ function systemEndpoints(app) {
       try {
         const body = reqBody(request);
         const offset = toBoundedInt(body.offset, 0, { min: 0 });
-        const limit = toBoundedInt(body.limit, 10, { min: 1 });
+        const limit = toBoundedInt(body.limit, 10, { min: 1, max: 1000 });
         const logs = await EventLogs.whereWithData({}, limit, offset * limit, {
           id: "desc",
         });
@@ -1197,7 +1205,7 @@ function systemEndpoints(app) {
       try {
         const body = reqBody(request);
         const offset = toBoundedInt(body.offset, 0, { min: 0 });
-        const limit = toBoundedInt(body.limit, 20, { min: 1 });
+        const limit = toBoundedInt(body.limit, 20, { min: 1, max: 1000 });
         const chats = await WorkspaceChats.whereWithData(
           {},
           limit,

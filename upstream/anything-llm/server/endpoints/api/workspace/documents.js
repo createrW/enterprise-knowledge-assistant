@@ -10,7 +10,7 @@ const { enqueueReplacement } = require("../../../utils/DocumentIndexWorker");
 const { handleAPIFileUpload } = require("../../../utils/files/multer");
 const { DocumentIndexJob } = require("../../../models/documentIndexJob");
 const { DocumentIndexWorker } = require("../../../utils/DocumentIndexWorker");
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const {
   DOCUMENT_NOT_FOUND,
   canAccessDocument,
@@ -190,14 +190,14 @@ function apiWorkspaceDocumentEndpoints(app) {
         if (!job) return response.status(400).json({ job: null, error });
 
         DocumentIndexWorker.instance().wake();
-        await EventLogs.logEvent(
+        await logApiEvent(
           "document_index_job_retried",
           {
             jobId: job.id,
             docpath: job.docpath,
             workspaceName: workspace.name,
           },
-          apiUser(response)?.id ?? null
+          response
         );
         response.status(200).json({
           job: DocumentIndexJob.present(job, { includeErrors: true }),

@@ -3,6 +3,10 @@ const { validApiKey } = require("./validApiKey");
 const { WorkspaceThread } = require("../../models/workspaceThread");
 const { ROLES } = require("./multiUserProtected");
 const { asyncRoute, HttpError } = require("../http/asyncRoute");
+const {
+  apiAdminAudit,
+  logApiAuthRejection,
+} = require("../security/auditActor");
 
 /**
  * 开发者 API（`/api/v1/*`）的访问级别。
@@ -59,6 +63,10 @@ const apiAdminOnly = withLevel(
   function apiAdminOnly(_request, response, next) {
     if (!response.locals.multiUserMode) return next();
     if (!isAdmin(response.locals.user)) {
+      logApiAuthRejection("admin_required", _request, {
+        keyPrefix: response.locals.apiKey?.secretPrefix,
+        userId: response.locals.user?.id,
+      });
       response.status(403).json({
         error: "This endpoint requires an administrator API key.",
       });
@@ -249,8 +257,8 @@ async function actingApiUser(response, requestedUserId = null) {
 const apiAccess = {
   /** 绑定到活跃用户的任意有效 key。 */
   authenticated: [validApiKey, apiAuthenticated],
-  /** 仅限管理员。 */
-  admin: [validApiKey, apiAdminOnly],
+  /** 仅限管理员；变更请求写带操作者的审计事件（R8）。 */
+  admin: [validApiKey, apiAdminOnly, apiAdminAudit],
   /** 由处理函数把结果限定在调用方工作区内的列表。 */
   member: [validApiKey, apiMemberScoped],
   /** `:slug` 必须是调用方所属的工作区。 */

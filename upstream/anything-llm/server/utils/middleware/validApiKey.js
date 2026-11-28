@@ -1,6 +1,10 @@
 const { ApiKey } = require("../../models/apiKeys");
 const { User } = require("../../models/user");
 const { multiUserModeOrReject } = require("../security/multiUserMode");
+const {
+  logApiAuthRejection,
+  presentedKeyPrefix,
+} = require("../security/auditActor");
 
 /**
  * 通过 bearer API key 认证开发者 API 请求。
@@ -27,6 +31,7 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
   const auth = request.header("Authorization");
   const bearerKey = auth ? auth.split(" ")[1] : null;
   if (!bearerKey) {
+    logApiAuthRejection("missing_key", request);
     response.status(403).json({
       error: "No valid api key found.",
     });
@@ -35,14 +40,24 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
 
   const apiKey = await ApiKey.findBySecret(bearerKey);
   if (!apiKey) {
+    logApiAuthRejection("unknown_key", request, {
+      keyPrefix: presentedKeyPrefix(bearerKey),
+    });
     response.status(403).json({
       error: "No valid api key found.",
     });
     return;
   }
 
+  const rejected = (reason) =>
+    logApiAuthRejection(reason, request, {
+      keyPrefix: apiKey.secretPrefix,
+      userId: apiKey.userId,
+    });
+
   if (multiUserMode) {
     if (!apiKey.userId || !apiKey.user) {
+      rejected("key_without_owner");
       response.status(401).json({
         error:
           "This API key is not associated with a user. Ask an administrator to issue you a new key.",
@@ -51,6 +66,7 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
     }
 
     if (apiKey.user.suspended) {
+      rejected("owner_suspended");
       response.status(401).json({
         error: "User is suspended from system",
       });
@@ -58,6 +74,7 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
     }
 
     if (apiKey.legacyDisabled) {
+      rejected("legacy_key_unconfirmed");
       response.status(401).json({
         error:
           "This API key was created before keys were tied to users and is disabled until an administrator confirms its owner.",

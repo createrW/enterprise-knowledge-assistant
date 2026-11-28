@@ -22,10 +22,45 @@ const USER_FIELDS = {
 };
 const PREFIX_LENGTH = 8;
 const LAST_USED_THROTTLE_MS = 60_000;
+const MAX_NAME_LENGTH = 64;
+const MAX_ACTIVE_KEYS_PER_OWNER = 20;
+// 失败时返回给调用方的通用文案，不外露数据库错误原文。
+const CREATE_FAILED = "Could not create the API key.";
+const REVOKE_FAILED = "Could not revoke the API key.";
+
+class ApiKeyLimitError extends Error {}
 
 const ApiKey = {
   tablename: "api_keys",
   writable: ["name"],
+  MAX_NAME_LENGTH,
+  MAX_ACTIVE_KEYS_PER_OWNER,
+
+  /**
+   * 校验并规范化 key 名称：去掉首尾空白，空名称视为未命名；
+   * 最长 64 个字符（按字符计，不按字节），不允许控制字符。
+   * @param {unknown} name
+   * @returns {{name: string|null, error: string|null}}
+   */
+  normalizeName: function (name) {
+    if (name === null || name === undefined) return { name: null, error: null };
+    if (typeof name !== "string")
+      return { name: null, error: "The key name must be text." };
+    const trimmed = name.trim();
+    if (trimmed.length === 0) return { name: null, error: null };
+    if ([...trimmed].length > MAX_NAME_LENGTH)
+      return {
+        name: null,
+        error: `The key name must be at most ${MAX_NAME_LENGTH} characters.`,
+      };
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(trimmed))
+      return {
+        name: null,
+        error: "The key name must not contain control characters.",
+      };
+    return { name: trimmed, error: null };
+  },
 
   makeSecret: () => {
     const uuidAPIKey = require("uuid-apikey");
@@ -64,33 +99,49 @@ const ApiKey = {
    * 创建归属于 `userId` 的 key。多用户模式下每个 key 必须有所属用户；
    * 单用户模式下创建的 key 没有所属用户。
    * 明文密钥只在本次响应中返回，绝不持久化。
+   * 每个所属用户最多 20 把 key：计数与插入在同一个事务里，
+   * 并发创建时 SQLite 让后写入的事务失败，而不是超过上限。
    * @param {{name?: string|null, userId?: number|null, createdBy?: number|null}} params
-   * @returns {Promise<{apiKey: object|null, error: string|null}>}
+   * @returns {Promise<{apiKey: object|null, error: string|null,
+   *   reason: null|"invalid_name"|"too_many_keys"|"internal"}>}
    */
   create: async function ({
     name = null,
     userId = null,
     createdBy = null,
   } = {}) {
+    const { name: normalizedName, error: nameError } = this.normalizeName(name);
+    if (nameError)
+      return { apiKey: null, error: nameError, reason: "invalid_name" };
+
+    const ownerId = userId ? Number(userId) : null;
     try {
-      const normalizedName =
-        typeof name === "string" && name.trim().length > 0 ? name.trim() : null;
       const secret = this.makeSecret();
-      const apiKey = await prisma.api_keys.create({
-        data: {
-          name: normalizedName,
-          secretHash: this.hashSecret(secret),
-          secretPrefix: this.secretPrefix(secret),
-          userId: userId ? Number(userId) : null,
-          createdBy: createdBy ? Number(createdBy) : null,
-        },
-        select: PUBLIC_FIELDS,
+      const apiKey = await prisma.$transaction(async (tx) => {
+        const owned = await tx.api_keys.count({ where: { userId: ownerId } });
+        if (owned >= MAX_ACTIVE_KEYS_PER_OWNER) throw new ApiKeyLimitError();
+        return await tx.api_keys.create({
+          data: {
+            name: normalizedName,
+            secretHash: this.hashSecret(secret),
+            secretPrefix: this.secretPrefix(secret),
+            userId: ownerId,
+            createdBy: createdBy ? Number(createdBy) : null,
+          },
+          select: PUBLIC_FIELDS,
+        });
       });
 
-      return { apiKey: { ...apiKey, secret }, error: null };
+      return { apiKey: { ...apiKey, secret }, error: null, reason: null };
     } catch (error) {
+      if (error instanceof ApiKeyLimitError)
+        return {
+          apiKey: null,
+          error: `An owner can have at most ${MAX_ACTIVE_KEYS_PER_OWNER} API keys. Revoke an unused key first.`,
+          reason: "too_many_keys",
+        };
       console.error("FAILED TO CREATE API KEY.", error.message);
-      return { apiKey: null, error: error.message };
+      return { apiKey: null, error: CREATE_FAILED, reason: "internal" };
     }
   },
 
@@ -159,18 +210,24 @@ const ApiKey = {
    * 操作者无权触碰的 key 按未找到处理。
    * @param {number} id
    * @param {{id: number, role: string}|null} actor - 单用户模式下为 null
-   * @returns {Promise<{success: boolean, error: string|null}>}
+   * @returns {Promise<{success: boolean, error: string|null,
+   *   reason: null|"not_found"|"internal"}>}
    */
   revoke: async function (id, actor = null) {
     try {
       const where = { id: Number(id) };
       if (actor && actor.role !== ROLES.admin) where.userId = actor.id;
       const { count } = await prisma.api_keys.deleteMany({ where });
-      if (count === 0) return { success: false, error: "API key not found." };
-      return { success: true, error: null };
+      if (count === 0)
+        return {
+          success: false,
+          error: "API key not found.",
+          reason: "not_found",
+        };
+      return { success: true, error: null, reason: null };
     } catch (error) {
       console.error("FAILED TO REVOKE API KEY.", error.message);
-      return { success: false, error: error.message };
+      return { success: false, error: REVOKE_FAILED, reason: "internal" };
     }
   },
 

@@ -12,7 +12,7 @@ const {
   viewLocalFiles,
 } = require("../../../utils/files");
 const { reqBody, safeJsonParse, queryParams } = require("../../../utils/http");
-const { EventLogs } = require("../../../models/eventLogs");
+const { logApiEvent } = require("../../../utils/security/auditActor");
 const { CollectorApi } = require("../../../utils/collectorApi");
 const fs = require("fs");
 const path = require("path");
@@ -170,9 +170,13 @@ function apiDocumentEndpoints(app) {
           `Document ${originalname} uploaded processed and successfully. It is now available in documents.`
         );
         await Telemetry.sendTelemetry("document_uploaded");
-        await EventLogs.logEvent("api_document_uploaded", {
-          documentName: originalname,
-        });
+        await logApiEvent(
+          "api_document_uploaded",
+          {
+            documentName: originalname,
+          },
+          response
+        );
 
         // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
         let jobs = [];
@@ -341,10 +345,14 @@ function apiDocumentEndpoints(app) {
         );
 
         await Telemetry.sendTelemetry("document_uploaded");
-        await EventLogs.logEvent("api_document_uploaded", {
-          documentName: originalname,
-          folder,
-        });
+        await logApiEvent(
+          "api_document_uploaded",
+          {
+            documentName: originalname,
+            folder,
+          },
+          response
+        );
 
         // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
         let jobs = [];
@@ -518,7 +526,7 @@ function apiDocumentEndpoints(app) {
             `Link ${url} uploaded processed and successfully. It is now available in documents.`
           );
           await Telemetry.sendTelemetry("link_uploaded");
-          await EventLogs.logEvent("api_link_uploaded", { link: url });
+          await logApiEvent("api_link_uploaded", { link: url }, response);
           documents.push(...linkDocuments);
         }
 
@@ -705,7 +713,7 @@ function apiDocumentEndpoints(app) {
           `Document created successfully. It is now available in documents.`
         );
         await Telemetry.sendTelemetry("raw_document_uploaded");
-        await EventLogs.logEvent("api_raw_document_uploaded");
+        await logApiEvent("api_raw_document_uploaded", {}, response);
 
         // 嵌入由后台索引任务完成，success 只代表已入队；jobs 供调用方轮询。
         let jobs = [];

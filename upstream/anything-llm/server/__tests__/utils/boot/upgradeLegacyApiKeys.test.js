@@ -22,6 +22,7 @@ jest.mock("../../../utils/prisma", () => {
       // 与真实 prisma 查询一样延迟执行：仅在事务运行时才应用。
       update: jest.fn(({ where, data }) => ({ where, data })),
     },
+    $executeRawUnsafe: jest.fn(async () => 0),
     $transaction: jest.fn(async (operations) => {
       // 全有或全无：先校验每一行都存在，再应用任何变更。
       const rows = operations.map(({ where }) =>
@@ -118,5 +119,55 @@ describe("upgradeLegacyApiKeys", () => {
     expect(await upgradeLegacyApiKeys()).toBe(0);
     expect(JSON.stringify(prisma.__db.api_keys)).toBe(snapshot);
     expect(errorSpy).toHaveBeenCalled();
+  });
+});
+
+describe("upgradeLegacyApiKeys clears plaintext from free pages (migrations-1)", () => {
+  let errorSpy;
+  let logSpy;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+    errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    prisma.__db.api_keys = [
+      {
+        id: 1,
+        secret: "AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD",
+        secretHash: null,
+        secretPrefix: null,
+      },
+    ];
+  });
+  afterEach(() => {
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it("runs VACUUM once after upgrading at least one key", async () => {
+    expect(await upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })).toBe(1);
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledWith("VACUUM");
+  });
+
+  it("does not VACUUM when there is nothing to upgrade", async () => {
+    prisma.__db.api_keys = [];
+    expect(await upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })).toBe(0);
+    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
+  });
+
+  it("does not VACUUM when the upgrade transaction fails", async () => {
+    prisma.$transaction.mockRejectedValueOnce(new Error("database is locked"));
+    expect(await upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })).toBe(0);
+    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
+    expect(errorSpy.mock.calls.flat().join(" ")).toMatch(/stay unusable/);
+  });
+
+  it("retries a busy VACUUM and still reports the upgraded keys when it keeps failing", async () => {
+    prisma.$executeRawUnsafe.mockRejectedValue(new Error("SQLITE_BUSY"));
+    expect(await upgradeLegacyApiKeys({ vacuumRetryDelayMs: 0 })).toBe(1);
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(3);
+    expect(errorSpy.mock.calls.flat().join(" ")).toMatch(/VACUUM failed/);
+    prisma.$executeRawUnsafe.mockReset();
+    prisma.$executeRawUnsafe.mockResolvedValue(0);
   });
 });
