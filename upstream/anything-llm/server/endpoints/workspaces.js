@@ -400,6 +400,9 @@ function workspaceEndpoints(app) {
           return;
         }
 
+        // 先停止该工作区写入向量的任务：否则进行中的尝试会在清空之后重建命名空间、重新登记文档，
+        // 排队中的任务也会把文档加回来
+        await DocumentIndexJob.cancelWritesForWorkspace(workspace.id);
         await DocumentVectors.deleteForWorkspace(workspace.id);
         await Document.delete({ workspaceId: Number(workspace.id) });
 

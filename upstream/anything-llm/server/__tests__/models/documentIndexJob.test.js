@@ -376,6 +376,51 @@ describe("cancellation", () => {
     expect(prisma.__db.docs).toHaveLength(0);
     expect(await DocumentIndexJob.markSucceeded(job.id)).toBe(false);
   });
+
+  // spec-debug：删除工作区时任务行随工作区级联删除。正在进行的尝试据此停下，
+  // 不能把“任务已不存在”当作“没有取消、继续写入”（否则会重建已删除工作区的向量命名空间）
+  it("treats a running job that no longer exists as cancelled, e.g. deleted with its workspace", async () => {
+    await queuedJob();
+    const job = await DocumentIndexJob.claimNext(later(0));
+    expect(await DocumentIndexJob.isCancelRequested(job.id)).toBe(false);
+
+    prisma.__db.jobs = prisma.__db.jobs.filter((j) => j.id !== job.id);
+    expect(await DocumentIndexJob.isCancelRequested(job.id)).toBe(true);
+  });
+
+  // spec-debug：清空工作区的向量库时，该工作区写入向量的任务都要停下，否则进行中的尝试会在清空之后
+  // 重建命名空间、重新登记文档，排队中的任务也会把文档加回来。清理任务保留（还要改写已存引用为墓碑）。
+  it("stops every vector-writing job of a workspace when its vectors are reset, keeping purges and other workspaces", async () => {
+    await queuedJob("a.json");
+    await queuedJob("b.json");
+    const running = await DocumentIndexJob.claimNext(later(0)); // a.json
+    const purge = await DocumentIndexJob.enqueuePurge({
+      workspaceId: WS,
+      docpath: "gone.json",
+      targetDocId: "d",
+    });
+    const { job: elsewhere } = await DocumentIndexJob.enqueue({
+      workspaceId: WS + 1,
+      docpath: "a.json",
+    });
+    const find = (id) => prisma.__db.jobs.find((j) => j.id === id);
+
+    expect(await DocumentIndexJob.cancelWritesForWorkspace(WS)).toEqual({
+      cancelled: 1,
+      flagged: 1,
+    });
+    expect(find(running.id).cancelRequested).toBe(true);
+    expect(await DocumentIndexJob.isCancelRequested(running.id)).toBe(true);
+    expect(prisma.__db.jobs.find((j) => j.docpath === "b.json")).toMatchObject({
+      status: "cancelled",
+      lastError: "Workspace vectors were reset.",
+    });
+    expect(find(purge.id).status).toBe("queued");
+    expect(find(elsewhere.id)).toMatchObject({
+      status: "queued",
+      cancelRequested: false,
+    });
+  });
 });
 
 describe("restart recovery and manual retry", () => {

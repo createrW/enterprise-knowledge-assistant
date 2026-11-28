@@ -327,6 +327,35 @@ const DocumentIndexJob = {
   },
 
   /**
+   * 清空工作区的向量库时，停止该工作区全部写入向量的任务：排队中的 embed、replace 直接取消，
+   * 运行中的置取消标记（尝试在下一个检查点停下，不再写入向量、不再登记文档）。
+   * purge 任务保留：它们还要把已存聊天引用改写为墓碑。
+   * 先取消排队中的再标记运行中的：两条更新之间被认领的任务已是 processing，由第二条标记。
+   * @param {number} workspaceId
+   * @returns {Promise<{cancelled: number, flagged: number}>}
+   */
+  cancelWritesForWorkspace: async function (workspaceId) {
+    const where = {
+      workspaceId: Number(workspaceId),
+      operation: { in: [this.operations.embed, this.operations.replace] },
+    };
+    const now = new Date();
+    const cancelled = await prisma.document_index_jobs.updateMany({
+      where: { ...where, status: this.statuses.queued },
+      data: {
+        status: this.statuses.cancelled,
+        lastError: "Workspace vectors were reset.",
+        lastUpdatedAt: now,
+      },
+    });
+    const flagged = await prisma.document_index_jobs.updateMany({
+      where: { ...where, status: this.statuses.processing },
+      data: { cancelRequested: true, lastUpdatedAt: now },
+    });
+    return { cancelled: cancelled.count, flagged: flagged.count };
+  },
+
+  /**
    * 取消仍在队列中等待的嵌入任务（尚未开始）。
    * @returns {Promise<{cancelled: number}>}
    */
@@ -546,13 +575,19 @@ const DocumentIndexJob = {
     return prisma.document_index_jobs.findFirst({ where: clause });
   },
 
-  /** 任务是否被要求停止（其文档已被移除）。 */
+  /**
+   * 进行中的尝试是否应当停下：任务被请求取消，或任务已不存在。
+   * 删除工作区会级联删除它的任务行；把“任务不存在”当作“没有取消”，尝试就会在工作区删除之后
+   * 继续写入，重建已删除工作区的向量命名空间并写入文档正文（LanceDB 的删除只是标记，旧版本中仍可读出）。
+   * @param {number} id
+   * @returns {Promise<boolean>}
+   */
   isCancelRequested: async function (id) {
     const job = await prisma.document_index_jobs.findUnique({
       where: { id },
       select: { cancelRequested: true },
     });
-    return !!job?.cancelRequested;
+    return !job || job.cancelRequested === true;
   },
 
   /** 工作区是否仍有排队中或运行中的任务。 */
