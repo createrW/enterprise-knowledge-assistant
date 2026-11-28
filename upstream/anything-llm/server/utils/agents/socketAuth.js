@@ -1,7 +1,7 @@
-const { SystemSettings } = require("../../models/systemSettings");
 const { User } = require("../../models/user");
 const { decodeJWT } = require("../http");
 const { singleUserTokenValid } = require("../middleware/validatedRequest");
+const { readMultiUserModeStrict } = require("../security/multiUserMode");
 
 /**
  * web 应用打开 agent socket 时首先提供的 subprotocol；
@@ -35,7 +35,18 @@ function offeredSessionToken(request) {
  */
 async function socketMayJoin(request, invocation) {
   const token = offeredSessionToken(request);
-  if (!(await SystemSettings.isMultiUserMode())) {
+  let multiUserMode;
+  try {
+    multiUserMode = await readMultiUserModeStrict();
+  } catch (error) {
+    // 无法确定是否处于多用户模式时拒绝握手，不回落为单用户语义（KTD4）。
+    console.error(
+      "[agent-socket] multi-user mode unavailable, socket refused:",
+      error.cause?.message || error.message
+    );
+    return false;
+  }
+  if (!multiUserMode) {
     // 与 validatedRequest 一致：没有密码（或处于 development）则没有会话。
     if (
       process.env.NODE_ENV === "development" ||

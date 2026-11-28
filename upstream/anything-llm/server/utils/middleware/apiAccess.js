@@ -2,6 +2,7 @@ const { Workspace } = require("../../models/workspace");
 const { validApiKey } = require("./validApiKey");
 const { WorkspaceThread } = require("../../models/workspaceThread");
 const { ROLES } = require("./multiUserProtected");
+const { asyncRoute, HttpError } = require("../http/asyncRoute");
 
 /**
  * 开发者 API（`/api/v1/*`）的访问级别。
@@ -93,22 +94,79 @@ const apiSelfScoped = withLevel(
   }
 );
 
+const MALFORMED_BODY = "Request body must be a JSON object.";
+
+/**
+ * 解析后的 JSON 请求体。`text/plain` 正文按 JSON 解析（与 `reqBody` 一致）；
+ * 无法解析或不是对象时抛出 400，而不是让异步中间件抛出未处理的拒绝。
+ * @param {import("express").Request} request
+ * @returns {object}
+ */
+function jsonObjectBody(request) {
+  let body = request.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      throw new HttpError(400, MALFORMED_BODY);
+    }
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new HttpError(400, MALFORMED_BODY);
+  return body;
+}
+
+/**
+ * 从 JSON 请求体的某个字段取工作区 slug，供 `apiAccess.workspaceBy` 使用。
+ * @param {string} field
+ * @returns {(request: import("express").Request) => any}
+ */
+function jsonBodyField(field) {
+  const getSlug = (request) => jsonObjectBody(request)[field];
+  Object.defineProperty(getSlug, "bodyField", { value: field });
+  return getSlug;
+}
+
+const slugFromParams = (request) => request.params.slug;
+Object.defineProperty(slugFromParams, "paramName", { value: "slug" });
+
+function slugOf(getSlug, request) {
+  try {
+    return getSlug(request);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    // 取值函数只读取请求本身，抛错说明请求不是预期的形状。
+    throw new HttpError(400, "Malformed request.");
+  }
+}
+
 /**
  * 解析请求所指向的工作区，并要求调用方是其成员。不存在的工作区和调用方不属于
  * 的工作区都返回 404，使响应不会泄露哪些工作区存在。
+ * 请求形状不对返回 400，其余异常交给统一错误处理（KTD3）。
  * @param {(request: import("express").Request) => string|null} [getSlug]
  */
-function apiWorkspaceMember(getSlug = (request) => request.params.slug) {
-  return withLevel(
+function apiWorkspaceMember(getSlug = slugFromParams) {
+  const middleware = withLevel(
     API_ACCESS_LEVELS.member,
-    async function apiWorkspaceMember(request, response, next) {
-      const slug = getSlug(request);
+    asyncRoute(async function apiWorkspaceMember(request, response, next) {
+      const slug = slugOf(getSlug, request);
       const workspace = await findWorkspaceForApiUser(response, slug);
       if (!workspace) return notFound(response, `Workspace ${slug} not found.`);
       response.locals.workspace = workspace;
       next();
-    }
+    })
   );
+  // 路由测试据此确认 slug 只来自路由参数或经 jsonBodyField 校验的请求体。
+  if (getSlug.paramName)
+    Object.defineProperty(middleware, "slugParam", {
+      value: getSlug.paramName,
+    });
+  if (getSlug.bodyField)
+    Object.defineProperty(middleware, "slugBodyField", {
+      value: getSlug.bodyField,
+    });
+  return middleware;
 }
 
 /**
@@ -117,7 +175,7 @@ function apiWorkspaceMember(getSlug = (request) => request.params.slug) {
  */
 const apiThreadOwner = withLevel(
   API_ACCESS_LEVELS.self,
-  async function apiThreadOwner(request, response, next) {
+  asyncRoute(async function apiThreadOwner(request, response, next) {
     const { slug, threadSlug } = request.params;
     const workspace = await findWorkspaceForApiUser(response, slug);
     if (!workspace) return notFound(response, `Workspace ${slug} not found.`);
@@ -133,7 +191,7 @@ const apiThreadOwner = withLevel(
     response.locals.workspace = workspace;
     response.locals.thread = thread;
     next();
-  }
+  })
 );
 
 /**
@@ -217,6 +275,8 @@ module.exports = {
   actingApiUser,
   apiUser,
   isAdmin,
+  jsonBodyField,
+  jsonObjectBody,
   memberWorkspaceWhere,
   visibleThreadsWhere,
 };

@@ -1,16 +1,28 @@
-const { SystemSettings } = require("../../models/systemSettings");
 const { User } = require("../../models/user");
 const { EncryptionManager } = require("../EncryptionManager");
 const { decodeJWT } = require("../http");
 const { UserMetaCache } = require("../userLocale");
+const { multiUserModeOrReject } = require("../security/multiUserMode");
 const EncryptionMgr = new EncryptionManager();
 
+/**
+ * 网页会话鉴权。无法读取是否处于多用户模式时返回 503，
+ * 不回落为单用户语义（KTD4）；其余意外异常交给统一错误处理（KTD3）。
+ */
 async function validatedRequest(request, response, next) {
-  const multiUserMode = await SystemSettings.isMultiUserMode();
+  const multiUserMode = await multiUserModeOrReject(response);
+  if (multiUserMode === null) return;
   response.locals.multiUserMode = multiUserMode;
-  if (multiUserMode)
-    return await validateMultiUserRequest(request, response, next);
+  try {
+    if (multiUserMode)
+      return await validateMultiUserRequest(request, response, next);
+    return validateSingleUserRequest(request, response, next);
+  } catch (error) {
+    next(error);
+  }
+}
 
+function validateSingleUserRequest(request, response, next) {
   // When in development passthrough auth token for ease of development.
   // Or if the user simply did not set an Auth token or JWT Secret
   if (

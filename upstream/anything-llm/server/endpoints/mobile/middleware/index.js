@@ -1,6 +1,8 @@
 const { MobileDevice } = require("../../../models/mobileDevice");
-const { SystemSettings } = require("../../../models/systemSettings");
 const { User } = require("../../../models/user");
+const {
+  multiUserModeOrReject,
+} = require("../../../utils/security/multiUserMode");
 
 /**
  * Validates the device id from the request headers by checking if the device
@@ -58,6 +60,11 @@ async function validRegistrationToken(request, response, next) {
         .status(400)
         .json({ error: "Registration token is required" });
 
+    // 先读取是否处于多用户模式，再消耗一次性令牌：读取失败时返回 503，
+    // 不回落为单用户语义（KTD4），令牌也不会被白白消耗。
+    const multiUserMode = await multiUserModeOrReject(response);
+    if (multiUserMode === null) return;
+
     const tempTokenData = MobileDevice.tempToken(tempToken);
     if (!tempTokenData)
       return response
@@ -67,7 +74,6 @@ async function validRegistrationToken(request, response, next) {
     // If in multi-user mode, we need to validate the user id
     // associated exists, is not banned and then associate with locals so we can reuse it later.
     // If not in multi-user mode then simply having a valid token is enough.
-    const multiUserMode = await SystemSettings.isMultiUserMode();
     if (multiUserMode) {
       if (!tempTokenData.userId)
         return response

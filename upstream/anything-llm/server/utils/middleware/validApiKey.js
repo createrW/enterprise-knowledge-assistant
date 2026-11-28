@@ -1,6 +1,6 @@
 const { ApiKey } = require("../../models/apiKeys");
-const { SystemSettings } = require("../../models/systemSettings");
 const { User } = require("../../models/user");
+const { multiUserModeOrReject } = require("../security/multiUserMode");
 
 /**
  * 通过 bearer API key 认证开发者 API 请求。
@@ -10,11 +10,20 @@ const { User } = require("../../models/user");
  * 或该 key 是所属用户尚未经管理员确认的旧 key 时，返回 401 拒绝。
  * 未知或已撤销的 key 仍返回 403。
  * 单用户模式行为不变：任何有效 key 都被接受。
+ * 无法读取是否处于多用户模式时返回 503，不回落为单用户语义（KTD4）。
  */
 async function validApiKey(request, response, next) {
-  const multiUserMode = await SystemSettings.isMultiUserMode();
+  const multiUserMode = await multiUserModeOrReject(response);
+  if (multiUserMode === null) return;
   response.locals.multiUserMode = multiUserMode;
+  try {
+    await authenticateApiKey(request, response, next, multiUserMode);
+  } catch (error) {
+    next(error);
+  }
+}
 
+async function authenticateApiKey(request, response, next, multiUserMode) {
   const auth = request.header("Authorization");
   const bearerKey = auth ? auth.split(" ")[1] : null;
   if (!bearerKey) {

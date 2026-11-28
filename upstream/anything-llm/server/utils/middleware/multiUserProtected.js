@@ -1,5 +1,6 @@
 const { SystemSettings } = require("../../models/systemSettings");
 const { userFromSession } = require("../http");
+const { multiUserModeOrReject } = require("../security/multiUserMode");
 const ROLES = {
   all: "<all>",
   admin: "admin",
@@ -14,10 +15,22 @@ const DEFAULT_ROLES = [ROLES.admin, ROLES.admin];
  * @returns {function}
  */
 async function isSingleUserMode(_request, response, next) {
-  const multiUserMode = await SystemSettings.isMultiUserMode();
+  // 读取失败时不能当成单用户模式放行（KTD4）。
+  const multiUserMode = await multiUserModeOrReject(response);
+  if (multiUserMode === null) return;
   if (multiUserMode) return response.sendStatus(401).end();
   next();
   return;
+}
+
+/**
+ * 角色中间件用的多用户模式：优先用前面的鉴权中间件已经读到的值；
+ * 需要重新读取且读取失败时已响应 503，返回 null（KTD4）。
+ */
+async function roleCheckMultiUserMode(response) {
+  if (response.locals?.multiUserMode != null)
+    return response.locals.multiUserMode;
+  return await multiUserModeOrReject(response);
 }
 
 /**
@@ -34,13 +47,17 @@ function strictMultiUserRoleValid(allowedRoles = DEFAULT_ROLES) {
       return;
     }
 
-    const multiUserMode =
-      response.locals?.multiUserMode ??
-      (await SystemSettings.isMultiUserMode());
+    const multiUserMode = await roleCheckMultiUserMode(response);
+    if (multiUserMode === null) return;
     if (!multiUserMode) return response.sendStatus(401).end();
 
-    const user =
-      response.locals?.user ?? (await userFromSession(request, response));
+    let user;
+    try {
+      user =
+        response.locals?.user ?? (await userFromSession(request, response));
+    } catch (error) {
+      return next(error);
+    }
     if (allowedRoles.includes(user?.role)) {
       next();
       return;
@@ -65,16 +82,20 @@ function flexUserRoleValid(allowedRoles = DEFAULT_ROLES) {
     }
 
     // Bypass if not in multi-user mode
-    const multiUserMode =
-      response.locals?.multiUserMode ??
-      (await SystemSettings.isMultiUserMode());
+    const multiUserMode = await roleCheckMultiUserMode(response);
+    if (multiUserMode === null) return;
     if (!multiUserMode) {
       next();
       return;
     }
 
-    const user =
-      response.locals?.user ?? (await userFromSession(request, response));
+    let user;
+    try {
+      user =
+        response.locals?.user ?? (await userFromSession(request, response));
+    } catch (error) {
+      return next(error);
+    }
     if (allowedRoles.includes(user?.role)) {
       next();
       return;

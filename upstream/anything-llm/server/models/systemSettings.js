@@ -767,7 +767,17 @@ const SystemSettings = {
     }
   },
 
-  isMultiUserMode: async function () {
+  /**
+   * @param {{failClosed?: boolean}} [options] failClosed：数据库读取失败时抛出，
+   *   而不是当成单用户模式（鉴权路径使用，见 utils/security/multiUserMode.js）。
+   */
+  isMultiUserMode: async function ({ failClosed = false } = {}) {
+    if (failClosed) {
+      const setting = await prisma.system_settings.findFirst({
+        where: { label: "multi_user_mode" },
+      });
+      return setting?.value === "true";
+    }
     try {
       const setting = await this.get({ label: "multi_user_mode" });
       return setting?.value === "true";

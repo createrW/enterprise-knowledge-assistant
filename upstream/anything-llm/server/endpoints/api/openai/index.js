@@ -7,6 +7,7 @@ const { reqBody } = require("../../../utils/http");
 const {
   apiAccess,
   apiUser,
+  jsonBodyField,
   memberWorkspaceWhere,
 } = require("../../../utils/middleware/apiAccess");
 const { EventLogs } = require("../../../models/eventLogs");
@@ -79,7 +80,7 @@ function apiOpenAICompatibleEndpoints(app) {
 
   app.post(
     "/v1/openai/chat/completions",
-    apiAccess.workspaceBy((request) => reqBody(request).model),
+    apiAccess.workspaceBy(jsonBodyField("model")),
     async (request, response) => {
       /*
       #swagger.tags = ['OpenAI Compatible Endpoints']

@@ -1,12 +1,14 @@
 const {
   BrowserExtensionApiKey,
 } = require("../../models/browserExtensionApiKey");
-const { SystemSettings } = require("../../models/systemSettings");
 const { User } = require("../../models/user");
 const { ROLES } = require("./multiUserProtected");
+const { multiUserModeOrReject } = require("../security/multiUserMode");
 
 async function validBrowserExtensionApiKey(request, response, next) {
-  const multiUserMode = await SystemSettings.isMultiUserMode();
+  // 读取失败时返回 503，不回落为单用户语义（KTD4）。
+  const multiUserMode = await multiUserModeOrReject(response);
+  if (multiUserMode === null) return;
   response.locals.multiUserMode = multiUserMode;
 
   const auth = request.header("Authorization");

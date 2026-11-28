@@ -3,6 +3,8 @@ process.env.NODE_ENV === "development"
   : require("dotenv").config();
 
 require("./utils/logger")();
+// 进程级防护：一个请求内的异步异常不再让进程退出（KTD3）。
+require("./utils/boot/processGuards").installProcessGuards();
 require("./utils/boot/patchSdkTimeouts")();
 require("./utils/helpers/modelPricing"); // boots the model pricing cache refresh
 const express = require("express");
@@ -51,6 +53,7 @@ const {
 } = require("./endpoints/utils/googleAgentSkillEndpoints");
 const { memoryEndpoints } = require("./endpoints/memory");
 const { httpLogger } = require("./middleware/httpLogger");
+const { httpErrorHandler } = require("./utils/http/asyncRoute");
 const app = express();
 const apiRouter = express.Router();
 const FILE_LIMIT = "3GB";
@@ -194,6 +197,9 @@ if (process.env.NODE_ENV !== "development") {
     }
   });
 }
+
+// 全部路由之后的统一错误处理：不含堆栈的 JSON 响应（KTD3）。
+app.use(httpErrorHandler);
 
 app.all("*", function (_, response) {
   response.sendStatus(404);
