@@ -78,6 +78,9 @@ const { isReservedCommand } = require("../utils/chats");
 const { AgentSkillWhitelist } = require("../models/agentSkillWhitelist");
 const { Memory } = require("../models/memory");
 const { dummyHashCompare } = require("../utils/helpers/dummyHashCompare");
+// 登录失败计入指标 ckb_auth_failures_total{kind="login"}（KTD6），原因与审计事件名一致
+const recordLoginFailure = (reason) =>
+  require("../utils/observability/metrics").recordAuthFailure("login", reason);
 
 function systemEndpoints(app) {
   if (!app) return;
@@ -208,6 +211,7 @@ function systemEndpoints(app) {
 
       if (await SystemSettings.isMultiUserMode()) {
         if (simpleSSOLoginDisabled()) {
+          recordLoginFailure("credentials_login_disabled");
           response.status(403).json({
             user: null,
             valid: false,
@@ -224,6 +228,7 @@ function systemEndpoints(app) {
         if (!existingUser) {
           // Compare anyway so an unknown username takes as long as a wrong password.
           dummyHashCompare(password);
+          recordLoginFailure("invalid_username");
           await EventLogs.logEvent(
             "failed_login_invalid_username",
             {
@@ -242,6 +247,7 @@ function systemEndpoints(app) {
         }
 
         if (!bcrypt.compareSync(String(password), existingUser.password)) {
+          recordLoginFailure("invalid_password");
           await EventLogs.logEvent(
             "failed_login_invalid_password",
             {
@@ -260,6 +266,7 @@ function systemEndpoints(app) {
         }
 
         if (existingUser.suspended) {
+          recordLoginFailure("account_suspended");
           await EventLogs.logEvent(
             "failed_login_account_suspended",
             {
@@ -325,6 +332,7 @@ function systemEndpoints(app) {
             bcrypt.hashSync(process.env.AUTH_TOKEN, 10)
           )
         ) {
+          recordLoginFailure("invalid_password");
           await EventLogs.logEvent("failed_login_invalid_password", {
             ip: request.ip || "Unknown IP",
             multiUserMode: false,
@@ -366,6 +374,7 @@ function systemEndpoints(app) {
         await TemporaryAuthToken.validate(tempAuthToken);
 
       if (error) {
+        recordLoginFailure("invalid_temporary_auth_token");
         await EventLogs.logEvent("failed_login_invalid_temporary_auth_token", {
           ip: request.ip || "Unknown IP",
           multiUserMode: true,

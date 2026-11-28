@@ -9,9 +9,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
 ckb_lock
 
-if [ ! -f "$CKB_ENV_DIR/app.env" ] || [ ! -f "$CKB_ENV_DIR/ckb.env" ]; then
-  "$CKB_ENV_DIR/bin/app-init"
-fi
+# 每次都运行 app-init：已有文件保持不变，只补齐后来新增的项（例如指标令牌）
+"$CKB_ENV_DIR/bin/app-init"
 ckb_check_app_env "$CKB_ENV_DIR/app.env"
 ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"
 

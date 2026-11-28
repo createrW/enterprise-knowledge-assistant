@@ -71,21 +71,26 @@ EOF
   echo "已生成 env/ckb.env（演示账号口令见此文件）"
 fi
 
-# 演示用户在 mock 工单系统（MCP）中的凭证；已有的 ckb.env 也补齐缺少的项。
+# 后来新增的项：已有的 ckb.env 也补齐缺少的部分。
+#   CKB_MCP_TOKEN_ALICE / _BOB  演示用户在 mock 工单系统（MCP）中的凭证
+#   CKB_METRICS_TOKEN           抓取内部指标端点的 Bearer 令牌（U10）
 # 追加同样先写副本再改名，中途失败时原文件保持完整。
 missing=""
-for name in ALICE BOB; do
-  grep -q "^CKB_MCP_TOKEN_$name=" "$CKB_ENV_DIR/ckb.env" || missing="$missing $name"
+for name in CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
+  grep -q "^$name=" "$CKB_ENV_DIR/ckb.env" || missing="$missing $name"
 done
 if [ -n "$missing" ]; then
   tmp_file="$(mktemp "$CKB_ENV_DIR/.ckb.env.XXXXXX")"
   chmod 600 "$tmp_file"
   cat "$CKB_ENV_DIR/ckb.env" >"$tmp_file"
-  for name in ALICE BOB; do
-    grep -q "^CKB_MCP_TOKEN_$name=" "$tmp_file" && continue
-    # 单独赋值：生成失败时 set -e 立即退出，不会写入空凭证
-    token="$(rand_checked 12)"
-    echo "CKB_MCP_TOKEN_$name=tkt-$token" >>"$tmp_file"
+  for name in CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
+    grep -q "^$name=" "$tmp_file" && continue
+    # 单独赋值：生成失败时 set -e 立即退出，不会写入空值
+    case "$name" in
+      CKB_METRICS_TOKEN) value="mtr-$(rand_checked 16)" ;;
+      *) value="tkt-$(rand_checked 12)" ;;
+    esac
+    echo "$name=$value" >>"$tmp_file"
   done
   mv "$tmp_file" "$CKB_ENV_DIR/ckb.env"
   tmp_file=""

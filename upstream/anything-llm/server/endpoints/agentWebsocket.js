@@ -70,6 +70,10 @@ async function handleAgentConnection(socket, request, context) {
       agentHandler.log(
         `Socket refused for invocation ${uuid}: no session token of its user.`
       );
+      require("../utils/observability/metrics").recordAuthzDenial(
+        "socket",
+        "session_required"
+      );
       socket.close(4401, "Unauthorized");
       return;
     }

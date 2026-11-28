@@ -39,6 +39,12 @@ async function roleCheckMultiUserMode(response) {
  * @param {string[]} allowedRoles - The roles that are allowed to access the route
  * @returns {function}
  */
+/** 角色不满足路由要求：计为越权拒绝（KTD6）。 */
+function roleDenied(response) {
+  require("../observability/metrics").recordAuthzDenial("web", "role_required");
+  return response.sendStatus(401).end();
+}
+
 function strictMultiUserRoleValid(allowedRoles = DEFAULT_ROLES) {
   return async (request, response, next) => {
     // If the access-control is allowable for all - skip validations and continue;
@@ -62,7 +68,7 @@ function strictMultiUserRoleValid(allowedRoles = DEFAULT_ROLES) {
       next();
       return;
     }
-    return response.sendStatus(401).end();
+    return roleDenied(response);
   };
 }
 
@@ -100,7 +106,7 @@ function flexUserRoleValid(allowedRoles = DEFAULT_ROLES) {
       next();
       return;
     }
-    return response.sendStatus(401).end();
+    return roleDenied(response);
   };
 }
 

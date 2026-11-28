@@ -617,7 +617,35 @@ class LanceDb extends VectorDatabase {
     }
   }
 
-  async performSimilaritySearch({
+  /**
+   * 检索的指标与追踪（KTD6、KTD7）：耗时与返回条数按模式（vector、rerank）统计，
+   * 检索在一个子 span 中执行，其中的向量化请求以它为父级。
+   */
+  async performSimilaritySearch(params = {}) {
+    const { recordRetrieval } = require("../../observability/metrics");
+    const { withSpan } = require("../../observability/tracing");
+    const mode = params.rerank ? "rerank" : "vector";
+    const startedAt = process.hrtime.bigint();
+    return withSpan(
+      "retrieval",
+      { "ckb.retrieval.mode": mode },
+      async (span) => {
+        const result = await this.#performSimilaritySearch(params);
+        const results = Array.isArray(result?.sources)
+          ? result.sources.length
+          : 0;
+        span?.setAttribute("ckb.retrieval.results", results);
+        recordRetrieval({
+          mode,
+          durationSeconds: Number(process.hrtime.bigint() - startedAt) / 1e9,
+          results,
+        });
+        return result;
+      }
+    );
+  }
+
+  async #performSimilaritySearch({
     namespace = null,
     input = "",
     LLMConnector = null,

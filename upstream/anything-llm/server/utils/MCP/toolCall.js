@@ -113,7 +113,24 @@ function errorTextOf(result) {
  * @param {(result: object) => string} params.formatResult - 把工具结果转成给模型的文本
  * @returns {Promise<{status: string, text: string, approved: boolean, result?: object, error?: string, durationMs?: number}>}
  */
-async function runMcpToolCall({
+async function runMcpToolCall(params) {
+  // 工具调用在一个子 span 中执行（KTD7）
+  const { withSpan } = require("../observability/tracing");
+  return withSpan(
+    "tool.call",
+    {
+      "ckb.tool.server": String(params?.serverName ?? ""),
+      "ckb.tool.name": String(params?.toolName ?? ""),
+    },
+    async (span) => {
+      const outcome = await runMcpToolCallInner(params);
+      span?.setAttribute("ckb.tool.status", String(outcome?.status ?? ""));
+      return outcome;
+    }
+  );
+}
+
+async function runMcpToolCallInner({
   layer,
   serverName,
   toolName,
@@ -146,6 +163,16 @@ async function runMcpToolCall({
   };
 
   const finish = async (outcome) => {
+    // 指标（KTD6）：每次调用按最终状态计数；被拒绝的调用另计入越权拒绝
+    const metrics = require("../observability/metrics");
+    metrics.recordToolCall({
+      server: serverName,
+      status: outcome.status,
+      durationSeconds:
+        outcome.durationMs != null ? outcome.durationMs / 1000 : undefined,
+    });
+    if (outcome.status === "denied")
+      metrics.recordAuthzDenial("tool", outcome.reasonCode || "denied");
     await ToolCallLog.record({
       userId,
       workspaceId: workspaceId ?? null,

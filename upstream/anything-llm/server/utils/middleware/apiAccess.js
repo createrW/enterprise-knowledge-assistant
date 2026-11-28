@@ -43,7 +43,10 @@ function isAdmin(user) {
   return user?.role === ROLES.admin;
 }
 
-function notFound(response, message) {
+function notFound(response, message, reason = null) {
+  // 多用户模式下，不存在与无权访问一样返回 404（不泄露存在性），统一计为越权拒绝（KTD6）
+  if (reason && response.locals.multiUserMode)
+    require("../observability/metrics").recordAuthzDenial("v1", reason);
   response.status(404).json({ error: message });
 }
 
@@ -160,7 +163,12 @@ function apiWorkspaceMember(getSlug = slugFromParams) {
     asyncRoute(async function apiWorkspaceMember(request, response, next) {
       const slug = slugOf(getSlug, request);
       const workspace = await findWorkspaceForApiUser(response, slug);
-      if (!workspace) return notFound(response, `Workspace ${slug} not found.`);
+      if (!workspace)
+        return notFound(
+          response,
+          `Workspace ${slug} not found.`,
+          "workspace_not_visible"
+        );
       response.locals.workspace = workspace;
       next();
     })
@@ -186,7 +194,12 @@ const apiThreadOwner = withLevel(
   asyncRoute(async function apiThreadOwner(request, response, next) {
     const { slug, threadSlug } = request.params;
     const workspace = await findWorkspaceForApiUser(response, slug);
-    if (!workspace) return notFound(response, `Workspace ${slug} not found.`);
+    if (!workspace)
+      return notFound(
+        response,
+        `Workspace ${slug} not found.`,
+        "workspace_not_visible"
+      );
 
     const user = apiUser(response);
     const thread = await WorkspaceThread.get({
@@ -194,7 +207,12 @@ const apiThreadOwner = withLevel(
       workspace_id: workspace.id,
       ...(user && !isAdmin(user) ? { user_id: user.id } : {}),
     });
-    if (!thread) return notFound(response, `Thread ${threadSlug} not found.`);
+    if (!thread)
+      return notFound(
+        response,
+        `Thread ${threadSlug} not found.`,
+        "thread_not_visible"
+      );
 
     response.locals.workspace = workspace;
     response.locals.thread = thread;

@@ -27,7 +27,7 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重�
 | `10-v1-leak-baseline` | U3 复现的上游缺口：员工的 key 不能列出或读取他部门（修复前为红，修复后为绿） |
 | `12-api-key-binding`、`13-self-service-keys` | API key 绑定用户、代发与自助签发、停用、吊销、级联删除 |
 | `14-malformed-requests` | 畸形请求：从请求体取工作区的 `/v1` 路由收到无法解析或不是对象的请求体时返回 400，进程不会因此退出（用一条保活连接证明前后是同一个进程） |
-| `15-observability` | 关联 ID：网页、`/v1` 与官方 CLI 的请求都带服务端生成的 `X-Request-Id`，并能在应用日志中搜到；调用方传入的 ID 只作为 `client_request_id`；审计事件带关联 ID；agent WebSocket 每个连接一个关联 ID；运行期间的日志都是 JSON 行 |
+| `15-observability` | 关联 ID：网页、`/v1` 与官方 CLI 的请求都带服务端生成的 `X-Request-Id`，并能在应用日志中搜到；调用方传入的 ID 只作为 `client_request_id`；审计事件带关联 ID；agent WebSocket 每个连接一个关联 ID；运行期间的日志都是 JSON 行。指标：内部端点要求令牌、关键序列齐全、对话后模型与检索指标增加、越权与登录失败计数且标签不含用户标识。就绪检查：只返回布尔值，索引任务处理 15 秒期间一直为 200 |
 | `20-v1-access` | `/v1` 全路由访问分级：成员 404、管理与写操作 403、冒名无效、OpenAI 兼容接口、公开豁免 |
 | `21-cli-parity` | 官方 CLI 与 Web 的权限与 sources 一致（AE3） |
 | `30-indexing` | 后台索引任务、失败重试与手动重试、成员看不到错误详情（AE6） |

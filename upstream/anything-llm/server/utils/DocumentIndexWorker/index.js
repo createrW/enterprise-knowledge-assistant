@@ -50,6 +50,25 @@ class DocumentIndexWorker {
     // 兜底改状态也失败时置位，下一轮认领前回收卡在 processing 的任务。
     this.needsRecovery = false;
     this.cleanupTimer = null;
+    // 就绪检查用的心跳（KTD8）：由独立定时器每个轮询周期更新，只表示 worker 循环仍然存活，
+    // 与单次索引尝试的时长无关，长时间的入库不会让就绪检查失败。
+    this.lastHeartbeatAt = 0;
+    this.heartbeatTimer = null;
+    this.loopSettled = true;
+  }
+
+  /** 循环在运行时更新心跳；循环一旦退出就不再更新。 */
+  #beat() {
+    if (this.running && !this.loopSettled) this.lastHeartbeatAt = Date.now();
+  }
+
+  /** @returns {boolean} 循环在运行，且心跳在 3 个轮询周期之内 */
+  isAlive(now = Date.now()) {
+    return (
+      this.running &&
+      !this.loopSettled &&
+      now - this.lastHeartbeatAt <= 3 * this.pollIntervalMs
+    );
   }
 
   log(text, ...args) {
@@ -67,7 +86,24 @@ class DocumentIndexWorker {
         `\x1b[31m[DocumentIndexWorker]\x1b[0m ${failed} job(s) were interrupted too many times and were marked failed.`
       );
     this.running = true;
-    this.loopPromise = this.#loop();
+    this.loopSettled = false;
+    this.loopPromise = this.#loop().finally(() => {
+      this.loopSettled = true;
+    });
+    this.#beat();
+    this.heartbeatTimer = setInterval(() => this.#beat(), this.pollIntervalMs);
+    this.heartbeatTimer.unref?.();
+    // 索引积压的指标在抓取时查询（KTD6）：同一次抓取中的两个仪表共用进行中的那次查询，
+    // 查询结束即清掉，不按时间缓存，抓到的总是当前状态。
+    const { setIndexJobSource } = require("../observability/metrics");
+    let inFlight = null;
+    setIndexJobSource(() => {
+      if (!inFlight)
+        inFlight = DocumentIndexJob.queueStats().finally(() => {
+          inFlight = null;
+        });
+      return inFlight;
+    });
     await this.#cleanupTerminalJobs();
     this.cleanupTimer = setInterval(
       () => this.#cleanupTerminalJobs(),
@@ -80,6 +116,8 @@ class DocumentIndexWorker {
     this.running = false;
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
     this.cleanupTimer = null;
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
     this.wake();
     await this.loopPromise;
   }
@@ -151,10 +189,42 @@ class DocumentIndexWorker {
   }
 
   /**
-   * 将一个已领取的任务运行到下一个状态。
+   * 将一个已领取的任务运行到下一个状态。每次尝试在一个追踪 span 中执行，
+   * 结束时按结果（succeeded、cancelled、retry、failed）记录尝试次数与耗时（KTD6、KTD7）。
    * @param {object} job - 处于 `processing` 状态的任务（来自 `claimNext`）
+   * @returns {Promise<string>} 本次尝试的结果
    */
   async runJob(job) {
+    const { recordIndexAttempt } = require("../observability/metrics");
+    const { withSpan } = require("../observability/tracing");
+    const startedAt = process.hrtime.bigint();
+    // 意外抛错（交给循环兜底）时保持为 error
+    let outcome = "error";
+    try {
+      return await withSpan(
+        "index.job",
+        {
+          "ckb.index.operation": String(job.operation),
+          "ckb.index.job_id": Number(job.id),
+          "ckb.index.attempt": Number(job.attempts),
+        },
+        async (span) => {
+          outcome = await this.#attempt(job);
+          span?.setAttribute("ckb.index.outcome", outcome);
+          return outcome;
+        }
+      );
+    } finally {
+      recordIndexAttempt({
+        operation: job.operation,
+        outcome,
+        durationSeconds: Number(process.hrtime.bigint() - startedAt) / 1e9,
+      });
+    }
+  }
+
+  /** runJob 的一次尝试；返回结果标签。 */
+  async #attempt(job) {
     const { Workspace } = require("../../models/workspace");
     const workspace = await Workspace.get({ id: job.workspaceId });
     if (!workspace) {
@@ -162,7 +232,7 @@ class DocumentIndexWorker {
         job.id,
         "Workspace no longer exists."
       );
-      return;
+      return "cancelled";
     }
 
     const controller = new AbortController();
@@ -181,7 +251,7 @@ class DocumentIndexWorker {
         this.#execute(job, workspace, controller.signal),
         timeout,
       ]);
-      await this.#settle(job, workspace, outcome, progress);
+      return await this.#settle(job, workspace, outcome, progress);
     } catch (error) {
       controller.abort();
       const message =
@@ -199,6 +269,7 @@ class DocumentIndexWorker {
         await this.#reportPurgeFailure(job, workspace, message);
       }
       this.log(`Job ${job.id} attempt ${job.attempts} failed: ${message}`);
+      return status === "queued" ? "retry" : "failed";
     } finally {
       clearTimeout(timer);
       await this.#emitIdleIfDone(workspace);
@@ -288,13 +359,14 @@ class DocumentIndexWorker {
     return { document: true, error: null, retryable: false };
   }
 
+  /** @returns {Promise<string>} 结果标签：succeeded、cancelled、retry、failed */
   async #settle(job, workspace, outcome, progress) {
     if (outcome?.cancelled) {
       await DocumentIndexJob.markCancelled(job.id);
       await this.#cleanupCancelled(job, workspace);
       progress("file_removed");
       this.log(`Job ${job.id} cancelled: its document was removed.`);
-      return;
+      return "cancelled";
     }
     if (outcome?.document) {
       const succeeded = await DocumentIndexJob.markSucceeded(job.id);
@@ -303,7 +375,7 @@ class DocumentIndexWorker {
         await this.#cleanupCancelled(job, workspace);
       }
       progress(succeeded ? "doc_complete" : "file_removed");
-      return;
+      return succeeded ? "succeeded" : "cancelled";
     }
     const status = await DocumentIndexJob.markAttemptFailed(
       job,
@@ -320,6 +392,7 @@ class DocumentIndexWorker {
     this.log(
       `Job ${job.id} attempt ${job.attempts} failed${status === "queued" ? " (will retry)" : ""}: ${outcome?.error}`
     );
+    return status === "queued" ? "retry" : "failed";
   }
 
   /**

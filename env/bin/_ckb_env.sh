@@ -16,11 +16,26 @@ ckb_require_vm() {
   fi
 }
 
+# compose 的变量插值要求 env/ckb.env 中的变量齐全：已有的 ckb.env 缺少后来新增的项
+# （例如 U10 的指标令牌）时，先运行 app-init 补齐（只追加缺少的项，已有的值不变）。
+# 否则 app-reset 的第一步 app-down 就会在读取 compose 配置时失败。
+ckb_ensure_env() {
+  if [ -f "$CKB_ENV_DIR/app.env" ] && ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env" 2>/dev/null; then
+    return 0
+  fi
+  "$CKB_ENV_DIR/bin/app-init" >&2
+}
+
 # 应用栈 compose：devbox（compose.yml）与应用服务（compose.app.yml）同属项目 ckb；
 # 变量插值来自 env/ckb.env（由 env/bin/app-init 生成）。
+# CKB_OBSERVABILITY=1 时另外合并 compose.observability.yml（Jaeger 与追踪导出配置）。
 ckb_app_compose() {
-  docker compose -f "$CKB_ENV_DIR/compose.yml" -f "$CKB_ENV_DIR/compose.app.yml" \
-    --env-file "$CKB_ENV_DIR/ckb.env" "$@"
+  ckb_ensure_env
+  local files=(-f "$CKB_ENV_DIR/compose.yml" -f "$CKB_ENV_DIR/compose.app.yml")
+  if [ "${CKB_OBSERVABILITY:-0}" = 1 ]; then
+    files+=(-f "$CKB_ENV_DIR/compose.observability.yml")
+  fi
+  docker compose "${files[@]}" --env-file "$CKB_ENV_DIR/ckb.env" "$@"
 }
 
 # 应用服务列表（合并配置中除 devbox 外的服务）
@@ -121,21 +136,22 @@ ckb_check_ckb_env() {
     return 1
   fi
   for name in CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD \
-    CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB; do
+    CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
     grep -q "^${name}=." "$file" || missing="$missing $name"
   done
   if [ -n "$missing" ]; then
-    echo "$file 缺少或未填写：${missing# }（删除该文件后重新执行 env/bin/app-init 可重新生成）" >&2
+    echo "$file 缺少或未填写：${missing# }（执行 env/bin/app-init 补齐，已有的值不会改变）" >&2
     return 1
   fi
 }
 
-# 等待 AnythingLLM 在主机端口上就绪（每次探测最多 5 秒），超时返回非 0。
+# 等待 AnythingLLM 就绪（每次探测最多 5 秒），超时返回非 0。用就绪检查而不是存活检查：
+# 数据库、向量库与索引 worker 都正常才算就绪（KTD8）。
 ckb_wait_app_ready() {
   local timeout_s="${1:-180}" deadline
   deadline=$(($(date +%s) + timeout_s))
   while [ "$(date +%s)" -lt "$deadline" ]; do
-    if curl -fsS --max-time 5 "$CKB_APP_HOST_URL/api/ping" >/dev/null 2>&1; then
+    if curl -fsS --max-time 5 "$CKB_APP_HOST_URL/api/ready" >/dev/null 2>&1; then
       return 0
     fi
     sleep 2

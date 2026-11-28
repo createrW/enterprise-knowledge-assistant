@@ -987,11 +987,42 @@ https://docs.anythingllm.com/agent/intelligent-tool-selection
    * @throws {APIError} - If the provider call fails
    */
   async #safeProviderCall(providerCall) {
+    // agent 模型调用的指标与追踪（KTD6、KTD7）：每次调用的结果与耗时在这里统计，
+    // token 数在 provider 的 applyUsage 中统计。
+    const { recordLlmCall } = require("../../observability/metrics");
+    const { startSpan, endSpan } = require("../../observability/tracing");
+    const { classifyLlmError } = require("../../observability/llmCalls");
+    const labels = {
+      provider:
+        this.providerInstance?.providerSlug ?? this.defaultProvider?.provider,
+      model: this.providerInstance?.model,
+    };
+    const startedAt = process.hrtime.bigint();
+    const span = startSpan("llm.chat", {
+      "gen_ai.system": String(labels.provider ?? "unknown"),
+      "gen_ai.request.model": String(labels.model ?? "unknown"),
+      "ckb.llm.channel": "agent",
+    });
+    const record = (outcome, error = null) => {
+      recordLlmCall({
+        ...labels,
+        outcome,
+        durationSeconds: Number(process.hrtime.bigint() - startedAt) / 1e9,
+      });
+      endSpan(span, { error, attributes: { "ckb.llm.outcome": outcome } });
+    };
     try {
-      return await providerCall();
+      const result = await providerCall();
+      // 中途中止的流式调用以部分结果正常返回
+      record(this._aborted ? "aborted" : "success");
+      return result;
     } catch (error) {
       // User-initiated abort - rethrow as-is so the chat loop exits quietly.
-      if (this._aborted) throw error;
+      if (this._aborted) {
+        record("aborted", error);
+        throw error;
+      }
+      record(classifyLlmError(error), error);
       console.error(`[AIbitat] Provider error: ${error.message}`, {
         hide_meta: true,
       });

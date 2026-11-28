@@ -1,0 +1,19 @@
+# 可选的追踪后端（KTD7）：只在设置 CKB_OBSERVABILITY=1 时与 compose.app.yml 合并，不进入默认栈。
+#   CKB_OBSERVABILITY=1 env/bin/app-up    启动应用栈与 Jaeger，界面在 http://127.0.0.1:13002
+# anythingllm 经内网把 span 以 OTLP/HTTP 发给 jaeger:4318；OTLP 端口不向主机发布。
+# Jaeger 使用内存存储（重启即清空），内存上限 256 MB，只用于本地排查。
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    container_name: ckb-jaeger
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:13002:16686"
+    networks: [ckb-net]
+
+  anythingllm:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: anythingllm
+    depends_on:
+      - jaeger

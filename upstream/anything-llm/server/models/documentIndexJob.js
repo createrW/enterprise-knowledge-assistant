@@ -175,6 +175,28 @@ const DocumentIndexJob = {
    * @param {Date} [now]
    * @returns {Promise<object|null>} 该任务，此时为 `processing` 且 `attempts` 已加一
    */
+  /**
+   * 指标用（KTD6）：各状态的任务数，以及最早一个可执行（nextRunAt 已到）的排队任务
+   * 开始等待的时间。处于重试退避中的任务不算积压。
+   * @returns {Promise<{byStatus: Record<string, number>, oldestQueuedAt: Date|null}>}
+   */
+  queueStats: async function (now = new Date()) {
+    const groups = await prisma.document_index_jobs.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    });
+    const byStatus = Object.fromEntries(
+      Object.values(this.statuses).map((status) => [status, 0])
+    );
+    for (const group of groups) byStatus[group.status] = group._count._all;
+    const oldest = await prisma.document_index_jobs.findFirst({
+      where: { status: this.statuses.queued, nextRunAt: { lte: now } },
+      orderBy: { nextRunAt: "asc" },
+      select: { nextRunAt: true },
+    });
+    return { byStatus, oldestQueuedAt: oldest?.nextRunAt ?? null };
+  },
+
   claimNext: async function (now = new Date()) {
     const candidate = await prisma.document_index_jobs.findFirst({
       where: { status: this.statuses.queued, nextRunAt: { lte: now } },

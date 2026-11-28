@@ -4,7 +4,15 @@ process.env.NODE_ENV === "development"
 
 require("./utils/logger")();
 // 进程级防护：一个请求内的异步异常不再让进程退出（KTD3）。
-require("./utils/boot/processGuards").installProcessGuards();
+const {
+  installProcessGuards,
+  registerFastShutdownHook,
+} = require("./utils/boot/processGuards");
+installProcessGuards();
+// 追踪（KTD7）：只有设置了 OTEL_EXPORTER_OTLP_ENDPOINT 才初始化 SDK；快速停止时冲刷
+const tracing = require("./utils/observability/tracing");
+tracing.initTracing();
+registerFastShutdownHook(() => tracing.shutdownTracing());
 require("./utils/boot/patchSdkTimeouts")();
 require("./utils/helpers/modelPricing"); // boots the model pricing cache refresh
 const express = require("express");
@@ -55,6 +63,12 @@ const { memoryEndpoints } = require("./endpoints/memory");
 const { httpLogger } = require("./middleware/httpLogger");
 const { httpErrorHandler, requestIdOf } = require("./utils/http/asyncRoute");
 const { requestIdMiddleware } = require("./utils/observability/requestId");
+const {
+  readinessHandler,
+  registerDefaultProbes,
+} = require("./utils/observability/readiness");
+const { startMetricsServer } = require("./utils/observability/metrics");
+const { asyncRoute } = require("./utils/http/asyncRoute");
 const app = express();
 const apiRouter = express.Router();
 const FILE_LIMIT = "3GB";
@@ -62,6 +76,9 @@ const EMBED_BODY_LIMIT = "1mb";
 
 // 关联 ID 挂在最前面（KTD5）：之后的全部中间件、处理函数、日志与审计事件都在同一个请求上下文里
 app.use(requestIdMiddleware);
+// 就绪检查（KTD8）：公开、只返回布尔值；/api/ping 仍是存活检查
+registerDefaultProbes();
+app.get("/api/ready", asyncRoute(readinessHandler));
 // Only log HTTP requests in development mode and if the ENABLE_HTTP_LOGGER environment variable is set to true
 if (
   process.env.NODE_ENV === "development" &&
@@ -219,3 +236,6 @@ app.all("*", function (_, response) {
 // In non-https mode we need to boot at the end since the server has not yet
 // started and is `.listen`ing.
 if (!process.env.ENABLE_HTTPS) bootHTTP(app, process.env.SERVER_PORT || 3001);
+
+// 指标（KTD6）：独立的内部端口，不向宿主机发布；METRICS_PORT=off 时不启动
+startMetricsServer();

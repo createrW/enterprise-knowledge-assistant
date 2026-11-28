@@ -742,12 +742,19 @@ async function resolveProviderConnector({
   // defers to the workspace setting rather than omitting the parameter.
   const temperatureOverride = parseFloat(temperature) >= 0 ? temperature : null;
 
+  // 模型调用的指标与追踪：对话路径都经这里取得连接器，在此包装一次（KTD6、KTD7）。
+  const { instrumentChatConnector } = require("../observability/llmCalls");
+
   if (effectiveProvider !== "anythingllm-router") {
+    const connector = getLLMProvider({
+      provider: workspace?.chatProvider,
+      model: workspace?.chatModel,
+      temperature: temperatureOverride ?? workspace?.openAiTemp,
+    });
     return {
-      connector: getLLMProvider({
-        provider: workspace?.chatProvider,
-        model: workspace?.chatModel,
-        temperature: temperatureOverride ?? workspace?.openAiTemp,
+      connector: instrumentChatConnector(connector, {
+        provider: effectiveProvider,
+        model: connector?.model ?? workspace?.chatModel,
       }),
       routingMetadata: null,
       prefetchedContext: null,
@@ -791,8 +798,12 @@ async function resolveProviderConnector({
     { user, thread }
   );
 
+  const delegate = router.delegateProvider;
   return {
-    connector: router.delegateProvider,
+    connector: instrumentChatConnector(delegate, {
+      provider: router.routingMetadata?.provider ?? effectiveProvider,
+      model: delegate?.model,
+    }),
     routingMetadata: router.routingMetadata,
     prefetchedContext: ctx,
   };

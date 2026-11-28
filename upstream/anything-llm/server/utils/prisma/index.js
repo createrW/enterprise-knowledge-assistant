@@ -12,6 +12,15 @@ const prisma = new PrismaClient({
 });
 // SQLite 上先读后写的隐式事务在并发写入时会因锁升级冲突立即失败：
 // 事务之外的写操作遇到这种失败时做有界重试（见 sqliteBusyRetry.js）
-installSqliteBusyRetry(prisma);
+installSqliteBusyRetry(prisma, {
+  // 重试计入指标（ckb_db_busy_retries_total），并写一条警告：Prisma 自己会为失败的那次尝试
+  // 打一行 prisma:error，紧跟的这条说明它是锁冲突、已在重试（同一个 request_id）
+  onRetry: ({ model, action, attempt, delayMs }) => {
+    require("../observability/metrics").recordDbBusyRetry({ model, action });
+    console.warn(
+      `[db] SQLite lock conflict on ${model}.${action}, retry ${attempt} in ${delayMs}ms`
+    );
+  },
+});
 
 module.exports = prisma;

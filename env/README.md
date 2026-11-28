@@ -51,6 +51,9 @@ devbox 镜像的定义（`env/devbox/Dockerfile`）改动之后，已有的容�
 | 端口（主机 127.0.0.1） | 用途 |
 |---|---|
 | 13001 | AnythingLLM（Web 与 API） |
-| 13000、13002-13009 | 预留 |
+| 13002 | Jaeger 界面（可选，仅在 `CKB_OBSERVABILITY=1` 时启动） |
+| 13000、13003-13009 | 预留 |
+
+AnythingLLM 的内部指标端口 9464 只在 `ckb-net` 内网可达，不向主机发布。
 
 mock 模型服务、collector 和 devbox 都不向主机发布端口，只在 `ckb-net` 内网中按服务名访问。

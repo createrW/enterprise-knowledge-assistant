@@ -779,6 +779,14 @@ class Provider {
       ...(cost ?? {}),
     };
 
+    // agent 模型调用的 token 用量计入指标（调用次数与耗时在 AIbitat 的 #safeProviderCall 中统计）
+    require("../../../observability/metrics").recordLlmTokens({
+      provider: this.providerSlug,
+      model: this.model,
+      promptTokens,
+      completionTokens,
+    });
+
     const totals = this.cumulativeUsage;
     totals.prompt_tokens += promptTokens;
     totals.completion_tokens += completionTokens;

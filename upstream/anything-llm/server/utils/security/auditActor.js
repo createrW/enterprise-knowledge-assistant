@@ -81,8 +81,18 @@ function apiAdminAudit(request, response, next) {
  * @param {import("express").Request} request
  * @param {{keyPrefix?: string|null, userId?: number|null}} [details]
  */
+// 越权（已认证但不可访问）的拒绝原因；其余原因都是认证失败
+const AUTHZ_REJECTIONS = new Set(["admin_required"]);
+
 function logApiAuthRejection(reason, request, details = {}) {
   // 记录失败不能改变鉴权结果，因此这里吞掉一切异常。
+  try {
+    const metrics = require("../observability/metrics");
+    if (AUTHZ_REJECTIONS.has(reason)) metrics.recordAuthzDenial("v1", reason);
+    else metrics.recordAuthFailure("api_key", reason);
+  } catch {
+    // 忽略
+  }
   try {
     console.warn(
       `[api-auth] rejected ${JSON.stringify({

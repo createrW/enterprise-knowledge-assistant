@@ -10,7 +10,7 @@
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5000;
 
-// U10 之前的计数（之后改为指标）。
+// 进程内计数，供测试与诊断读取；同样的事件计入指标 ckb_unhandled_errors_total。
 const counters = { unhandledRejection: 0, uncaughtException: 0 };
 const fastShutdownHooks = new Set();
 const installedOn = new WeakSet();
@@ -29,6 +29,15 @@ async function runFastShutdownHooks(reason) {
   await Promise.allSettled(
     [...fastShutdownHooks].map(async (hook) => hook({ reason }))
   );
+}
+
+/** 计入 ckb_unhandled_errors_total（KTD6）；指标模块按需加载，记录失败不影响防护本身。 */
+function recordUnhandled(kind) {
+  try {
+    require("../observability/metrics").recordUnhandledError(kind);
+  } catch {
+    // 忽略
+  }
 }
 
 function describe(reason) {
@@ -61,6 +70,7 @@ function installProcessGuards({
 
   processRef.on("unhandledRejection", (reason) => {
     counters.unhandledRejection += 1;
+    recordUnhandled("rejection");
     logger.error(
       `[process] unhandledRejection #${counters.unhandledRejection} (process keeps running): ${describe(reason)}`
     );
@@ -69,6 +79,7 @@ function installProcessGuards({
   let stopping = false;
   processRef.on("uncaughtException", (error, origin) => {
     counters.uncaughtException += 1;
+    recordUnhandled("exception");
     logger.error(
       `[process] uncaughtException (${origin || "uncaughtException"}), stopping: ${describe(error)}`
     );

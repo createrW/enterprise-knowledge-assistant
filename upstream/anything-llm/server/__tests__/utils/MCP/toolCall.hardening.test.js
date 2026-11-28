@@ -216,3 +216,59 @@ describe("error text returned to the model (tools-12)", () => {
     expect(outcome.text).not.toContain("sk-live-abcdefghijklmnop");
   });
 });
+
+// U10（KTD6）：每次工具调用按最终状态计数；被拒绝的调用另计入越权拒绝，标签不含用户标识。
+describe("tool call metrics", () => {
+  const { registry } = require("../../../utils/observability/metrics");
+  async function counter(name, labels) {
+    const { values } = await registry.getSingleMetric(name).get();
+    const match = values.find((v) =>
+      Object.entries(labels).every(([key, value]) => v.labels[key] === value)
+    );
+    return match?.value ?? 0;
+  }
+
+  it("counts successful and denied calls by server and status", async () => {
+    const succeeded = await counter("ckb_tool_calls_total", {
+      server: "tickets",
+      status: "succeeded",
+    });
+    const denied = await counter("ckb_tool_calls_total", {
+      server: "tickets",
+      status: "denied",
+    });
+    const authz = await counter("ckb_authz_denials_total", {
+      surface: "tool",
+      reason: "tool_disabled",
+    });
+
+    await call(layer());
+    await call(
+      layer({ policy: { ...POLICY, suppressedTools: ["ticket_lookup"] } })
+    );
+
+    expect(
+      await counter("ckb_tool_calls_total", {
+        server: "tickets",
+        status: "succeeded",
+      })
+    ).toBe(succeeded + 1);
+    expect(
+      await counter("ckb_tool_calls_total", {
+        server: "tickets",
+        status: "denied",
+      })
+    ).toBe(denied + 1);
+    expect(
+      await counter("ckb_authz_denials_total", {
+        surface: "tool",
+        reason: "tool_disabled",
+      })
+    ).toBe(authz + 1);
+    const { values } = await registry
+      .getSingleMetric("ckb_tool_calls_total")
+      .get();
+    for (const v of values)
+      expect(Object.keys(v.labels).sort()).toEqual(["server", "status"]);
+  });
+});
