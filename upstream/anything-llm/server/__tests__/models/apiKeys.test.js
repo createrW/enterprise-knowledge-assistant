@@ -79,6 +79,7 @@ jest.mock("../../utils/prisma", () => {
       ),
     },
     // 交互式事务：替身按顺序执行回调，回调里抛错则整体失败。
+    $executeRawUnsafe: jest.fn(async () => 0),
     $transaction: jest.fn(async (fn) => fn(require("../../utils/prisma"))),
   };
 });

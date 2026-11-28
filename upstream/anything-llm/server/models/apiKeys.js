@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const prisma = require("../utils/prisma");
+const { writeTransaction } = require("../utils/prisma/writeTransaction");
 const { ROLES } = require("../utils/middleware/multiUserProtected");
 
 /**
@@ -99,8 +100,8 @@ const ApiKey = {
    * 创建归属于 `userId` 的 key。多用户模式下每个 key 必须有所属用户；
    * 单用户模式下创建的 key 没有所属用户。
    * 明文密钥只在本次响应中返回，绝不持久化。
-   * 每个所属用户最多 20 把 key：计数与插入在同一个事务里，
-   * 并发创建时 SQLite 让后写入的事务失败，而不是超过上限。
+   * 每个所属用户最多 20 把 key：计数与插入在同一个先取写锁的事务里，
+   * 并发创建依次执行，不会超过上限。
    * @param {{name?: string|null, userId?: number|null, createdBy?: number|null}} params
    * @returns {Promise<{apiKey: object|null, error: string|null,
    *   reason: null|"invalid_name"|"too_many_keys"|"internal"}>}
@@ -117,7 +118,7 @@ const ApiKey = {
     const ownerId = userId ? Number(userId) : null;
     try {
       const secret = this.makeSecret();
-      const apiKey = await prisma.$transaction(async (tx) => {
+      const apiKey = await writeTransaction(async (tx) => {
         const owned = await tx.api_keys.count({ where: { userId: ownerId } });
         if (owned >= MAX_ACTIVE_KEYS_PER_OWNER) throw new ApiKeyLimitError();
         return await tx.api_keys.create({

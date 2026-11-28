@@ -106,6 +106,7 @@ jest.mock("../../utils/prisma", () => {
       ),
     },
     // ApiKey.create 在交互式事务里计数并插入。
+    $executeRawUnsafe: jest.fn(async () => 0),
     $transaction: jest.fn(async (fn) => fn(require("../../utils/prisma"))),
   };
 });
