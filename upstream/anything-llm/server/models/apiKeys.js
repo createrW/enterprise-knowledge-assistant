@@ -174,13 +174,27 @@ const ApiKey = {
   touchLastUsed: async function (apiKey = null, now = new Date()) {
     if (!apiKey?.id) return false;
     const last = apiKey.lastUsedAt ? new Date(apiKey.lastUsedAt).getTime() : 0;
+    // 快速路径：鉴权时读到的值已在节流窗口内，无需访问数据库
     if (now.getTime() - last < LAST_USED_THROTTLE_MS) return false;
     try {
-      await prisma.api_keys.update({
-        where: { id: apiKey.id },
+      // 节流条件写在 WHERE 里，由一条 UPDATE 原子地判断：同一把 key 的并发请求读到的都是旧值，
+      // 只有第一条真正写入，其余更新 0 行。不用 update()：它在 SQLite 上是先读后写的事务，
+      // 并发写入时锁升级冲突会立即失败；key 在此期间被删除时它还会抛“记录不存在”。
+      const { count } = await prisma.api_keys.updateMany({
+        where: {
+          id: apiKey.id,
+          OR: [
+            { lastUsedAt: null },
+            {
+              lastUsedAt: {
+                lt: new Date(now.getTime() - LAST_USED_THROTTLE_MS),
+              },
+            },
+          ],
+        },
         data: { lastUsedAt: now },
       });
-      return true;
+      return count > 0;
     } catch (error) {
       console.error("FAILED TO UPDATE API KEY USAGE.", error.message);
       return false;

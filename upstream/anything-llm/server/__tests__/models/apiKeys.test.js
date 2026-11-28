@@ -5,11 +5,19 @@ const crypto = require("crypto");
 // 能执行真实的 model 逻辑（哈希、归属、字段过滤）。
 jest.mock("../../utils/prisma", () => {
   const mockDb = { api_keys: [], users: [], nextId: 1 };
+  const matchValue = (actual, value) => {
+    if (value && typeof value === "object" && !(value instanceof Date)) {
+      if ("not" in value) return actual !== value.not;
+      if ("lt" in value) return actual != null && actual < value.lt;
+    }
+    if (value instanceof Date) return actual?.getTime?.() === value.getTime();
+    return actual === value;
+  };
   const matches = (row, where = {}) =>
     Object.entries(where).every(([key, value]) =>
-      value && typeof value === "object" && "not" in value
-        ? row[key] !== value.not
-        : row[key] === value
+      key === "OR"
+        ? value.some((clause) => matches(row, clause))
+        : matchValue(row[key], value)
     );
   const pick = (row, select) => {
     if (!select) return { ...row };
@@ -67,6 +75,12 @@ jest.mock("../../utils/prisma", () => {
         if (!row) throw new Error("Record to update not found.");
         Object.assign(row, data);
         return pick(row, select);
+      }),
+      // 与 SQLite 的单条 UPDATE 一样：条件在写入时求值，同一时刻只有满足条件的那次真正写入
+      updateMany: jest.fn(async ({ where, data }) => {
+        const rows = mockDb.api_keys.filter((r) => matches(r, where));
+        for (const row of rows) Object.assign(row, data);
+        return { count: rows.length };
       }),
       deleteMany: jest.fn(async ({ where }) => {
         const before = mockDb.api_keys.length;
@@ -283,6 +297,7 @@ describe("ApiKey.touchLastUsed", () => {
     });
     expect(await ApiKey.touchLastUsed(key, now)).toBe(false);
     expect(prisma.api_keys.update).not.toHaveBeenCalled();
+    expect(prisma.api_keys.updateMany).not.toHaveBeenCalled();
   });
 
   it("writes again once the throttle window has passed", async () => {
@@ -291,6 +306,33 @@ describe("ApiKey.touchLastUsed", () => {
       lastUsedAt: new Date(now.getTime() - 61_000),
     });
     expect(await ApiKey.touchLastUsed(key, now)).toBe(true);
+  });
+
+  // 并发请求各自读到的 lastUsedAt 都是旧值，内存里的节流判断全部放行：
+  // 节流必须由写入语句的条件原子地完成，同一时刻只有一次真正写入。
+  // 这次写入也不能是 Prisma 的 update()：它在 SQLite 上是先读后写的事务，
+  // 并发时锁升级冲突会立即失败（spec-debug：并发 /v1 请求下 touchLastUsed 报错）。
+  it("lets only one of many concurrent touches of a fresh key write, with a single statement", async () => {
+    const key = insertKey({ userId: ALICE.id });
+    const stale = { ...key };
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => ApiKey.touchLastUsed(stale, now))
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(prisma.api_keys.update).not.toHaveBeenCalled();
+    expect(prisma.__db.api_keys[0].lastUsedAt).toEqual(now);
+  });
+
+  it("treats a key deleted in the meantime as nothing to record, not an error", async () => {
+    const key = insertKey({ userId: ALICE.id });
+    prisma.__db.api_keys.length = 0;
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await ApiKey.touchLastUsed(key, now)).toBe(false);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

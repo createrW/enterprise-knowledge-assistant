@@ -207,7 +207,7 @@ const Document = {
    * document_vectors 行。对从未被记录的文档调用也是安全的。
    * @param {import("@prisma/client").workspaces} workspace
    * @param {string} docId
-   * @returns {Promise<boolean>} 向量数据库拒绝删除时为 false
+   * @returns {Promise<boolean>} 向量数据库拒绝删除、或 document_vectors 行没有删掉时为 false
    */
   removeVectors: async function (workspace, docId) {
     const VectorDb = getVectorDbClass();
@@ -218,7 +218,8 @@ const Document = {
       );
       if (deleted === false) return false;
       const { DocumentVectors } = require("./vectors");
-      await DocumentVectors.delete({ docId });
+      // 行没有删掉时如实返回 false：清理任务据此重试，而不是留下孤儿记录还报告成功
+      if ((await DocumentVectors.delete({ docId })) === false) return false;
       return true;
     } catch (error) {
       console.error(

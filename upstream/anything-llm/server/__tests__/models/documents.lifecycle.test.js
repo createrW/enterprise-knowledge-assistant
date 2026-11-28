@@ -75,6 +75,9 @@ jest.mock("../../utils/prisma", () => {
   return client;
 });
 jest.mock("../../utils/helpers", () => ({ getVectorDbClass: jest.fn() }));
+jest.mock("../../models/vectors", () => ({
+  DocumentVectors: { delete: jest.fn(async () => true) },
+}));
 jest.mock("../../utils/files", () => ({ fileData: jest.fn() }));
 jest.mock("../../models/eventLogs", () => ({
   EventLogs: { logEvent: jest.fn() },
@@ -346,5 +349,38 @@ describe("duplicates and cancellation (indexing-1, indexing-3)", () => {
       cancelled: true,
     });
     expect(prisma.__db.docs).toHaveLength(0);
+  });
+});
+
+// spec-debug：索引 worker 清理文档时 document_vectors.deleteMany 因 SQLite 锁冲突失败，
+// removeVectors 却仍返回 true，向量记录成为孤儿，清理任务也不会重试。
+describe("removing a document's vectors", () => {
+  const { DocumentVectors } = require("../../models/vectors");
+  const vectorDb = (deleted = true) => {
+    const db = { deleteDocumentFromNamespace: jest.fn(async () => deleted) };
+    getVectorDbClass.mockReturnValue(db);
+    return db;
+  };
+
+  it("succeeds once both the vector store and the document_vectors rows are cleared", async () => {
+    const db = vectorDb();
+    expect(await Document.removeVectors(workspace, "doc-v1")).toBe(true);
+    expect(db.deleteDocumentFromNamespace).toHaveBeenCalledWith(
+      workspace.slug,
+      "doc-v1"
+    );
+    expect(DocumentVectors.delete).toHaveBeenCalledWith({ docId: "doc-v1" });
+  });
+
+  it("reports failure when the document_vectors rows could not be deleted, so the purge job retries", async () => {
+    vectorDb();
+    DocumentVectors.delete.mockResolvedValueOnce(false);
+    expect(await Document.removeVectors(workspace, "doc-v1")).toBe(false);
+  });
+
+  it("reports failure without touching the rows when the vector store refuses", async () => {
+    vectorDb(false);
+    expect(await Document.removeVectors(workspace, "doc-v1")).toBe(false);
+    expect(DocumentVectors.delete).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
 // 所有断言都基于真实的 HTTP 响应、mock 模型记录到的请求和 CLI 进程输出，不 mock 被测系统。
 // 每个 HTTP 请求都有截止时间（scripts/lib/http.mjs，默认 60 秒，可按调用传 timeoutMs）。
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { request, parseJsonOrText } from "../../../scripts/lib/http.mjs";
@@ -22,6 +22,49 @@ export const MOCK_URLS = {
   b: process.env.CKB_MOCK_B_URL || "http://mock-llm-b:8080",
 };
 export const MOCK_MCP_URL = process.env.CKB_MOCK_MCP_URL || "http://mock-mcp:8090";
+
+/**
+ * 应用日志（JSON 行）。devbox 中没有 docker，由 env/bin/e2e 在主机侧把应用容器的日志跟随写入
+ * CKB_APP_LOG 指向的文件。
+ */
+const APP_LOG = process.env.CKB_APP_LOG || null;
+
+function requireAppLog() {
+  if (!APP_LOG || !existsSync(APP_LOG)) throw new Error("缺少应用日志 CKB_APP_LOG：请通过 env/bin/e2e 运行");
+  return APP_LOG;
+}
+
+/** 应用日志当前的字节长度；之后追加的部分可以用 readAppLog(offset) 单独读出。 */
+export function appLogOffset() {
+  return statSync(requireAppLog()).size;
+}
+
+/** 应用日志中能解析为 JSON 的行，以及不能解析的行（便于发现混入的非 JSON 输出）。 */
+export function readAppLog(fromOffset = 0) {
+  const json = [];
+  const other = [];
+  for (const raw of readFileSync(requireAppLog()).subarray(fromOffset).toString("utf8").split("\n")) {
+    if (!raw.trim()) continue;
+    try {
+      json.push(JSON.parse(raw));
+    } catch {
+      other.push(raw);
+    }
+  }
+  return { json, other };
+}
+
+/** 等待应用日志中出现满足条件的行（日志经 docker 跟随写入，有短暂延迟）。 */
+export async function waitForAppLog(predicate, { fromOffset = 0, timeoutMs = 15_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = readAppLog(fromOffset).json.filter(predicate);
+    if (found.length) return found;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  const tail = readAppLog(fromOffset).json.slice(-5).map((l) => JSON.stringify(l));
+  throw new Error(`应用日志中没有找到期望的行；最后 5 行：\n${tail.join("\n")}`);
+}
 
 /** 演示用户在 mock 工单系统中的凭证（env/ckb.env）。 */
 export function mcpCredentialOf(username) {

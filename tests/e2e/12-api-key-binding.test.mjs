@@ -2,7 +2,7 @@
 // 401：key 有效但不能代表一个可用用户（停用等）；403：未知、已吊销、或随用户删除的 key。
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { api, login, USERS, adminDeleteApiKey, nonce } from "./lib/client.mjs";
+import { api, login, USERS, adminDeleteApiKey, nonce, appLogOffset, readAppLog } from "./lib/client.mjs";
 
 let adminToken;
 let users;
@@ -107,4 +107,44 @@ test("删除用户时其 key 随之级联删除，再请求返回 403", async ()
   assert.equal(deleted.status, 200);
   assert.equal(await v1AuthStatus(apiKey.secret), 403);
   assert.equal((await listKeys()).some((k) => k.id === apiKey.id), false, "key 应已随用户删除");
+});
+
+// spec-debug：同一把新 key 的并发请求读到的 lastUsedAt 都是旧值，鉴权后各自“顺手”记录使用时间。
+// 修复前这些写入在 SQLite 上因锁升级冲突约四分之一失败（"Timed out during query execution"），
+// 请求进行中 key 被吊销时还会报“记录不存在”。修复后只写一次，任何情况下都不记错误。
+test("同一把新 key 的并发请求都通过鉴权，使用时间被记录，应用日志中没有记录失败", async () => {
+  const offset = appLogOffset();
+  const requestIds = [];
+  for (let round = 0; round < 6; round += 1) {
+    const key = await issueKey(users.alice.id);
+    try {
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () => api("GET", "/v1/auth", { apiKey: key.secret }))
+      );
+      assert.deepEqual(
+        responses.map((r) => r.status),
+        Array(8).fill(200)
+      );
+      requestIds.push(...responses.map((r) => r.headers.get("x-request-id")));
+      // 偶数轮等使用时间落库后再吊销；奇数轮立即吊销，覆盖“记录还在排队时 key 被删”
+      if (round % 2 === 0) {
+        let lastUsedAt = null;
+        for (let i = 0; i < 25 && !lastUsedAt; i += 1) {
+          lastUsedAt = (await listKeys()).find((k) => k.id === key.id)?.lastUsedAt ?? null;
+          if (!lastUsedAt) await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        assert.ok(lastUsedAt, "并发请求之后应记录最近使用时间");
+      }
+    } finally {
+      await adminDeleteApiKey(adminToken, key.id);
+    }
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  const failures = readAppLog(offset).json.filter(
+    (l) => requestIds.includes(l.request_id) && /FAILED TO UPDATE API KEY USAGE|prisma:error/.test(l.message)
+  );
+  assert.deepEqual(
+    failures.map((l) => l.message.slice(0, 160)),
+    []
+  );
 });

@@ -4,7 +4,7 @@
 // 应用日志由 env/bin/e2e 在主机侧跟随写入 CKB_APP_LOG（devbox 中没有 docker）。
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import {
   api,
   login,
@@ -16,42 +16,13 @@ import {
   runCli,
   startWebAgent,
   isToolStatus,
+  appLogOffset,
+  readAppLog,
+  waitForAppLog,
 } from "./lib/client.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const APP_LOG = process.env.CKB_APP_LOG;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * 应用日志中能解析为 JSON 的行；另返回不能解析的行，便于发现混入的非 JSON 输出。
- * fromOffset 为字节偏移：只看这之后追加的部分。
- */
-function readLog(fromOffset = 0) {
-  if (!APP_LOG || !existsSync(APP_LOG)) throw new Error("缺少应用日志 CKB_APP_LOG：请通过 env/bin/e2e 运行");
-  const json = [];
-  const other = [];
-  for (const raw of readFileSync(APP_LOG).subarray(fromOffset).toString("utf8").split("\n")) {
-    if (!raw.trim()) continue;
-    try {
-      json.push(JSON.parse(raw));
-    } catch {
-      other.push(raw);
-    }
-  }
-  return { json, other };
-}
-
-/** 等待日志中出现满足条件的行（日志经 docker 跟随写入，有短暂延迟）。 */
-async function waitForLog(predicate, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const found = readLog().json.filter(predicate);
-    if (found.length) return found;
-    await sleep(200);
-  }
-  const tail = readLog().json.slice(-5).map((l) => JSON.stringify(l));
-  throw new Error(`应用日志中没有找到期望的行；最后 5 行：\n${tail.join("\n")}`);
-}
 
 const accessLine = (requestId) => (l) => l.message === "http_request" && l.request_id === requestId;
 
@@ -64,7 +35,7 @@ let logOffset;
 
 before(async () => {
   since = new Date().toISOString();
-  logOffset = APP_LOG && existsSync(APP_LOG) ? statSync(APP_LOG).size : 0;
+  logOffset = appLogOffset();
   adminToken = await login(USERS.admin);
   aliceToken = await login(USERS.alice);
   aliceId = await userIdOf(adminToken, "alice");
@@ -83,7 +54,7 @@ test("Web 对话：响应头带关联 ID，访问日志中有同一 ID、路由�
   assert.equal(res.status, 200);
   const id = res.headers.get("x-request-id");
   assert.match(id, UUID);
-  const [line] = await waitForLog(accessLine(id));
+  const [line] = await waitForAppLog(accessLine(id));
   assert.equal(line.route, "/api/workspace/:slug/stream-chat");
   assert.equal(line.status, 200);
   assert.equal(line.entry, "web");
@@ -100,7 +71,7 @@ test("/v1 对话：响应头带关联 ID，访问日志记为 api 入口；日�
   assert.equal(res.status, 200, res.text);
   const id = res.headers.get("x-request-id");
   assert.match(id, UUID);
-  const [line] = await waitForLog(accessLine(id));
+  const [line] = await waitForAppLog(accessLine(id));
   assert.equal(line.route, "/api/v1/workspace/:slug/chat");
   assert.equal(line.entry, "api");
   assert.equal(line.user_id, aliceId);
@@ -111,7 +82,7 @@ test("官方 CLI：请求由服务端生成关联 ID，应用日志中能按调�
   const startedAt = new Date().toISOString();
   const result = await runCli(["prompt", "-w", "rd", `值班？ ${nonce("obs-cli")}`], { apiKey: aliceKey.secret });
   assert.equal(result.code, 0, result.stderr);
-  const lines = await waitForLog(
+  const lines = await waitForAppLog(
     (l) =>
       l.message === "http_request" &&
       l.time >= startedAt &&
@@ -131,12 +102,12 @@ test("调用方传入的 X-Request-Id 只作为 client_request_id 原样返回�
   assert.match(id, UUID);
   assert.notEqual(id, inbound);
   assert.equal(res.headers.get("x-client-request-id"), inbound);
-  const [line] = await waitForLog(accessLine(id));
+  const [line] = await waitForAppLog(accessLine(id));
   assert.equal(line.client_request_id, inbound);
 
   const tooLong = await api("GET", "/v1/auth", { apiKey: aliceKey.secret, headers: { "x-request-id": "x".repeat(200) } });
   assert.equal(tooLong.headers.get("x-client-request-id"), null);
-  const [longLine] = await waitForLog(accessLine(tooLong.headers.get("x-request-id")));
+  const [longLine] = await waitForAppLog(accessLine(tooLong.headers.get("x-request-id")));
   assert.equal(longLine.client_request_id, undefined);
 });
 
@@ -147,7 +118,7 @@ test("并发请求各自的日志行只带自己的关联 ID", async () => {
   );
   for (const [i, res] of responses.entries()) {
     const id = res.headers.get("x-request-id");
-    const [line] = await waitForLog(accessLine(id));
+    const [line] = await waitForAppLog(accessLine(id));
     assert.equal(line.client_request_id, inbound[i], "日志行的调用方 ID 与关联 ID 对应关系错乱");
   }
 });
@@ -197,11 +168,11 @@ test("Agent WebSocket：每个连接一个关联 ID，连接内的日志沿用�
   } finally {
     session.close();
   }
-  const [closed] = await waitForLog(
+  const [closed] = await waitForAppLog(
     (l) => l.message === "agent_ws_closed" && l.time >= startedAt && l.user_id === aliceId
   );
   assert.match(closed.request_id, UUID);
-  const sameConnection = readLog().json.filter((l) => l.request_id === closed.request_id);
+  const sameConnection = readAppLog().json.filter((l) => l.request_id === closed.request_id);
   assert.ok(
     sameConnection.some((l) => l.message === "agent_ws_connected"),
     "连接建立与关闭应是同一个关联 ID"
@@ -215,7 +186,7 @@ test("Agent WebSocket：每个连接一个关联 ID，连接内的日志沿用�
 
 test("本文件运行期间追加的应用日志都是 JSON 行", async () => {
   // 只看本文件开始之后追加的部分，其他文件运行期间的输出不影响这里的结论
-  const { json: during, other } = readLog(logOffset);
+  const { json: during, other } = readAppLog(logOffset);
   assert.ok(during.length > 10, `应有足够的日志行，实际 ${during.length}`);
   assert.deepEqual(other, [], `出现了非 JSON 行：\n${other.slice(0, 5).join("\n")}`);
   for (const line of during) {
