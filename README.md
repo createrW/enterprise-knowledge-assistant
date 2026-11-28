@@ -9,7 +9,7 @@
 
 [安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
 
-[![版本 v0.1.0][badge-version]][release]&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![版本 v0.1.1，尚未发布][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
 
 </div>
 
@@ -22,8 +22,8 @@
 
 | 一览 | 说明 |
 |---|---|
-| 改动规模 | 相对上游 174 个文件，新增 23,321 行、删除 1,298 行，5 个数据库迁移 |
-| 测试 | jest 2,902 项通过（335 项为本项目新增，其余来自上游），端到端测试 114 项全部通过 |
+| 改动规模 | 相对上游 177 个文件，新增 23,918 行、删除 1,277 行，5 个数据库迁移 |
+| 测试 | jest 2,916 项通过（349 项为本项目新增，其余来自上游），端到端测试 115 项全部通过 |
 | 验证 | 27 行权限回归矩阵，19 项威胁逐项对应测试，记录见[验收报告][acceptance] |
 | 模型 | 两个可配置的 OpenAI 兼容端点，管理员为每个部门设置可选的模型 |
 | 运行环境 | 所有组件运行在专属的 Colima 虚拟机里，主机只开放 `127.0.0.1:13001` |
@@ -242,6 +242,8 @@ finance 404
 
 alice 是研发部的成员，不是财务部的成员，所以第二个请求得到 404，原因见[权限在检索之前生效](#权限在检索之前生效)。全部接口见运行中的 Swagger 文档 <http://127.0.0.1:13001/api/docs>。
 
+工具调用记录也可以经 `GET /api/v1/tool-call-logs` 读取：员工的 key 只能读到本人的记录，管理员的 key 读到全部，并可以按用户和状态筛选。
+
 <details>
 <summary>常用命令：启动、停止、重置、测试</summary>
 
@@ -349,8 +351,8 @@ flowchart TD
 
 | 层 | 工具 | 规模 | 证明什么 |
 |---|---|---|---|
-| 单元与集成 | jest | 2,902 项通过，其中 335 项是本项目新增的；另有 5 项跳过，与上游基线相同 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
-| 端到端 | `node:test`，零依赖 | 114 项通过，另有重启恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为 |
+| 单元与集成 | jest | 2,916 项通过，其中 349 项是本项目新增的；另有 5 项跳过，与上游基线相同 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
+| 端到端 | `node:test`，零依赖 | 115 项通过，另有重启恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为 |
 | 权限回归矩阵 | 端到端测试 `90` | 27 行，加 5 个验收场景 | 每个入口、每种越权尝试的预期结果 |
 | 界面运行验证 | 浏览器自动化加截图 | 58 张 | 索引进度、引用定位、确认卡、调用记录等界面状态与无障碍细节 |
 | 补丁验证 | `scripts/verify-patches.sh` | 两个补丁 | 导出的补丁能应用到纯净的上游副本，并且测试通过 |
@@ -427,7 +429,7 @@ scripts/verify-patches.sh patches/all.patch
 2. **复现**：先在未修改的上游上跑通主流程，把要补的缺口写成会失败的测试。
 3. **计划**：需求、关键技术决策、17 个实施单元与各自的验证方式。
 4. **实施**：按单元推进，每个单元都有对应的测试；权限类改动同时进入权限回归矩阵。
-5. **审查**：两轮多角色的自动化代码审查。第一轮确认的 13 项发现全部处理；第二轮没有发现达到报告门槛，一条低于门槛的建议也已修复。
+5. **审查**：三轮多角色的自动化代码审查。第一轮确认的 13 项发现全部处理；第二轮没有发现达到报告门槛，一条低于门槛的建议也已修复；第三轮针对 v0.1.1 的改动，没有发现。
 6. **验证**：16 项检查一次跑完，结果与当时的代码状态绑定，之后只允许文档改动。
 7. **沉淀**：过程中解决的问题写成经验记录，供以后复用。
 
@@ -440,7 +442,7 @@ scripts/verify-patches.sh patches/all.patch
 - **提交改动**：从 `main` 拉分支，完成后发 Pull Request。提交之前请确认：
   - 安装、构建和测试都在隔离环境里进行（`env/bin/dx`），不在主机上全局安装任何东西；
   - 端到端测试、jest 和 lint 全部通过，命令见[启动说明][startup]的“测试”一节；
-  - 新增的 `/v1` 路由已经在路由清单测试 `routeAccessInventory.test.js` 中登记访问级别，权限相关的改动已经补进权限回归矩阵；
+  - 新增的 `/v1` 路由已经在路由清单测试 [`routeAccessInventory.test.js`][route-inventory] 中登记访问级别，权限相关的改动已经补进权限回归矩阵；
   - 改动 `upstream/anything-llm/` 之后，运行 `scripts/export-patches.sh all` 更新全量补丁；
   - 提交说明使用简体中文，格式为 `类型(范围): 说明`，例如 `feat(api): /v1 增加索引任务重试与模型发现接口`。
 
@@ -450,7 +452,7 @@ scripts/verify-patches.sh patches/all.patch
 - 本仓库新增的代码与文档尚未单独声明许可。在声明之前，使用、修改或再分发这部分内容，请先取得作者的同意。
 
 <!-- 徽章：文字固定的静态徽章，不读取任何动态数据 -->
-[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.0-2563eb
+[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.1%20%E6%9C%AA%E5%8F%91%E5%B8%83-2563eb
 [badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
 [badge-db]: https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E5%BA%93-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
@@ -458,7 +460,6 @@ scripts/verify-patches.sh patches/all.patch
 [badge-mcp]: https://img.shields.io/badge/%E5%B7%A5%E5%85%B7%E5%8D%8F%E8%AE%AE-MCP-475569?logo=modelcontextprotocol&logoColor=white
 
 <!-- 链接 -->
-[release]: https://github.com/createrW/enterprise-knowledge-assistant/releases/tag/v0.1.0
 [issues]: https://github.com/createrW/enterprise-knowledge-assistant/issues
 [upstream]: https://github.com/Mintplex-Labs/anything-llm
 [upstream-commit]: https://github.com/Mintplex-Labs/anything-llm/commit/b01447009150507ae0cfd1304e3492fcaf2a92d8
