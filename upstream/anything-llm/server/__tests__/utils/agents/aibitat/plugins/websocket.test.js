@@ -670,3 +670,99 @@ describe("websocket plugin requestToolApproval", () => {
     await expect(pending).resolves.toMatchObject({ approved: false });
   });
 });
+
+// U7：审批结算后服务端发送回执（toolApprovalAck），网页以回执为准显示结果，
+// 而不是点击之后立即显示；连接已断开时不发送。
+describe("websocket plugin toolApprovalAck", () => {
+  const autoApproved = process.env.AGENT_AUTO_APPROVED_SKILLS;
+  beforeEach(() => {
+    delete process.env.AGENT_AUTO_APPROVED_SKILLS;
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    if (autoApproved !== undefined)
+      process.env.AGENT_AUTO_APPROVED_SKILLS = autoApproved;
+  });
+
+  async function openApproval(readyState = 1) {
+    const { socket, aibitat } = setupPlugin();
+    socket.readyState = readyState;
+    const pending = aibitat.requestToolApproval({
+      skillName: "tickets-ticket_comment",
+      payload: { ticketId: "TKT-RD-1042" },
+      requireExplicitApproval: true,
+    });
+    await flushPromises();
+    const { requestId } = JSON.parse(socket.send.mock.calls[0][0]);
+    return { socket, aibitat, pending, requestId };
+  }
+  const frames = (socket) =>
+    socket.send.mock.calls.map(([frame]) => JSON.parse(frame));
+  const acksOf = (socket) =>
+    frames(socket).filter((frame) => frame.type === "toolApprovalAck");
+
+  it("acknowledges an approval with the request id once it settles", async () => {
+    const { socket, pending, requestId } = await openApproval();
+    expect(acksOf(socket)).toEqual([]);
+    socket.handleToolApproval(
+      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+    );
+    await pending;
+    expect(acksOf(socket)).toEqual([
+      { type: "toolApprovalAck", requestId, approved: true, reason: "approved" },
+    ]);
+  });
+
+  it("acknowledges a rejection, a timeout and an abort as not approved", async () => {
+    const rejected = await openApproval();
+    rejected.socket.handleToolApproval(
+      JSON.stringify({
+        type: "toolApprovalResponse",
+        requestId: rejected.requestId,
+        approved: false,
+      })
+    );
+    await rejected.pending;
+    expect(acksOf(rejected.socket)).toEqual([
+      expect.objectContaining({ approved: false, reason: "rejected" }),
+    ]);
+
+    const timedOut = await openApproval();
+    jest.advanceTimersByTime(TOOL_APPROVAL_TIMEOUT_MS);
+    await timedOut.pending;
+    expect(acksOf(timedOut.socket)).toEqual([
+      expect.objectContaining({ approved: false, reason: "timeout" }),
+    ]);
+
+    const aborted = await openApproval();
+    aborted.aibitat.emitter.emit("abort", null, aborted.aibitat);
+    await aborted.pending;
+    expect(acksOf(aborted.socket)).toEqual([
+      expect.objectContaining({ approved: false, reason: "aborted" }),
+    ]);
+  });
+
+  it("sends no acknowledgement when the connection is no longer open", async () => {
+    const { socket, pending, requestId } = await openApproval(3);
+    socket.handleToolApproval(
+      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+    );
+    await expect(pending).resolves.toMatchObject({ approved: true });
+    expect(acksOf(socket)).toEqual([]);
+  });
+
+  it("still settles the decision when sending the acknowledgement throws", async () => {
+    const { socket, pending, requestId } = await openApproval();
+    socket.send.mockImplementation(() => {
+      throw new Error("socket closed mid-send");
+    });
+    socket.handleToolApproval(
+      JSON.stringify({ type: "toolApprovalResponse", requestId, approved: true })
+    );
+    await expect(pending).resolves.toMatchObject({
+      approved: true,
+      reason: "approved",
+    });
+  });
+});

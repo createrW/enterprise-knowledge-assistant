@@ -125,6 +125,9 @@ test("AE8 Web：非只读工具先出确认卡（没有“始终允许”），�
     assert.deepEqual(await commentCallsWith(marker), [], "确认之前不应调用");
 
     session.approve(card.requestId, true);
+    // 服务端结算后先发回执（网页以它为准显示“已批准”），再开始执行
+    const ack = await session.next((m) => m.type === "toolApprovalAck" && m.requestId === card.requestId);
+    assert.deepEqual([ack.approved, ack.reason], [true, "approved"]);
     await session.next(isToolStatus(COMMENT, "running"));
     const done = await session.next(isToolStatus(COMMENT, "succeeded"));
     assert.equal(done.content.approved, true);
@@ -152,6 +155,8 @@ test("AE8 Web：拒绝后记为 approval_rejected，mock MCP 收不到任何调�
   try {
     const card = await session.next((m) => m.type === "toolApprovalRequest");
     session.approve(card.requestId, false);
+    const ack = await session.next((m) => m.type === "toolApprovalAck" && m.requestId === card.requestId);
+    assert.deepEqual([ack.approved, ack.reason], [false, "rejected"]);
     const rejected = await session.next(isToolStatus(COMMENT, "approval_rejected"));
     assert.equal(rejected.content.approved, false);
     await session.turnDone();
