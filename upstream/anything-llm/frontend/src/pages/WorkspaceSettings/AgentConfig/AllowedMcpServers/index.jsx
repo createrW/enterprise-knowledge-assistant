@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import MCPServers from "@/models/mcpServers";
 import useUser from "@/hooks/useUser";
@@ -20,17 +20,22 @@ export default function AllowedMcpServers({ workspace, error = null }) {
   const { markDirty, save } = useAutosaveForm();
   const headingId = useId();
   const [servers, setServers] = useState(null);
+  // 加载失败与“本实例没有 MCP 服务”分开显示（U7，frontend-6）。
+  const [loadError, setLoadError] = useState(null);
   const [selected, setSelected] = useState(
     () => safeJsonParse(workspace?.allowedMcpServers, []) ?? []
   );
   const canEdit = !user || user.role === "admin";
 
+  const loadServers = useCallback(async () => {
+    const { servers: found = [], error: failure = null } =
+      await MCPServers.listServers();
+    setLoadError(failure);
+    setServers(failure ? null : found);
+  }, []);
   useEffect(() => {
-    if (!canEdit) return;
-    MCPServers.listServers().then(({ servers: found = [] }) =>
-      setServers(found)
-    );
-  }, [canEdit]);
+    if (canEdit) loadServers();
+  }, [canEdit, loadServers]);
 
   function toggle(name) {
     setSelected((list) =>
@@ -60,6 +65,18 @@ export default function AllowedMcpServers({ workspace, error = null }) {
           aria-labelledby={headingId}
           className="flex flex-col gap-y-2 rounded-lg bg-theme-settings-input-bg p-3"
         >
+          {loadError && (
+            <p role="alert" className="text-xs text-red-400 light:text-red-600">
+              {t("agent.mcp_access.load_failed", { error: loadError })}{" "}
+              <button
+                type="button"
+                onClick={loadServers}
+                className="text-blue-300 light:text-blue-600 hover:underline"
+              >
+                {t("agent.mcp_access.retry")}
+              </button>
+            </p>
+          )}
           {servers?.length === 0 && (
             <p className="text-xs text-white text-opacity-60">
               {t("agent.mcp_access.none")}

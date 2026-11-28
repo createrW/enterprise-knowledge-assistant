@@ -62,8 +62,12 @@ function WorkspaceDirectory({
     const previous = lastStatuses.current;
     lastStatuses.current = new Map(jobs.map((job) => [job.id, job.status]));
     if (!previous) return;
-    const changed = jobs.filter(
-      (job) => previous.has(job.id) && previous.get(job.id) !== job.status
+    // 两次轮询之间就已完成的新任务（第一次出现即为终态）同样算作变化，
+    // 否则文档列表不会刷新（U7，frontend-5）。
+    const changed = jobs.filter((job) =>
+      previous.has(job.id)
+        ? previous.get(job.id) !== job.status
+        : ["succeeded", "cancelled"].includes(job.status)
     );
     if (changed.length === 0) return;
     setAnnouncement(

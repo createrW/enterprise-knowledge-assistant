@@ -1,9 +1,18 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { CaretDown, Check, X, Hammer, Hourglass } from "@phosphor-icons/react";
+import {
+  CaretDown,
+  Check,
+  CircleNotch,
+  X,
+  Hammer,
+  Hourglass,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import { PROMPT_INPUT_ID } from "../../PromptInput";
 import AgentSkillWhitelist from "@/models/agentSkillWhitelist";
 import { useTranslation } from "react-i18next";
 import useTimeoutProgress from "@/hooks/useTimeoutProgress";
+import paths from "@/utils/paths";
 
 export default function ToolApprovalRequest({
   requestId,
@@ -15,17 +24,23 @@ export default function ToolApprovalRequest({
   allowAlwaysAllow = true,
   websocket,
   onResponse,
+  // 服务端回执（toolApprovalAck）：卡片以它为准显示结果（U7，frontend-3）。
+  ack = null,
+  // 等待回执期间连接断开：结果未知。
+  connectionLost = false,
 }) {
   // 显式确认会立即显示将要发送的内容。
   const [isExpanded, setIsExpanded] = useState(!allowAlwaysAllow);
-  const [responded, setResponded] = useState(false);
-  const [approved, setApproved] = useState(null);
+  // idle：尚未作答；sent：决定已发出，等待回执；failed：连接已断开，决定没有发出。
+  const [sendState, setSendState] = useState("idle");
   const [timedOut, setTimedOut] = useState(false);
   const [alwaysAllow, setAlwaysAllow] = useState(false);
+  const wantsAlwaysAllow = useRef(false);
   const hasPayload = payload && Object.keys(payload).length > 0;
   const titleId = useId();
   const descriptionId = useId();
   const rejectRef = useRef(null);
+  const settled = !!ack || timedOut || connectionLost || sendState !== "idle";
 
   // 卡片出现时聚焦“拒绝”，避免正在输入的用户误点
   // 批准；处理完成后再把焦点交回聊天输入框。
@@ -38,35 +53,32 @@ export default function ToolApprovalRequest({
   const returnFocus = () =>
     setTimeout(() => document.getElementById(PROMPT_INPUT_ID)?.focus(), 0);
 
+  // “始终允许”只在服务端确认批准生效之后才写入白名单。
+  useEffect(() => {
+    if (ack?.approved && wantsAlwaysAllow.current && allowAlwaysAllow)
+      AgentSkillWhitelist.addToWhitelist(skillName).catch(() => {});
+  }, [ack, allowAlwaysAllow, skillName]);
+
   const progressPercent = useTimeoutProgress(timeoutMs, {
-    active: !responded,
+    active: !settled,
     intervalMs: 50,
     onTimeout: handleTimeout,
   });
 
   function handleTimeout() {
-    if (responded) return;
-    setResponded(true);
-    setApproved(false);
+    if (settled) return;
     setTimedOut(true);
     returnFocus();
     onResponse?.(false);
   }
 
-  async function handleResponse(isApproved) {
-    if (responded) return;
-
-    setResponded(true);
-    setApproved(isApproved);
-
-    returnFocus();
-
-    // If user approved and checked "Always allow", add to whitelist
-    if (isApproved && alwaysAllow && allowAlwaysAllow) {
-      await AgentSkillWhitelist.addToWhitelist(skillName);
+  function handleResponse(isApproved) {
+    if (settled) return;
+    if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+      setSendState("failed");
+      return;
     }
-
-    if (websocket && websocket.readyState === WebSocket.OPEN) {
+    try {
       websocket.send(
         JSON.stringify({
           type: "toolApprovalResponse",
@@ -74,10 +86,19 @@ export default function ToolApprovalRequest({
           approved: isApproved,
         })
       );
+    } catch {
+      setSendState("failed");
+      return;
     }
-
+    wantsAlwaysAllow.current = isApproved && alwaysAllow;
+    setSendState("sent");
+    returnFocus();
     onResponse?.(isApproved);
   }
+
+  // 卡片上显示的结果：有回执以回执为准，其次是本地超时。
+  const decided = ack ? ack.approved : timedOut ? false : null;
+  const decidedByTimeout = ack ? ack.reason === "timeout" : timedOut;
 
   return (
     <div className="flex justify-center w-full my-1 pr-4">
@@ -111,7 +132,9 @@ export default function ToolApprovalRequest({
               )}
               <ToolApprovalPayload payload={payload} isExpanded={isExpanded} />
               <ToolApprovalResponseOption
-                approved={approved}
+                approved={decided}
+                hidden={!!ack || timedOut || connectionLost}
+                disabled={settled}
                 skillName={skillName}
                 alwaysAllow={alwaysAllow}
                 setAlwaysAllow={setAlwaysAllow}
@@ -121,11 +144,17 @@ export default function ToolApprovalRequest({
                 onReject={() => handleResponse(false)}
               />
               <ToolApprovalResponseMessage
-                approved={approved}
-                timedOut={timedOut}
+                approved={decided}
+                timedOut={decidedByTimeout}
               />
+              {decided === null && (
+                <ToolApprovalDeliveryState
+                  sendState={sendState}
+                  connectionLost={connectionLost}
+                />
+              )}
             </div>
-            {timeoutMs && !responded && (
+            {timeoutMs && !settled && (
               <div className="absolute bottom-0 left-0 right-0 h-1 bg-zinc-700 light:bg-slate-300">
                 <div
                   className="h-full bg-sky-500 light:bg-sky-600 transition-none"
@@ -138,6 +167,53 @@ export default function ToolApprovalRequest({
       </div>
     </div>
   );
+}
+
+/**
+ * 决定的送达状态（U7，frontend-2/3）：已发出等待回执、没能发出、
+ * 等待回执时连接中断（结果未知，引导用户去调用记录核对）。
+ */
+function ToolApprovalDeliveryState({ sendState, connectionLost }) {
+  const { t } = useTranslation();
+  if (connectionLost)
+    return (
+      <div
+        role="status"
+        className="flex flex-col gap-1 text-sm text-amber-300 light:text-amber-700 pb-2"
+      >
+        <span className="flex items-center gap-1 font-medium">
+          <WarningCircle size={16} weight="bold" />
+          {t("chat_window.agent_invocation.connection_lost")}
+        </span>
+        <a
+          href={paths.toolCallLogs()}
+          className="w-fit text-xs font-medium text-sky-300 light:text-sky-700 hover:underline"
+        >
+          {t("tool_calls.card.view_logs")}
+        </a>
+      </div>
+    );
+  if (sendState === "failed")
+    return (
+      <div
+        role="alert"
+        className="flex items-center gap-1 text-sm font-medium text-red-400 light:text-red-600 pb-2"
+      >
+        <WarningCircle size={16} weight="bold" />
+        {t("chat_window.agent_invocation.send_failed")}
+      </div>
+    );
+  if (sendState === "sent")
+    return (
+      <div
+        role="status"
+        className="flex items-center gap-1 text-sm text-white/70 light:text-slate-600 pb-2"
+      >
+        <CircleNotch size={16} weight="bold" className="animate-spin" />
+        {t("chat_window.agent_invocation.awaiting_ack")}
+      </div>
+    );
+  return null;
 }
 
 function ToolApprovalHeader({
@@ -205,6 +281,8 @@ function ToolApprovalPayload({ payload, isExpanded }) {
 
 function ToolApprovalResponseOption({
   approved,
+  hidden = false,
+  disabled = false,
   skillName,
   alwaysAllow,
   setAlwaysAllow,
@@ -214,7 +292,7 @@ function ToolApprovalResponseOption({
   onReject,
 }) {
   const { t } = useTranslation();
-  if (approved !== null) return null;
+  if (approved !== null || hidden) return null;
 
   return (
     <div className="flex flex-col gap-2 mt-1 pb-2">
@@ -222,7 +300,8 @@ function ToolApprovalResponseOption({
         <button
           type="button"
           onClick={onApprove}
-          className="border-none transition-all duration-300 bg-white text-black hover:opacity-60 px-4 py-2 rounded-lg text-sm"
+          disabled={disabled}
+          className="border-none transition-all duration-300 bg-white text-black hover:opacity-60 px-4 py-2 rounded-lg text-sm disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {t("chat_window.agent_invocation.approve")}
         </button>
@@ -230,7 +309,8 @@ function ToolApprovalResponseOption({
           ref={rejectRef}
           type="button"
           onClick={onReject}
-          className="border-none text-white light:text-slate-900 text-sm font-medium w-[70px] h-9 rounded-lg hover:bg-white/5 light:hover:bg-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+          disabled={disabled}
+          className="border-none text-white light:text-slate-900 text-sm font-medium w-[70px] h-9 rounded-lg hover:bg-white/5 light:hover:bg-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {t("chat_window.agent_invocation.reject")}
         </button>

@@ -308,6 +308,20 @@ const websocket = {
               delete socket.handleToolApproval;
               clearTimeout(timeoutId);
               aibitat.emitter.removeListener("abort", abortListener);
+              // 回执：网页以它为准显示审批结果，而不是点击之后立即显示（U7）。
+              try {
+                if (socket?.readyState === 1)
+                  socket.send(
+                    JSON.stringify({
+                      type: "toolApprovalAck",
+                      requestId,
+                      approved: !!result.approved,
+                      reason: result.reason ?? null,
+                    })
+                  );
+              } catch {
+                // 连接已断开：网页按“连接中断”处理
+              }
               resolve(result);
             };
 

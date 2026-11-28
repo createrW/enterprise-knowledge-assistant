@@ -308,6 +308,8 @@ const TRANSLATIONS = {
     no_response: "A modell nem tudott válaszolni.",
     agent_session_exited: "Ön befejezte az ügynökmunkamenetet.",
     allowed_models: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       default: null,
@@ -848,6 +850,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       per_user: null,
@@ -1003,6 +1007,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: null,
+    load_failed: null,
     title: "API-kulcsok",
     description:
       "Az API-kulcsok birtokosa programozottan érheti el és kezelheti ezt az AnythingLLM-példányt.",
@@ -1032,6 +1038,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: null,
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -1823,6 +1830,9 @@ const TRANSLATIONS = {
       missing_credentials_description: "Beállítás most",
     },
     agent_invocation: {
+      awaiting_ack: null,
+      send_failed: null,
+      connection_lost: null,
       model_wants_to_call: "A modell a következőt szeretné meghívni:",
       approve: "Jóváhagyás",
       reject: "Elutasítás",
@@ -1921,6 +1931,9 @@ const TRANSLATIONS = {
       confirm: "Folytatás",
     },
     citation: {
+      cancel_download: null,
+      download_timeout: null,
+      popup_blocked: null,
       page: null,
       page_range: null,
       pages_list: null,
@@ -2235,6 +2248,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: null,
+    retry: null,
+    unavailable: null,
     title: null,
     description: null,
     empty: null,
@@ -2257,6 +2273,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: null,
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2269,6 +2286,9 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm: null,
+      view_logs: null,
+      connection_lost: null,
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2316,6 +2336,8 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: null,
+      mcp_config_unavailable: null,
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

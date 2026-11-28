@@ -19,6 +19,7 @@ import Modal, {
 import moment from "moment";
 import ApiKeys from "@/models/apiKeys";
 import McpCredentials from "@/models/mcpCredentials";
+import useInFlightGuard from "@/hooks/useInFlightGuard";
 import NewApiKeyModal from "@/pages/GeneralSettings/ApiKeys/NewApiKeyModal";
 import { maskedSecret } from "@/pages/GeneralSettings/ApiKeys/ApiKeyRow";
 import { useTheme } from "@/hooks/useTheme";
@@ -342,7 +343,8 @@ function ToolCredentials({ focusOnOpen = false }) {
   const [editing, setEditing] = useState(null);
   const [value, setValue] = useState("");
   const [errors, setErrors] = useState({});
-  const [busy, setBusy] = useState(false);
+  // 回车与按钮共用一个同步守卫（U7，frontend-10）。
+  const [busy, guarded] = useInFlightGuard();
 
   const refresh = async () => {
     const found = await McpCredentials.list();
@@ -371,40 +373,50 @@ function ToolCredentials({ focusOnOpen = false }) {
     setError(serverName, null);
   };
 
-  const save = async (serverName) => {
-    if (!value.trim())
-      return setError(serverName, t("tool_credentials.required"));
-    setBusy(true);
-    const { configured, error } = await McpCredentials.set(serverName, value);
-    setBusy(false);
-    if (!configured)
-      return setError(
-        serverName,
-        t("tool_credentials.save_failed", { error: error || "" })
-      );
-    setEditing(null);
-    setValue("");
-    await refresh();
-  };
+  // 失败原因：服务端给出的文案，或网关错误时的“服务暂不可用”。
+  const failureText = (error, unavailable) =>
+    error || (unavailable ? t("tool_credentials.unavailable") : "");
 
-  const remove = async (serverName) => {
-    if (
-      !window.confirm(
-        t("tool_credentials.remove_confirm", { server: serverName })
-      )
-    )
-      return;
-    setBusy(true);
-    const { configured, error } = await McpCredentials.remove(serverName);
-    setBusy(false);
-    if (configured !== false)
-      return setError(
+  const save = (serverName) =>
+    guarded(async () => {
+      if (!value.trim())
+        return setError(serverName, t("tool_credentials.required"));
+      const { configured, error, unavailable } = await McpCredentials.set(
         serverName,
-        t("tool_credentials.remove_failed", { error: error || "" })
+        value
       );
-    setError(serverName, null);
-    await refresh();
-  };
+      if (!configured)
+        return setError(
+          serverName,
+          t("tool_credentials.save_failed", {
+            error: failureText(error, unavailable),
+          })
+        );
+      setEditing(null);
+      setValue("");
+      await refresh();
+    });
+
+  const remove = (serverName) =>
+    guarded(async () => {
+      if (
+        !window.confirm(
+          t("tool_credentials.remove_confirm", { server: serverName })
+        )
+      )
+        return;
+      const { configured, error, unavailable } =
+        await McpCredentials.remove(serverName);
+      if (configured !== false)
+        return setError(
+          serverName,
+          t("tool_credentials.remove_failed", {
+            error: failureText(error, unavailable),
+          })
+        );
+      setError(serverName, null);
+      await refresh();
+    });
 
   return (
     <section
@@ -423,7 +435,14 @@ function ToolCredentials({ focusOnOpen = false }) {
       <ModalHint>{t("tool_credentials.description")}</ModalHint>
       {failed && (
         <p role="alert" className="text-xs text-red-400 light:text-red-600">
-          {t("tool_credentials.load_failed")}
+          {t("tool_credentials.load_failed")}{" "}
+          <button
+            type="button"
+            onClick={refresh}
+            className="text-blue-300 light:text-blue-600 hover:underline"
+          >
+            {t("tool_credentials.retry")}
+          </button>
         </p>
       )}
       {servers?.length === 0 && !failed && (
@@ -433,7 +452,7 @@ function ToolCredentials({ focusOnOpen = false }) {
       )}
       {servers?.length > 0 && (
         <ul className="flex flex-col divide-y divide-zinc-800 light:divide-slate-200 border border-zinc-800 light:border-slate-300 rounded-lg">
-          {servers.map(({ serverName, configured }) => (
+          {servers.map(({ serverName, configured, needsReconfirm }) => (
             <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
               <div className="flex items-center justify-between gap-x-4 text-xs">
                 <div className="flex items-center gap-x-2 min-w-0">
@@ -442,14 +461,16 @@ function ToolCredentials({ focusOnOpen = false }) {
                   </span>
                   <span
                     className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
-                      configured
+                      configured && !needsReconfirm
                         ? "bg-green-500/20 text-green-300 light:text-green-700"
                         : "bg-amber-500/20 text-amber-300 light:text-amber-700"
                     }`}
                   >
-                    {configured
-                      ? t("tool_credentials.configured")
-                      : t("tool_credentials.not_configured")}
+                    {needsReconfirm
+                      ? t("tool_credentials.needs_reconfirm")
+                      : configured
+                        ? t("tool_credentials.configured")
+                        : t("tool_credentials.not_configured")}
                   </span>
                 </div>
                 {editing !== serverName && (

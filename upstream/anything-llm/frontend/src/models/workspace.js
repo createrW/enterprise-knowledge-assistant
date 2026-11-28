@@ -82,9 +82,15 @@ const Workspace = {
    * 服务器重启后依然保留（实时进度流则不会）。
    * @returns {Promise<object[]|null>} 请求失败时为 null（而不是空列表）
    */
-  indexJobs: async function (slug) {
+  /**
+   * @param {string} slug
+   * @param {{signal?: AbortSignal}} [options]
+   * @returns {Promise<object[]|null>} 请求失败或被取消时为 null
+   */
+  indexJobs: async function (slug, { signal } = {}) {
     return fetch(`${API_BASE}/workspace/${slug}/index-jobs`, {
       headers: baseHeaders(),
+      signal,
     })
       .then((res) => {
         if (!res.ok) throw new Error(res.statusText || "Error listing jobs.");
@@ -161,12 +167,13 @@ const Workspace = {
    * 活动文档的原始上传文件。
    * @param {string} slug
    * @param {string} docId
-   * @returns {Promise<{status: number, blob: Blob|null, filename: string|null}>} 请求失败时 status 为 0
+   * @param {{signal?: AbortSignal}} [options] - 取消或超时用
+   * @returns {Promise<{status: number, blob: Blob|null, filename: string|null}>} 请求失败或被取消时 status 为 0
    */
-  documentOriginal: async function (slug, docId) {
+  documentOriginal: async function (slug, docId, { signal } = {}) {
     return fetch(
       `${API_BASE}/workspace/${slug}/documents/${encodeURIComponent(docId)}/original`,
-      { headers: baseHeaders() }
+      { headers: baseHeaders(), signal }
     )
       .then(async (res) => ({
         status: res.status,

@@ -263,6 +263,8 @@ const TRANSLATIONS = {
     no_response: "Model yanıt veremedi.",
     agent_session_exited: "Ajan oturumunu sonlandırdınız.",
     allowed_models: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       default: null,
@@ -822,6 +824,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       per_user: null,
@@ -850,6 +854,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: null,
+    load_failed: null,
     title: "API anahtarları",
     description:
       "API anahtarları, bu AnythingLLM örneğine programatik olarak erişmeye ve yönetmeye olanak tanır.",
@@ -879,6 +885,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: null,
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -1368,6 +1375,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       'Sohbette araç kullanmak için isteminizin başına "@agent" yazarak ajan oturumu başlatın.',
     agent_invocation: {
+      awaiting_ack: null,
+      send_failed: null,
+      connection_lost: null,
       model_wants_to_call: "Model şu aracı çağırmak istiyor",
       approve: "Onayla",
       reject: "Reddet",
@@ -1483,6 +1493,9 @@ const TRANSLATIONS = {
       confirm: "Devam et",
     },
     citation: {
+      cancel_download: null,
+      download_timeout: null,
+      popup_blocked: null,
       page: null,
       page_range: null,
       pages_list: null,
@@ -2250,6 +2263,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: null,
+    retry: null,
+    unavailable: null,
     title: null,
     description: null,
     empty: null,
@@ -2272,6 +2288,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: null,
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2284,6 +2301,9 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm: null,
+      view_logs: null,
+      connection_lost: null,
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2331,6 +2351,8 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: null,
+      mcp_config_unavailable: null,
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

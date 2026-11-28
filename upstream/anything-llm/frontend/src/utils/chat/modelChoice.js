@@ -1,7 +1,19 @@
 import i18n from "@/i18n";
-import { safeJsonParse } from "@/utils/request";
+import { safeJsonParse, userFromStorage } from "@/utils/request";
 
-const STORAGE_KEY = "anythingllm_workspace_model_choice";
+const STORAGE_PREFIX = "anythingllm_workspace_model_choice";
+
+/**
+ * 存储键带上用户标识：同一浏览器换人登录时不会沿用上一个人的选择（U7，frontend-9）。
+ * 单用户模式没有用户，使用固定后缀。
+ */
+function storageKey() {
+  const userId = userFromStorage()?.id;
+  return `${STORAGE_PREFIX}:${userId ?? "single"}`;
+}
+
+/** 所选模型变化时触发（detail: { workspaceSlug }），让所有选择器显示同一份选择。 */
+export const MODEL_CHOICE_CHANGED_EVENT = "workspace-model-choice-changed";
 
 /**
  * 服务端拒绝了所选模型（该模型已不再被允许）时触发。
@@ -16,7 +28,7 @@ export const MODEL_NOT_ALLOWED_EVENT = "workspace-model-not-allowed";
  */
 function readMap() {
   try {
-    return safeJsonParse(localStorage.getItem(STORAGE_KEY) || "{}", {});
+    return safeJsonParse(localStorage.getItem(storageKey()) || "{}", {});
   } catch {
     return {};
   }
@@ -37,8 +49,12 @@ export function setModelChoice(workspaceSlug, choice = null) {
     if (choice)
       map[workspaceSlug] = { provider: choice.provider, model: choice.model };
     else delete map[workspaceSlug];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(storageKey(), JSON.stringify(map));
   } catch {}
+  // 显示与发送都从同一份存储读取：通知其他选择器实例重新读取。
+  window.dispatchEvent(
+    new CustomEvent(MODEL_CHOICE_CHANGED_EVENT, { detail: { workspaceSlug } })
+  );
 }
 
 export function sameModel(a, b) {

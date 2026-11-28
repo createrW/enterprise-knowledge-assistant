@@ -21,6 +21,8 @@ export default function AdminApiKeys() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [apiKeys, setApiKeys] = useState([]);
+  // 加载失败与“还没有 key”分开显示，并提供重试（U7，frontend-6）。
+  const [loadError, setLoadError] = useState(null);
   // 多用户模式下每个 key 都属于某个用户：管理员可以把 key 签发给用户，
   // 并确认此要求出现之前所创建 key 的归属用户。
   const multiUser = !!userFromStorage();
@@ -29,8 +31,10 @@ export default function AdminApiKeys() {
 
   const fetchExistingKeys = async () => {
     const Model = multiUser ? Admin : System;
-    const { apiKeys: foundKeys } = await Model.getApiKeys();
-    setApiKeys(foundKeys);
+    const { apiKeys: foundKeys, error } = await Model.getApiKeys();
+    setLoadError(error || null);
+    // 失败时保留上一次的列表：刚吊销失败的行不能因为重新拉取失败而消失。
+    if (!error) setApiKeys(foundKeys ?? []);
     setLoading(false);
   };
 
@@ -41,6 +45,7 @@ export default function AdminApiKeys() {
 
   const removeApiKey = (id) => {
     setApiKeys((prevKeys) => prevKeys.filter((apiKey) => apiKey.id !== id));
+    fetchExistingKeys();
   };
 
   return (
@@ -124,7 +129,30 @@ export default function AdminApiKeys() {
                   </tr>
                 </thead>
                 <tbody>
-                  {apiKeys.length === 0 ? (
+                  {loadError && (
+                    <tr className="bg-transparent text-sm font-medium">
+                      <td
+                        colSpan={multiUser ? 8 : 6}
+                        className="px-4 py-4 text-center"
+                      >
+                        <span
+                          role="alert"
+                          className="text-red-400 light:text-red-600"
+                        >
+                          {t("api.load_failed", { error: loadError })}
+                        </span>{" "}
+                        <button
+                          type="button"
+                          onClick={fetchExistingKeys}
+                          className="ml-2 text-blue-300 light:text-blue-600 hover:underline"
+                        >
+                          {t("api.retry")}
+                        </button>
+                      </td>
+                    </tr>
+                  )}
+                  {loadError && apiKeys.length === 0 ? null : apiKeys.length ===
+                    0 ? (
                     <tr className="bg-transparent text-theme-text-secondary text-sm font-medium">
                       <td
                         colSpan={multiUser ? 8 : 6}

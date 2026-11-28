@@ -300,6 +300,8 @@ const TRANSLATIONS = {
     no_response: "Modelul nu a putut răspunde.",
     agent_session_exited: "Ați încheiat sesiunea agentului.",
     allowed_models: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       default: null,
@@ -699,6 +701,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       'Puteți utiliza instrumentele disponibile în chat, inițiind o sesiune cu un agent, începând mesajul cu "@agent".',
     agent_invocation: {
+      awaiting_ack: null,
+      send_failed: null,
+      connection_lost: null,
       model_wants_to_call: "Persoana respectivă dorește să facă o telefonare.",
       approve: "Aprobă",
       reject: "Refuz",
@@ -816,6 +821,9 @@ const TRANSLATIONS = {
       confirm: "Continuă",
     },
     citation: {
+      cancel_download: null,
+      download_timeout: null,
+      popup_blocked: null,
       page: null,
       page_range: null,
       pages_list: null,
@@ -1512,6 +1520,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       per_user: null,
@@ -1672,6 +1682,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: null,
+    load_failed: null,
     title: "Chei API",
     description:
       "Cheile API permit deținătorului să acceseze și să gestioneze programatic această instanță AnythingLLM.",
@@ -1701,6 +1713,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: null,
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -2268,6 +2281,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: null,
+    retry: null,
+    unavailable: null,
     title: null,
     description: null,
     empty: null,
@@ -2290,6 +2306,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: null,
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2302,6 +2319,9 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm: null,
+      view_logs: null,
+      connection_lost: null,
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2349,6 +2369,8 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: null,
+      mcp_config_unavailable: null,
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

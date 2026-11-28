@@ -302,6 +302,8 @@ function buildMessages({
           timeoutMs={props.timeoutMs}
           allowAlwaysAllow={props.allowAlwaysAllow}
           websocket={websocket}
+          ack={props.ack ?? null}
+          connectionLost={!!props.connectionLost}
         />
       );
       return acc;

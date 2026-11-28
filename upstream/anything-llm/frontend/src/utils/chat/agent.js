@@ -25,7 +25,12 @@ const AGENT_AWAITING_USER_EVENTS = [
 // of these can arrive after the execution loop already finished (e.g.
 // rename_thread fires once the async chat save + thread auto-rename complete),
 // so they must not re-show the stop generation button.
-const AGENT_PASSIVE_EVENTS = ["rename_thread", "pptxSlidePreview"];
+const AGENT_PASSIVE_EVENTS = [
+  "rename_thread",
+  "pptxSlidePreview",
+  // 审批回执只更新卡片，不改变加载状态（U7）。
+  "toolApprovalAck",
+];
 const AGENT_PASSIVE_STREAM_EVENTS = [
   "chatId",
   "promptChatId",
@@ -118,6 +123,29 @@ export function agentSocketProtocols() {
   return [AGENT_SOCKET_PROTOCOL, token];
 }
 
+/** 会话断开时仍未结束的工具调用状态。 */
+const UNSETTLED_TOOL_STATUSES = ["running", "awaiting_approval"];
+
+/**
+ * agent 会话的 socket 关闭时收敛卡片（U7，frontend-2）：仍在运行或等待确认的工具
+ * 调用结果未知（调用可能已经发出），改为“连接中断”；还没收到回执的审批卡不再
+ * 接受点击。
+ * @param {object[]} history
+ * @returns {object[]}
+ */
+export function settleOnDisconnect(history = []) {
+  return history.map((msg) => {
+    if (
+      msg.type === "toolCallStatus" &&
+      UNSETTLED_TOOL_STATUSES.includes(msg.status)
+    )
+      return { ...msg, status: "connection_lost" };
+    if (msg.type === "toolApprovalRequest" && !msg.ack)
+      return { ...msg, connectionLost: true };
+    return msg;
+  });
+}
+
 export function websocketURI() {
   const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   if (API_BASE === "/api") return `${wsProtocol}//${window.location.host}`;
@@ -139,6 +167,21 @@ export default function handleSocketResponse(socket, event, setChatHistory) {
       );
     }
     return;
+  }
+
+  // 服务端对审批决定的回执：审批卡以它为准显示结果（U7，frontend-3）。
+  if (data.type === "toolApprovalAck") {
+    if (!data.requestId) return;
+    return setChatHistory((prev) =>
+      prev.map((msg) =>
+        msg.type === "toolApprovalRequest" && msg.requestId === data.requestId
+          ? {
+              ...msg,
+              ack: { approved: !!data.approved, reason: data.reason ?? null },
+            }
+          : msg
+      )
+    );
   }
 
   // No message type is defined then this is a generic message

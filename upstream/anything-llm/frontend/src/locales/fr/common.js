@@ -263,6 +263,8 @@ const TRANSLATIONS = {
     no_response: "Le modèle n'a pas pu répondre.",
     agent_session_exited: "Vous avez mis fin à la session de l'agent.",
     allowed_models: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       default: null,
@@ -831,6 +833,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       per_user: null,
@@ -859,6 +863,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: null,
+    load_failed: null,
     title: "Clés API",
     description:
       "Les clés API permettent au titulaire d'accéder et de gérer de manière programmatique cette instance AnythingLLM.",
@@ -888,6 +894,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: null,
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -1381,6 +1388,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       'Vous pouvez utiliser des outils via le chat en lançant une session avec un agent en utilisant le préfixe "@agent" au début de votre requête.',
     agent_invocation: {
+      awaiting_ack: null,
+      send_failed: null,
+      connection_lost: null,
       model_wants_to_call: "Le modèle souhaite passer un appel.",
       approve: "Approuver",
       reject: "Refuser",
@@ -1500,6 +1510,9 @@ const TRANSLATIONS = {
       confirm: "Continuer",
     },
     citation: {
+      cancel_download: null,
+      download_timeout: null,
+      popup_blocked: null,
       page: null,
       page_range: null,
       pages_list: null,
@@ -2269,6 +2282,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: null,
+    retry: null,
+    unavailable: null,
     title: null,
     description: null,
     empty: null,
@@ -2291,6 +2307,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: null,
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2303,6 +2320,9 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm: null,
+      view_logs: null,
+      connection_lost: null,
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2350,6 +2370,8 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: null,
+      mcp_config_unavailable: null,
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

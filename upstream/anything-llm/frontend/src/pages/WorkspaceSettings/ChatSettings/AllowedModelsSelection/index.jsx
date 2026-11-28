@@ -28,6 +28,9 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
   const { markDirty, save } = useAutosaveForm();
   const headingId = useId();
   const [info, setInfo] = useState(null);
+  // 加载失败时显示原因与重试，而不是整个区块消失（U7，frontend-6）。
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [candidates, setCandidates] = useState([]);
   const [selected, setSelected] = useState([]);
   const canEdit = !user || user.role === "admin";
@@ -36,7 +39,9 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
     let cancelled = false;
     (async () => {
       const data = await Workspace.models(workspace.slug);
-      if (cancelled || !data) return;
+      if (cancelled) return;
+      setLoadFailed(!data);
+      if (!data) return;
       setInfo(data);
       setSelected(data.allowlist ?? []);
       if (!canEdit) return;
@@ -55,7 +60,7 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
     return () => {
       cancelled = true;
     };
-  }, [workspace.slug, canEdit]);
+  }, [workspace.slug, canEdit, attempt]);
 
   function toggle(choice) {
     setSelected((list) =>
@@ -67,7 +72,24 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
     save();
   }
 
-  if (!info) return null;
+  if (!info) {
+    if (!loadFailed) return null;
+    return (
+      <div className="flex flex-col gap-y-[8px]">
+        <p className="block input-label">{t("chat.allowed_models.title")}</p>
+        <p role="alert" className="text-xs text-red-400 light:text-red-600">
+          {t("chat.allowed_models.load_failed")}{" "}
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="text-blue-300 light:text-blue-600 hover:underline"
+          >
+            {t("chat.allowed_models.retry")}
+          </button>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-y-[8px]">
       <div className="flex flex-col gap-y-[8px]">
@@ -79,11 +101,15 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
           {t("chat.allowed_models.description")}
         </p>
       </div>
-      <input
-        type="hidden"
-        name="allowedModels"
-        value={JSON.stringify(selected)}
-      />
+      {/* 只有管理员能改白名单：非管理员的表单里不带这个字段。U5 起非管理员拿不到
+          白名单原文，带上空列表会被服务端当成修改而拒绝整次保存。 */}
+      {canEdit && (
+        <input
+          type="hidden"
+          name="allowedModels"
+          value={JSON.stringify(selected)}
+        />
+      )}
 
       {canEdit ? (
         <div
@@ -134,8 +160,9 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
         </div>
       ) : (
         <p className="text-sm text-white light:text-slate-900">
-          {(info.allowlist ?? []).length
-            ? info.allowlist
+          {/* 非管理员看到的是实际可选的模型（服务端只把白名单原文给管理员）。 */}
+          {(info.models ?? []).length
+            ? info.models
                 .map(
                   (entry) => `${entry.model} (${providerName(entry.provider)})`
                 )

@@ -9,6 +9,7 @@ import paths from "@/utils/paths";
 import showToast from "@/utils/toast";
 import { SIDEBAR_TOGGLE_EVENT } from "@/components/Sidebar/SidebarToggle";
 import {
+  MODEL_CHOICE_CHANGED_EVENT,
   MODEL_NOT_ALLOWED_EVENT,
   getModelChoice,
   sameModel,
@@ -70,6 +71,16 @@ export default function WorkspaceModelPicker({
   useEffect(() => {
     load();
   }, [load]);
+  // 另一个选择器实例（或拒绝处理）改了选择：重新读取存储，与发送时用的保持一致。
+  useEffect(() => {
+    function onChanged(e) {
+      if (e.detail?.workspaceSlug !== slug) return;
+      setChoice(getModelChoice(slug));
+    }
+    window.addEventListener(MODEL_CHOICE_CHANGED_EVENT, onChanged);
+    return () =>
+      window.removeEventListener(MODEL_CHOICE_CHANGED_EVENT, onChanged);
+  }, [slug]);
 
   // 服务器拒绝了所选模型：它已被丢弃，因此显示默认模型。
   useEffect(() => {

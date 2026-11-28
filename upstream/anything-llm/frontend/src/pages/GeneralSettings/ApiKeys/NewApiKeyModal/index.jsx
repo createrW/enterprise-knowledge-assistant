@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import useInFlightGuard from "@/hooks/useInFlightGuard";
 import { Copy, Check, WarningCircle } from "@phosphor-icons/react";
 import Admin from "@/models/admin";
 import paths from "@/utils/paths";
@@ -48,7 +49,7 @@ export default function NewApiKeyModal({
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, guarded] = useInFlightGuard();
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -56,10 +57,8 @@ export default function NewApiKeyModal({
     // （例如账号设置表单）。
     e.stopPropagation();
     // 在途期间拒绝重复提交，否则会生成明文丢失的孤儿密钥。
-    if (creating) return;
-    setCreating(true);
-    setError(null);
-    try {
+    await guarded(async () => {
+      setError(null);
       const data = { name };
       if (owners && ownerId) data.userId = Number(ownerId);
       const { apiKey: newApiKey, error } = await createKey(data);
@@ -68,9 +67,7 @@ export default function NewApiKeyModal({
         onSuccess?.();
       }
       setError(error);
-    } finally {
-      setCreating(false);
-    }
+    });
   };
 
   const copyApiKey = async () => {

@@ -253,6 +253,8 @@ const TRANSLATIONS = {
     no_response: "模型未能回應。",
     agent_session_exited: "你已結束代理程式工作階段。",
     allowed_models: {
+      retry: "重試",
+      load_failed: "無法載入模型設定。",
       title: null,
       description: null,
       default: null,
@@ -761,6 +763,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: "重試",
+      load_failed: "無法載入 MCP 服務清單：{{error}}",
       title: null,
       description: null,
       per_user: null,
@@ -788,6 +792,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: "重試",
+    load_failed: "無法載入 API 金鑰：{{error}}",
     title: "API 金鑰",
     description:
       "API 金鑰可讓持有人透過程式方式存取並管理這個 AnythingLLM 系統。",
@@ -816,6 +822,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: "撤銷失敗，這把金鑰仍然有效，請重試。",
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -1275,6 +1282,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       "若要在對話中使用工具，請在提示詞開頭加上 '@agent'，即可開始智慧代理人工作階段。",
     agent_invocation: {
+      awaiting_ack: "已送出，等待伺服器確認…",
+      send_failed: "連線已中斷，你的決定沒有送出。",
+      connection_lost: "連線中斷，結果未知。",
       model_wants_to_call: "模型想要撥打電話",
       approve: "批准",
       reject: "拒絕",
@@ -1387,6 +1397,9 @@ const TRANSLATIONS = {
       confirm: "繼續",
     },
     citation: {
+      cancel_download: "取消",
+      download_timeout: "原始檔案載入逾時，請重試。",
+      popup_blocked: "瀏覽器封鎖了新視窗。請允許本站彈出視窗，或改用下載。",
       page: null,
       page_range: null,
       pages_list: null,
@@ -2114,6 +2127,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: "需要重新確認",
+    retry: "重試",
+    unavailable: "服務暫時無法使用",
     title: null,
     description: null,
     empty: null,
@@ -2136,6 +2152,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: "連線中斷",
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2148,6 +2165,10 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm:
+        "{{server}} 的位址已變更，請重新儲存你的憑證以確認，然後重試。",
+      view_logs: "查看呼叫紀錄",
+      connection_lost: "呼叫進行中連線中斷，結果未知，請查看呼叫紀錄。",
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2195,6 +2216,9 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: "管理員已停用這個工具。",
+      mcp_config_unavailable:
+        "工具設定無法使用，暫時無法呼叫任何工具，請聯絡管理員檢查。",
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

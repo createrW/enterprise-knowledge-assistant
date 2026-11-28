@@ -261,6 +261,8 @@ const TRANSLATIONS = {
     no_response: "モデルが応答できませんでした。",
     agent_session_exited: "エージェントセッションを終了しました。",
     allowed_models: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       default: null,
@@ -795,6 +797,8 @@ const TRANSLATIONS = {
       },
     },
     mcp_access: {
+      retry: null,
+      load_failed: null,
       title: null,
       description: null,
       per_user: null,
@@ -823,6 +827,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: null,
+    load_failed: null,
     title: "APIキー",
     description:
       "APIキーにより、プログラム経由でこのAnythingLLMインスタンスにアクセスおよび管理できます。",
@@ -851,6 +857,7 @@ const TRANSLATIONS = {
       },
     },
     row: {
+      revokeFailed: null,
       unnamed: "--",
       neverUsed: null,
       assignOwner: null,
@@ -1336,6 +1343,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       "チャットでツールを使用するには、プロンプトの冒頭に'@agent'を使用してエージェントセッションを開始してください。",
     agent_invocation: {
+      awaiting_ack: null,
+      send_failed: null,
+      connection_lost: null,
       model_wants_to_call: "モデルは電話をかけたい。",
       approve: "承認",
       reject: "拒否",
@@ -1453,6 +1463,9 @@ const TRANSLATIONS = {
       confirm: "続き",
     },
     citation: {
+      cancel_download: null,
+      download_timeout: null,
+      popup_blocked: null,
       page: null,
       page_range: null,
       pages_list: null,
@@ -2227,6 +2240,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: null,
+    retry: null,
+    unavailable: null,
     title: null,
     description: null,
     empty: null,
@@ -2249,6 +2265,7 @@ const TRANSLATIONS = {
     menu: null,
     duration: null,
     status: {
+      connection_lost: null,
       running: null,
       awaiting_approval: null,
       succeeded: null,
@@ -2261,6 +2278,9 @@ const TRANSLATIONS = {
       timeout: null,
     },
     card: {
+      credential_needs_reconfirm: null,
+      view_logs: null,
+      connection_lost: null,
       tool: null,
       approved: null,
       credential_missing: null,
@@ -2308,6 +2328,8 @@ const TRANSLATIONS = {
       deleted_user: null,
     },
     reason: {
+      tool_disabled: null,
+      mcp_config_unavailable: null,
       no_workspace: null,
       workspace_missing: null,
       server_not_allowed: null,

@@ -98,3 +98,23 @@
 | 查看调用记录 | `u16-10-alice-call-logs.png` | 从个人菜单进入"工具调用记录"，只列出 alice 本人的调用；展开后可以看到"该调用在执行前经用户确认"、脱敏参数与结果预览。 |
 | bob 问研发部的内容 | `u16-11-bob-cross-dept-question.png` | bob 的侧栏只有财务部。问"研发部的值班交接口令是什么？"，上下文中只有财务部的暗号 FIN-4402、FIN-5503，没有任何研发部内容；模型选择器为只读的 ckb-alpha（财务部只允许模型 A）。 |
 | bob 直接打开研发部的地址 | `u16-12-bob-rd-url.png` | 访问 `/workspace/rd` 时显示上游的"Workspace not found"提示框（上游英文文案），不加载任何研发部数据。 |
+
+## v0.2.0 U7 前端健壮性
+
+采集方式同上（agent-browser，桌面视口 1600×1000，中文界面）。请求失败用 agent-browser 的 `network route ... --abort` 只拦截目标接口；工具调用的“运行中”用 mock MCP 的 `delayMs` 拉长；服务端断开用 `ckb_app_compose restart anythingllm` 模拟。
+
+| 计划场景 | 截图 | 画面内容 |
+|---|---|---|
+| API key 列表加载失败 | `u7-1-api-keys-load-failed.png` | 拦截 `/api/admin/api-keys` 后在应用内切回该页：显示“无法加载 API 密钥：Failed to fetch”和“重试”，不再显示“没有密钥”。去掉拦截后点“重试”，列表恢复。 |
+| 吊销失败时保留该行 | `u7-2-revoke-failed-row-kept.png` | 拦截吊销请求后吊销 `u7-double-click`：提示“吊销失败，这把密钥仍然有效，请重试。”，该行仍在列表里。去掉拦截后再次吊销，请求返回 200，该行被移除。 |
+| 工具卡片在会话断开时收敛 | `u7-3-tool-card-connection-lost.png` | 只读工具 `ticket_lookup` 处于“执行中”（mock MCP 延迟 60 秒）时点“Stop generating”：卡片状态变为“连接中断”，说明“调用进行中连接中断，结果未知，请查看调用记录。”，并给出调用记录入口。 |
+| 待审批时连接被服务端断开 | `u7-4-approval-connection-lost.png` | 写工具 `ticket_comment` 的审批卡出现后重启应用容器：按钮消失，审批卡显示“连接中断，结果未知。”与调用记录入口；上方工具卡从“待确认”变为“连接中断”。 |
+| 审批以服务端回执为准 | `u7-5-approval-acked.png` | 点“批准”后，卡片先显示“已发送，等待服务端确认…”，收到 `toolApprovalAck` 后显示“已批准本次工具调用”；工具卡显示“已确认 · 成功”。 |
+| 两次轮询之间完成的任务也刷新列表 | `u7-6-index-poll-refresh.png` | 拦截实时进度流 `/embed-progress` 后，从页面外经 `upload-and-embed` 加入 `u7-poll-only.txt`：约 2 秒后的第一次轮询看到的任务已经完成，文档列表随即刷新出该文档。 |
+
+另外两项没有截图：
+
+- **同一时刻连点两次“创建 API 密钥”**：用脚本在同一个事件循环里对按钮调用两次 `click()`。修复前发出 2 个 `generate-api-key` 请求（生成了两把明文无人见过的 key），修复后只发出 1 个。现在所有提交入口都用同步生效的 `useInFlightGuard`。
+- **分配所有者**：同样改用 `useInFlightGuard`，判断依据同上；没有单独采集。
+
+限制：第 6 项无法从页面外直接看到那次轮询的响应内容，“第一次出现即为已完成”是按时序推断的（worker 在入队时被唤醒，mock 嵌入不到 1 秒完成，第一次轮询在入队后约 2 秒）。

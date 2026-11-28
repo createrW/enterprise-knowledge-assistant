@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 import { v4 } from "uuid";
 import handleSocketResponse, {
   websocketURI,
+  settleOnDisconnect,
   agentSocketProtocols,
   AGENT_SESSION_END,
   AGENT_SESSION_START,
@@ -425,7 +426,9 @@ export default function ChatContainer({
           // Session end is stream plumbing, not conversation, so nothing is
           // appended. Still sweep content-less placeholders (e.g. the pending
           // dots from the @agent handoff) in case no agent event replaced them.
-          setChatHistory((prev) => prev.filter((msg) => !!msg.content));
+          setChatHistory((prev) =>
+            settleOnDisconnect(prev.filter((msg) => !!msg.content))
+          );
           setLoadingResponse(false);
           setWebsocket(null);
           setSocketId(null);

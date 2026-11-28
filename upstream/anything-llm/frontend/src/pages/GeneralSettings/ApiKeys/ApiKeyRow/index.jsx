@@ -1,9 +1,11 @@
 import moment from "moment";
+import useInFlightGuard from "@/hooks/useInFlightGuard";
 import Admin from "@/models/admin";
 import { Trash, UserCheck } from "@phosphor-icons/react";
 import { userFromStorage } from "@/utils/request";
 import System from "@/models/system";
 import { useTranslation } from "react-i18next";
+import showToast from "@/utils/toast";
 
 /**
  * 密钥只在创建时显示一次，列表只显示非机密的前缀，
@@ -43,14 +45,20 @@ export default function ApiKeyRow({
   onAssignOwner = null,
 }) {
   const { t } = useTranslation();
-  const handleDelete = async () => {
-    if (!window.confirm(t("api.row.revokeConfirm"))) return false;
-
-    const user = userFromStorage();
-    const Model = !!user ? Admin : System;
-    await Model.deleteApiKey(apiKey.id);
-    removeApiKey(apiKey.id);
-  };
+  const [revoking, guarded] = useInFlightGuard();
+  // 根据返回结果决定是否移除该行：失败时保留并提示（U7，frontend-1）。
+  const handleDelete = () =>
+    guarded(async () => {
+      if (!window.confirm(t("api.row.revokeConfirm"))) return false;
+      const Model = !!userFromStorage() ? Admin : System;
+      const revoked = await Model.deleteApiKey(apiKey.id);
+      if (!revoked) {
+        showToast(t("api.row.revokeFailed"), "error", { clear: true });
+        return false;
+      }
+      removeApiKey(apiKey.id);
+      return true;
+    });
 
   const needsOwner = multiUser && (!apiKey.user || apiKey.legacyDisabled);
 
@@ -105,9 +113,11 @@ export default function ApiKeyRow({
             <button
               type="button"
               onClick={handleDelete}
+              disabled={revoking}
+              aria-busy={revoking}
               aria-label={t("api.row.revoke")}
               title={t("api.row.revoke")}
-              className="text-xs font-medium text-white/80 light:text-black/80 hover:light:text-red-500 hover:text-red-300 rounded-lg px-2 py-1 hover:bg-white hover:light:bg-red-50 hover:bg-opacity-10"
+              className="text-xs font-medium text-white/80 light:text-black/80 hover:light:text-red-500 hover:text-red-300 rounded-lg px-2 py-1 hover:bg-white hover:light:bg-red-50 hover:bg-opacity-10 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Trash className="h-5 w-5" />
             </button>

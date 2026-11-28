@@ -221,6 +221,8 @@ const TRANSLATIONS = {
   },
   chat: {
     allowed_models: {
+      retry: "Retry",
+      load_failed: "Could not load the model settings.",
       title: "Models members can choose",
       description:
         "Checked models appear in the chat model picker; the workspace default model must be one of them. With none checked, only the default model is used.",
@@ -353,6 +355,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: "Needs confirmation",
+    retry: "Retry",
+    unavailable: "the service is temporarily unavailable",
     title: "Tool credentials",
     description:
       "Some tool services need your own account credential. It is stored encrypted and can only be set, replaced or deleted - it is never shown again.",
@@ -378,6 +383,7 @@ const TRANSLATIONS = {
     menu: "Tool call history",
     duration: "{{ms}} ms",
     status: {
+      connection_lost: "Connection lost",
       running: "Running",
       awaiting_approval: "Awaiting confirmation",
       succeeded: "Succeeded",
@@ -390,6 +396,11 @@ const TRANSLATIONS = {
       timeout: "Timed out",
     },
     card: {
+      credential_needs_reconfirm:
+        "The address of {{server}} changed. Save your credential again to confirm it, then retry.",
+      view_logs: "View tool call history",
+      connection_lost:
+        "The connection dropped while this call was in progress, so its result is unknown. Check the tool call history.",
       tool: "Tool",
       approved: "Confirmed",
       credential_missing:
@@ -402,6 +413,9 @@ const TRANSLATIONS = {
         "{{server}} did not respond within {{seconds}} seconds, so the call was stopped.",
     },
     reason: {
+      tool_disabled: "An administrator has disabled this tool.",
+      mcp_config_unavailable:
+        "The tool configuration is unavailable, so no tool can run. Ask an administrator to check it.",
       no_workspace: "This agent session is not linked to a workspace.",
       workspace_missing: "The workspace no longer exists.",
       server_not_allowed:
@@ -452,6 +466,8 @@ const TRANSLATIONS = {
   },
   agent: {
     mcp_access: {
+      retry: "Retry",
+      load_failed: "Could not load the MCP services: {{error}}",
       title: "Tool services (MCP) for this workspace",
       description:
         "Check the MCP services this department's agents may use. With none checked, its agents get no MCP tools.",
@@ -1102,6 +1118,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: "Retry",
+    load_failed: "Could not load the API keys: {{error}}",
     title: "API Keys",
     description:
       "API keys allow the holder to programmatically access and manage this AnythingLLM instance.",
@@ -1145,6 +1163,8 @@ const TRANSLATIONS = {
       done: "Done",
     },
     row: {
+      revokeFailed:
+        "The key could not be revoked and is still active. Try again.",
       unnamed: "--",
       neverUsed: "Never used",
       assignOwner: "Confirm owner",
@@ -1879,6 +1899,10 @@ const TRANSLATIONS = {
     document: "Document",
     similarity_match: "match",
     citation: {
+      cancel_download: "Cancel",
+      download_timeout: "The file took too long to load. Try again.",
+      popup_blocked:
+        "The browser blocked the new window. Allow pop-ups for this site, or download the file instead.",
       page: "Page {{page}}",
       page_range: "Pages {{from}}–{{to}}",
       pages_list: "Pages {{pages}}",
@@ -1954,6 +1978,10 @@ const TRANSLATIONS = {
       missing_credentials_description: "Set up now",
     },
     agent_invocation: {
+      awaiting_ack: "Sent. Waiting for the server to confirm…",
+      send_failed: "The connection is closed, so your decision was not sent.",
+      connection_lost:
+        "The connection dropped before the result arrived, so the outcome is unknown.",
       model_wants_to_call: "Model wants to call",
       approve: "Approve",
       reject: "Reject",

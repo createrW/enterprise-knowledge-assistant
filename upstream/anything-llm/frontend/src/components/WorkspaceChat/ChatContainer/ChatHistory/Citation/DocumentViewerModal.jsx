@@ -35,6 +35,9 @@ export function UnavailableNotice() {
 }
 
 /** 窗口所在位置的标签：其页码，文本文档则没有页码。 */
+// 原件请求的超时：网关或网络卡住时不能一直显示“加载中”。
+const ORIGINAL_TIMEOUT_MS = 60_000;
+
 function locationLabel(t, textWindow) {
   if (!textWindow?.pages) return t("chat_window.citation.no_pages");
   const { from, to } = textWindow.pages;
@@ -61,6 +64,9 @@ export default function DocumentViewerModal({ citation, onClose }) {
   const [view, setView] = useState({ status: "loading", content: null });
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState(null);
+  // 原件请求可取消，并有超时（U7，frontend-8）；关闭对话框时一并取消。
+  const originalRequest = useRef(null);
+  useEffect(() => () => originalRequest.current?.abort(), []);
 
   const load = useCallback(async () => {
     setView({ status: "loading", content: null });
@@ -97,17 +103,33 @@ export default function DocumentViewerModal({ citation, onClose }) {
   }, [view.status]);
 
   async function fetchOriginal(action) {
-    setBusy(action);
     setActionError(null);
     // 在点击事件内打开，避免浏览器将其拦截为弹出窗口。
     const tab = action === "open" ? window.open("", "_blank") : null;
+    if (action === "open" && !tab)
+      return setActionError(t("chat_window.citation.popup_blocked"));
+    setBusy(action);
+    const request = new AbortController();
+    originalRequest.current = request;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      request.abort();
+    }, ORIGINAL_TIMEOUT_MS);
     const { status, blob, filename } = await Workspace.documentOriginal(
       slug,
-      citation.docId
+      citation.docId,
+      { signal: request.signal }
     );
+    clearTimeout(timer);
+    if (originalRequest.current === request) originalRequest.current = null;
     setBusy(null);
     if (!blob) {
       tab?.close();
+      if (request.signal.aborted)
+        return timedOut
+          ? setActionError(t("chat_window.citation.download_timeout"))
+          : null;
       if (status === 404)
         return setView({ status: "unavailable", content: null });
       return setActionError(t("chat_window.citation.download_failed"));
@@ -246,6 +268,15 @@ export default function DocumentViewerModal({ citation, onClose }) {
                   <p role="alert" className="mr-auto text-xs text-red-400">
                     {actionError}
                   </p>
+                )}
+                {busy && (
+                  <button
+                    type="button"
+                    onClick={() => originalRequest.current?.abort()}
+                    className="rounded-lg px-3 py-1.5 text-xs text-zinc-300 light:text-slate-600 hover:underline"
+                  >
+                    {t("chat_window.citation.cancel_download")}
+                  </button>
                 )}
                 {original?.type === "pdf" && (
                   <button

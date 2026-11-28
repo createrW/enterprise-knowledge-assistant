@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Admin from "@/models/admin";
+import useInFlightGuard from "@/hooks/useInFlightGuard";
 import { useTranslation } from "react-i18next";
 import {
   ModalHeader,
@@ -30,17 +31,21 @@ export default function AssignOwnerModal({
   const { t } = useTranslation();
   const [ownerId, setOwnerId] = useState(String(apiKey?.user?.id ?? ""));
   const [error, setError] = useState(null);
+  const [saving, guarded] = useInFlightGuard();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(null);
-    const { apiKey: updated, error } = await Admin.assignApiKeyOwner(
-      apiKey.id,
-      Number(ownerId)
-    );
-    if (!updated) return setError(error);
-    onSuccess();
-    closeModal();
+    // 在途守卫：连点或回车重复提交时只发出一次请求（U7，frontend-10）。
+    await guarded(async () => {
+      setError(null);
+      const { apiKey: updated, error } = await Admin.assignApiKeyOwner(
+        apiKey.id,
+        Number(ownerId)
+      );
+      if (!updated) return setError(error);
+      onSuccess();
+      closeModal();
+    });
   };
 
   return (
@@ -86,7 +91,7 @@ export default function AssignOwnerModal({
         <ModalSecondaryButton onClick={closeModal} type="button">
           {t("api.modal.cancel")}
         </ModalSecondaryButton>
-        <ModalPrimaryButton type="submit" disabled={!ownerId}>
+        <ModalPrimaryButton type="submit" disabled={!ownerId || saving}>
           {t("api.assign.submit")}
         </ModalPrimaryButton>
       </ModalFooter>

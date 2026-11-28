@@ -14,6 +14,8 @@ import { middleTruncate } from "@/utils/directories";
 
 const VISIBLE_STATUSES = ["queued", "processing", "failed"];
 const POLL_MS = 5_000;
+// 连续失败时的轮询间隔上限（U7，frontend-7）。
+const MAX_POLL_MS = 60_000;
 
 /**
  * 工作区的持久化索引任务。打开时加载，实时进度流有任何上报时刷新，
@@ -26,11 +28,37 @@ const POLL_MS = 5_000;
 export function useIndexJobs(workspace, liveProgress = null) {
   const [jobs, setJobs] = useState([]);
   const [loadFailed, setLoadFailed] = useState(false);
-  const refresh = useCallback(async () => {
-    const found = await Workspace.indexJobs(workspace.slug);
-    // 请求失败时保留上一次的任务列表，避免失败行与重试入口被清空。
-    setLoadFailed(found === null);
-    if (found !== null) setJobs(found);
+  // 在途请求：轮询、进度事件与手动刷新共用一个请求，不叠加（U7，frontend-7）。
+  const inFlight = useRef(null);
+  const controller = useRef(null);
+  const failures = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      controller.current?.abort();
+    };
+  }, []);
+
+  const refresh = useCallback(() => {
+    if (inFlight.current) return inFlight.current;
+    controller.current = new AbortController();
+    const request = Workspace.indexJobs(workspace.slug, {
+      signal: controller.current.signal,
+    })
+      .then((found) => {
+        if (!mounted.current) return;
+        // 请求失败时保留上一次的任务列表，避免失败行与重试入口被清空。
+        setLoadFailed(found === null);
+        failures.current = found === null ? failures.current + 1 : 0;
+        if (found !== null) setJobs(found);
+      })
+      .finally(() => {
+        inFlight.current = null;
+      });
+    inFlight.current = request;
+    return request;
   }, [workspace.slug]);
 
   // 文件状态变化时重新获取，不在每个 chunk 进度事件上获取。
@@ -44,10 +72,33 @@ export function useIndexJobs(workspace, liveProgress = null) {
   }, [refresh, liveStatuses]);
 
   // 任务也可能从别处启动（API、其他管理员）：面板打开期间持续轮询，
-  // 而不只是在已知任务活动时轮询。
+  // 而不只是在已知任务活动时轮询。上一次请求结束后才排下一次；失败时间隔加倍
+  // （封顶 60 秒）；页面隐藏时暂停，回到前台立即刷新。
   useEffect(() => {
-    const timer = setInterval(refresh, POLL_MS);
-    return () => clearInterval(timer);
+    let timer = null;
+    let stopped = false;
+    const schedule = () => {
+      if (stopped) return;
+      const delay = Math.min(POLL_MS * 2 ** failures.current, MAX_POLL_MS);
+      timer = setTimeout(tick, delay);
+    };
+    const tick = async () => {
+      if (stopped || document.visibilityState === "hidden") return;
+      await refresh();
+      schedule();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible" || stopped) return;
+      clearTimeout(timer);
+      tick();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    schedule();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [refresh]);
 
   return { jobs, refresh, loadFailed };

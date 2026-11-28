@@ -5,12 +5,14 @@ import {
   Clock,
   Hourglass,
   Key,
+  LinkBreak,
   Prohibit,
   WarningCircle,
   XCircle,
 } from "@phosphor-icons/react";
 import { openToolCredentials } from "@/utils/chat/toolCalls";
 import { userFromStorage } from "@/utils/request";
+import paths from "@/utils/paths";
 
 /** 工具调用各状态的外观；含义始终由标签表达，而不是颜色。 */
 const STATUS_STYLES = {
@@ -43,6 +45,11 @@ const STATUS_STYLES = {
     tone: "text-amber-300 light:text-amber-700",
   },
   timeout: { icon: Hourglass, tone: "text-red-400 light:text-red-600" },
+  // 只在网页上出现：会话断开时调用仍未结束，结果未知（U7）。
+  connection_lost: {
+    icon: LinkBreak,
+    tone: "text-amber-300 light:text-amber-700",
+  },
 };
 
 /**
@@ -76,7 +83,11 @@ export default function ToolCallStatus({
           seconds: Math.round(timeoutMs / 1000),
         })
       : error,
-    credential_missing: t("tool_calls.card.credential_missing", { server }),
+    credential_missing:
+      reasonCode === "credential_needs_reconfirm"
+        ? t("tool_calls.card.credential_needs_reconfirm", { server })
+        : t("tool_calls.card.credential_missing", { server }),
+    connection_lost: t("tool_calls.card.connection_lost"),
     approval_timeout: t("tool_calls.card.approval_timeout"),
     approval_rejected: t("tool_calls.card.approval_rejected"),
   }[status];
@@ -119,6 +130,14 @@ export default function ToolCallStatus({
           <p className="text-xs text-white/70 light:text-slate-600 break-words">
             {detail}
           </p>
+        )}
+        {status === "connection_lost" && (
+          <a
+            href={paths.toolCallLogs()}
+            className="w-fit text-xs font-medium text-sky-300 light:text-sky-700 hover:underline"
+          >
+            {t("tool_calls.card.view_logs")}
+          </a>
         )}
         {/* 个人凭证只对已登录用户存在（多用户模式）。 */}
         {status === "credential_missing" && !!userFromStorage() && (

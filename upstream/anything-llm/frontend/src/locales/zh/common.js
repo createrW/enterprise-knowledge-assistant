@@ -206,6 +206,8 @@ const TRANSLATIONS = {
   },
   chat: {
     allowed_models: {
+      retry: "重试",
+      load_failed: "无法加载模型设置。",
       title: "成员可选的模型",
       description:
         "勾选的模型会出现在聊天的模型选择器中，且必须包含工作区默认模型。不勾选任何模型时只能使用默认模型。",
@@ -332,6 +334,9 @@ const TRANSLATIONS = {
     },
   },
   tool_credentials: {
+    needs_reconfirm: "需要重新确认",
+    retry: "重试",
+    unavailable: "服务暂不可用",
     title: "工具凭证",
     description:
       "部分工具服务需要你本人的账号凭证。凭证加密保存，只能设置、替换或删除，之后不会再显示。",
@@ -356,6 +361,7 @@ const TRANSLATIONS = {
     menu: "工具调用记录",
     duration: "{{ms}} 毫秒",
     status: {
+      connection_lost: "连接中断",
       running: "执行中",
       awaiting_approval: "待确认",
       succeeded: "成功",
@@ -368,6 +374,10 @@ const TRANSLATIONS = {
       timeout: "调用超时",
     },
     card: {
+      credential_needs_reconfirm:
+        "{{server}} 的地址已变更，请重新保存你的凭证以确认，然后重试。",
+      view_logs: "查看调用记录",
+      connection_lost: "调用进行中连接中断，结果未知，请查看调用记录。",
       tool: "工具",
       approved: "已确认",
       credential_missing: "你还没有设置 {{server}} 的个人凭证，调用没有发出。",
@@ -378,6 +388,9 @@ const TRANSLATIONS = {
       timeout: "{{server}} 在 {{seconds}} 秒内没有响应，调用已中止。",
     },
     reason: {
+      tool_disabled: "管理员已停用这个工具。",
+      mcp_config_unavailable:
+        "工具配置不可用，暂时无法调用任何工具，请联系管理员检查。",
       no_workspace: "这个智能体会话没有关联工作区。",
       workspace_missing: "工作区已不存在。",
       server_not_allowed:
@@ -427,6 +440,8 @@ const TRANSLATIONS = {
   },
   agent: {
     mcp_access: {
+      retry: "重试",
+      load_failed: "无法加载 MCP 服务列表：{{error}}",
       title: "本工作区可用的工具服务（MCP）",
       description:
         "勾选本部门智能体可以使用的 MCP 服务。一个都不勾选时，本部门的智能体不会获得任何 MCP 工具。",
@@ -1034,6 +1049,8 @@ const TRANSLATIONS = {
     },
   },
   api: {
+    retry: "重试",
+    load_failed: "无法加载 API 密钥：{{error}}",
     title: "API 密钥",
     description: "API 密钥允许持有者以编程方式访问和管理此 AnythingLLM 实例。",
     link: "阅读 API 文档",
@@ -1072,6 +1089,7 @@ const TRANSLATIONS = {
       done: "完成",
     },
     row: {
+      revokeFailed: "吊销失败，这把密钥仍然有效，请重试。",
       unnamed: "--",
       neverUsed: "从未使用",
       assignOwner: "确认归属",
@@ -1523,6 +1541,9 @@ const TRANSLATIONS = {
     document: "文件",
     similarity_match: "匹配",
     citation: {
+      cancel_download: "取消",
+      download_timeout: "原件加载超时，请重试。",
+      popup_blocked: "浏览器拦截了新窗口。请允许本站弹出窗口，或改用下载。",
       page: "第 {{page}} 页",
       page_range: "跨第 {{from}}–{{to}} 页",
       pages_list: "第 {{pages}} 页",
@@ -1555,6 +1576,9 @@ const TRANSLATIONS = {
     use_agent_session_to_use_tools:
       "您可以通过在提示词的开头使用'@agent'来启动与代理的聊天，从而使用聊天工具。",
     agent_invocation: {
+      awaiting_ack: "已发送，等待服务端确认…",
+      send_failed: "连接已断开，你的决定没有发出。",
+      connection_lost: "连接中断，结果未知。",
       model_wants_to_call: "模型请求调用",
       approve: "批准",
       reject: "拒绝",
