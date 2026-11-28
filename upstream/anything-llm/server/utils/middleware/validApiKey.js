@@ -6,6 +6,7 @@ const {
   presentedKeyPrefix,
 } = require("../security/auditActor");
 const { annotateContext } = require("../observability/requestContext");
+const { markUnknownApiKey } = require("../security/rateLimits");
 
 /**
  * 通过 bearer API key 认证开发者 API 请求。
@@ -41,6 +42,8 @@ async function authenticateApiKey(request, response, next, multiUserMode) {
 
   const apiKey = await ApiKey.findBySecret(bearerKey);
   if (!apiKey) {
+    // 未知 key 计入 /v1 的限流（KTD17）；停用、所属用户被停用等 401 不计入
+    markUnknownApiKey(response);
     logApiAuthRejection("unknown_key", request, {
       keyPrefix: presentedKeyPrefix(bearerKey),
     });

@@ -134,6 +134,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Lupa kata sandi",
       reset: "Reset",
     },
+    "rate-limited": null,
     "sign-in":
       "Masukkan nama pengguna dan kata sandi Anda untuk mengakses instance {{appName}} Anda.",
     "password-reset": {

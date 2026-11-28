@@ -126,6 +126,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Wachtwoord vergeten",
       reset: "Reset",
     },
+    "rate-limited": null,
     "sign-in": "Meld je aan bij je {{appName}} account.",
     "password-reset": {
       title: "Wachtwoord Resetten",

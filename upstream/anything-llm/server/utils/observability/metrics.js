@@ -124,6 +124,20 @@ const unhandledErrors = counter(
   "Unhandled rejections and uncaught exceptions caught by the process guards.",
   ["kind"]
 );
+// 限流（U13，KTD17）：scope 为限流器名称（有限枚举），用于判断限流是否误伤
+const rateLimited = counter(
+  "ckb_rate_limited_total",
+  "Requests answered 429 by a rate limiter, by limiter scope.",
+  ["scope"]
+);
+// 生产模式下 TRUST_PROXY 为 0 却收到 X-Forwarded-For 时置 1：此时全部用户共用代理地址，一个来源的失败会让全员被限流
+const proxyMisconfig = new client.Gauge({
+  name: "ckb_proxy_misconfig",
+  help: "1 when requests carry X-Forwarded-For in production while TRUST_PROXY is 0 (everyone shares the proxy address).",
+  registers: [registry],
+});
+proxyMisconfig.set(0);
+
 const dbBusyRetries = counter(
   "ckb_db_busy_retries_total",
   "SQLite writes retried after a lock conflict, by model and action.",
@@ -267,6 +281,14 @@ function recordUnhandledError(kind) {
   safely(() => unhandledErrors.inc({ kind: label(kind) }));
 }
 
+function recordRateLimited(scope) {
+  safely(() => rateLimited.inc({ scope: label(scope) }));
+}
+
+function setProxyMisconfig(value) {
+  safely(() => proxyMisconfig.set(value ? 1 : 0));
+}
+
 function recordDbBusyRetry({ model, action }) {
   safely(() =>
     dbBusyRetries.inc({ model: label(model), action: label(action) })
@@ -350,4 +372,6 @@ module.exports = {
   recordToolCall,
   recordUnhandledError,
   recordDbBusyRetry,
+  recordRateLimited,
+  setProxyMisconfig,
 };

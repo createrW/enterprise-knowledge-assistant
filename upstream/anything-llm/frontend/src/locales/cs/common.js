@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Zapomněli jste heslo",
       reset: "Resetovat",
     },
+    "rate-limited": null,
     "sign-in": "Přihlaste se do svého {{appName}} účtu.",
     "password-reset": {
       title: "Reset hesla",

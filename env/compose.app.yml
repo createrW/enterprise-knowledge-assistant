@@ -33,6 +33,11 @@ services:
       # 指标（KTD6）：只在内网的 9464 端口提供，不向主机发布；抓取需要 Bearer 令牌
       METRICS_PORT: "9464"
       METRICS_TOKEN: ${CKB_METRICS_TOKEN:?先运行 env/bin/app-init}
+      # 限流的来源地址只信任这么多跳代理（KTD17）。演示与测试栈只经 127.0.0.1 访问，设为 1，便于端到端测试
+      # 为每个场景指定 X-Forwarded-For；生产部署按实际的反向代理跳数设置（没有代理时为 0）
+      TRUST_PROXY: ${CKB_TRUST_PROXY:-1}
+      # 允许跨域访问 /api 的来源（KTD18），逗号分隔；为空时不返回跨域头（同源的前端不受影响）
+      CORS_ALLOWED_ORIGINS: ${CKB_CORS_ALLOWED_ORIGINS:-}
     volumes:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
       - ./app.env:/app/server/.env

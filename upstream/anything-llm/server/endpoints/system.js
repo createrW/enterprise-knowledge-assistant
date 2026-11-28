@@ -55,6 +55,7 @@ const {
 const { fetchPfp, determinePfpFilepath } = require("../utils/files/pfp");
 const { exportChatsAsType } = require("../utils/helpers/chat/convertTo");
 const { EventLogs } = require("../models/eventLogs");
+const { markFailedAttempt } = require("../utils/security/rateLimits");
 const { CollectorApi } = require("../utils/collectorApi");
 const {
   recoverAccount,
@@ -78,9 +79,12 @@ const { isReservedCommand } = require("../utils/chats");
 const { AgentSkillWhitelist } = require("../models/agentSkillWhitelist");
 const { Memory } = require("../models/memory");
 const { dummyHashCompare } = require("../utils/helpers/dummyHashCompare");
-// 登录失败计入指标 ckb_auth_failures_total{kind="login"}（KTD6），原因与审计事件名一致
-const recordLoginFailure = (reason) =>
+// 登录失败计入指标 ckb_auth_failures_total{kind="login"}（KTD6），原因与审计事件名一致；
+// 同时在响应上做标记，登录限流器只对带标记的请求计数（KTD17：失败也返回 200，不能按状态码判断）
+const recordLoginFailure = (response, reason) => {
+  markFailedAttempt(response);
   require("../utils/observability/metrics").recordAuthFailure("login", reason);
+};
 
 function systemEndpoints(app) {
   if (!app) return;
@@ -211,7 +215,7 @@ function systemEndpoints(app) {
 
       if (await SystemSettings.isMultiUserMode()) {
         if (simpleSSOLoginDisabled()) {
-          recordLoginFailure("credentials_login_disabled");
+          recordLoginFailure(response, "credentials_login_disabled");
           response.status(403).json({
             user: null,
             valid: false,
@@ -228,7 +232,7 @@ function systemEndpoints(app) {
         if (!existingUser) {
           // Compare anyway so an unknown username takes as long as a wrong password.
           dummyHashCompare(password);
-          recordLoginFailure("invalid_username");
+          recordLoginFailure(response, "invalid_username");
           await EventLogs.logEvent(
             "failed_login_invalid_username",
             {
@@ -247,7 +251,7 @@ function systemEndpoints(app) {
         }
 
         if (!bcrypt.compareSync(String(password), existingUser.password)) {
-          recordLoginFailure("invalid_password");
+          recordLoginFailure(response, "invalid_password");
           await EventLogs.logEvent(
             "failed_login_invalid_password",
             {
@@ -266,7 +270,7 @@ function systemEndpoints(app) {
         }
 
         if (existingUser.suspended) {
-          recordLoginFailure("account_suspended");
+          recordLoginFailure(response, "account_suspended");
           await EventLogs.logEvent(
             "failed_login_account_suspended",
             {
@@ -332,7 +336,7 @@ function systemEndpoints(app) {
             bcrypt.hashSync(process.env.AUTH_TOKEN, 10)
           )
         ) {
-          recordLoginFailure("invalid_password");
+          recordLoginFailure(response, "invalid_password");
           await EventLogs.logEvent("failed_login_invalid_password", {
             ip: request.ip || "Unknown IP",
             multiUserMode: false,
@@ -374,7 +378,7 @@ function systemEndpoints(app) {
         await TemporaryAuthToken.validate(tempAuthToken);
 
       if (error) {
-        recordLoginFailure("invalid_temporary_auth_token");
+        recordLoginFailure(response, "invalid_temporary_auth_token");
         await EventLogs.logEvent("failed_login_invalid_temporary_auth_token", {
           ip: request.ip || "Unknown IP",
           multiUserMode: true,
@@ -423,6 +427,8 @@ function systemEndpoints(app) {
         if (success) {
           response.status(200).json({ success, resetToken });
         } else {
+          // 恢复码或用户名不对：计入口令恢复的限流（KTD17）
+          markFailedAttempt(response);
           response.status(400).json({ success, message: error });
         }
       } catch (error) {
@@ -449,6 +455,8 @@ function systemEndpoints(app) {
         if (success) {
           response.status(200).json({ success, message });
         } else {
+          // 重置令牌无效或口令不合要求：计入口令重置的限流（KTD17）
+          markFailedAttempt(response);
           response.status(400).json({ success, message });
         }
       } catch (error) {

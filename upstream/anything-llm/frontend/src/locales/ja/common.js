@@ -125,6 +125,7 @@ const TRANSLATIONS = {
       "forgot-pass": "パスワードを忘れた",
       reset: "リセット",
     },
+    "rate-limited": null,
     "sign-in": "{{appName}} アカウントにサインインします。",
     "password-reset": {
       title: "パスワードリセット",

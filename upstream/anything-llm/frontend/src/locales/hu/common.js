@@ -134,6 +134,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Elfelejtett jelszó",
       reset: "Visszaállítás",
     },
+    "rate-limited": null,
     "sign-in":
       "Adja meg felhasználónevét és jelszavát a(z) {{appName}} példány eléréséhez.",
     "password-reset": {

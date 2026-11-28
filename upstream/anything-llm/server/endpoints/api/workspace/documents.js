@@ -10,7 +10,11 @@ const { enqueueReplacement } = require("../../../utils/DocumentIndexWorker");
 const { handleAPIFileUpload } = require("../../../utils/files/multer");
 const { DocumentIndexJob } = require("../../../models/documentIndexJob");
 const { DocumentIndexWorker } = require("../../../utils/DocumentIndexWorker");
-const { logApiEvent } = require("../../../utils/security/auditActor");
+const {
+  logApiEvent,
+  apiAuditActor,
+} = require("../../../utils/security/auditActor");
+const { recordDocumentAccess } = require("../../../utils/security/accessAudit");
 const {
   DOCUMENT_NOT_FOUND,
   canAccessDocument,
@@ -356,6 +360,13 @@ function apiWorkspaceDocumentEndpoints(app) {
         const content =
           access && (await documentContent(access.document, request.query));
         if (!content) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        // 访问审计（KTD26）
+        await recordDocumentAccess("content_view", {
+          user: apiUser(response),
+          access,
+          surface: "v1",
+          keyPrefix: apiAuditActor(response).apiKeyPrefix,
+        });
         response.status(200).json(content);
       } catch (e) {
         console.error(e.message, e);
@@ -407,6 +418,13 @@ function apiWorkspaceDocumentEndpoints(app) {
         });
         const original = access && (await documentOriginal(access.document));
         if (!original) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        // 访问审计（KTD26）
+        await recordDocumentAccess("original_download", {
+          user: apiUser(response),
+          access,
+          surface: "v1",
+          keyPrefix: apiAuditActor(response).apiKeyPrefix,
+        });
         sendOriginal(response, original);
       } catch (e) {
         console.error(e.message, e);

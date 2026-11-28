@@ -30,8 +30,14 @@ export default function SingleUserAuth() {
     const data = {};
     const form = new FormData(e.target);
     for (var [key, value] of form.entries()) data[key] = value;
-    const { valid, token, message, recoveryCodes } =
-      await System.requestToken(data);
+    const {
+      valid,
+      token,
+      message,
+      recoveryCodes,
+      rateLimited,
+      retryAfterMinutes,
+    } = await System.requestToken(data);
     if (valid && !!token) {
       setToken(token);
       if (recoveryCodes) {
@@ -42,7 +48,12 @@ export default function SingleUserAuth() {
         window.location = paths.home();
       }
     } else {
-      setError(message);
+      // 登录失败次数过多：提示需要等待的分钟数（服务端返回 429 与 Retry-After）
+      setError(
+        rateLimited
+          ? t("login.rate-limited", { minutes: retryAfterMinutes })
+          : message
+      );
       setLoading(false);
     }
     setLoading(false);
@@ -100,7 +111,11 @@ export default function SingleUserAuth() {
                 autoComplete="off"
               />
             </div>
-            {error && <p className="text-red-400 text-sm">Error: {error}</p>}
+            {error && (
+              <p className="text-red-400 text-sm max-w-[300px] break-words">
+                Error: {error}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex items-center px-12 mt-9 space-x-2 w-full flex-col gap-y-6">

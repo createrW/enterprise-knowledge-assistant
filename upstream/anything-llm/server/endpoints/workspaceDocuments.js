@@ -20,6 +20,7 @@ const {
   documentOriginal,
   sendOriginal,
 } = require("../utils/documentAccess");
+const { recordDocumentAccess } = require("../utils/security/accessAudit");
 
 function workspaceDocumentEndpoints(app) {
   if (!app) return;
@@ -61,8 +62,9 @@ function workspaceDocumentEndpoints(app) {
     [validatedRequest, flexUserRoleValid([ROLES.all])],
     async (request, response) => {
       try {
+        const user = await userFromSession(request, response);
         const access = await canAccessDocument({
-          user: await userFromSession(request, response),
+          user,
           multiUser: multiUserMode(response),
           slug: request.params.slug,
           docId: request.params.docId,
@@ -70,6 +72,12 @@ function workspaceDocumentEndpoints(app) {
         const content =
           access && (await documentContent(access.document, request.query));
         if (!content) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        // 访问审计（KTD26）：同一用户经网页查看同一文档，每 10 分钟合并为一条
+        await recordDocumentAccess("content_view", {
+          user,
+          access,
+          surface: "web",
+        });
         response.status(200).json(content);
       } catch (e) {
         console.error(e.message, e);
@@ -83,14 +91,21 @@ function workspaceDocumentEndpoints(app) {
     [validatedRequest, flexUserRoleValid([ROLES.all])],
     async (request, response) => {
       try {
+        const user = await userFromSession(request, response);
         const access = await canAccessDocument({
-          user: await userFromSession(request, response),
+          user,
           multiUser: multiUserMode(response),
           slug: request.params.slug,
           docId: request.params.docId,
         });
         const original = access && (await documentOriginal(access.document));
         if (!original) return response.status(404).json(DOCUMENT_NOT_FOUND);
+        // 访问审计（KTD26）：原件下载每次都记
+        await recordDocumentAccess("original_download", {
+          user,
+          access,
+          surface: "web",
+        });
         sendOriginal(response, original);
       } catch (e) {
         console.error(e.message, e);

@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Contrasenya oblidada",
       reset: "Restableix",
     },
+    "rate-limited": null,
     "sign-in":
       "Introdueix el teu nom d'usuari i contrasenya per accedir a la teva instància de {{appName}}.",
     "password-reset": {

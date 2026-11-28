@@ -3,6 +3,9 @@ process.env.NODE_ENV === "development"
   : require("dotenv").config();
 
 require("./utils/logger")();
+// 密钥校验（U13）：生产模式下 JWT_SECRET、SIG_KEY、SIG_SALT 缺失、为占位符或过短即以 78 退出。
+// 必须在加载其他应用模块之前：validatedRequest 在模块加载时就实例化加密管理器，缺失时会立刻生成新密钥
+require("./utils/security/secretsCheck").enforceSecrets();
 // 进程级防护：一个请求内的异步异常不再让进程退出（KTD3）。
 const {
   installProcessGuards,
@@ -17,7 +20,7 @@ require("./utils/boot/patchSdkTimeouts")();
 require("./utils/helpers/modelPricing"); // boots the model pricing cache refresh
 const express = require("express");
 const bodyParser = require("body-parser");
-const cors = require("cors");
+const { corsPolicy } = require("./utils/security/cors");
 const path = require("path");
 const { reqBody } = require("./utils/http");
 const { systemEndpoints } = require("./endpoints/system");
@@ -90,7 +93,8 @@ if (
     })
   );
 }
-app.use(cors({ origin: true }));
+// 跨域（U13，KTD18）：只对 CORS_ALLOWED_ORIGINS 中的来源开放；嵌入组件、浏览器扩展与开发模式保持上游的反射
+app.use(corsPolicy());
 // Embed endpoints are public-facing and only accept small payloads, so parse them
 // first with a tight limit. The global parsers below skip already-parsed bodies.
 app.use("/api/embed", [
@@ -127,6 +131,9 @@ app.use((err, request, response, next) => {
 // 启动任务完成之后再开始（KTD15）。
 const { server, protocol } = createAppServer(app);
 require("@mintplex-labs/express-ws").default(app, server);
+
+// 限流（U13，KTD17）：trust proxy 按 TRUST_PROXY 设置，限流器挂在路由之前（请求体已解析）
+require("./utils/security/rateLimits").installRateLimits(app);
 
 app.use("/api", apiRouter);
 systemEndpoints(apiRouter);

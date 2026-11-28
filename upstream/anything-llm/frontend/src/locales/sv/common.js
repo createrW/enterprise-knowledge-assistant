@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Glömt lösenordet",
       reset: "Återställ",
     },
+    "rate-limited": null,
     "sign-in":
       "Ange användarnamn och lösenord för att komma åt din {{appName}}-instans.",
     "password-reset": {

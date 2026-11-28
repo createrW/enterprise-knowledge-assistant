@@ -126,6 +126,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Quên mật khẩu",
       reset: "Đặt lại",
     },
+    "rate-limited": null,
     "sign-in": "Đăng nhập vào {{appName}} tài khoản của bạn.",
     "password-reset": {
       title: "Đặt lại Mật khẩu",

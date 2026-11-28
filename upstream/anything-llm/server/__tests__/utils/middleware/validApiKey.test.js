@@ -22,6 +22,7 @@ jest.mock("../../../models/apiKeys", () => ({
 const { SystemSettings } = require("../../../models/systemSettings");
 const { ApiKey } = require("../../../models/apiKeys");
 const { validApiKey } = require("../../../utils/middleware/validApiKey");
+const { wasUnknownApiKey } = require("../../../utils/security/rateLimits");
 
 const ALICE = {
   id: 2,
@@ -113,6 +114,8 @@ describe("validApiKey middleware", () => {
       expect(next).not.toHaveBeenCalled();
       expect(response.status).toHaveBeenCalledWith(401);
       expect(response.locals.user).toBeUndefined();
+      // 存在但不能使用的 key 不计入未知 key 的限流（KTD17）
+      expect(wasUnknownApiKey(response)).toBe(false);
     });
 
     it("rejects a legacy key until an administrator confirms its owner", async () => {
@@ -120,6 +123,7 @@ describe("validApiKey middleware", () => {
       let result = await run();
       expect(result.next).not.toHaveBeenCalled();
       expect(result.response.status).toHaveBeenCalledWith(401);
+      expect(wasUnknownApiKey(result.response)).toBe(false);
 
       setKey(keyFixture({ legacyDisabled: false }));
       result = await run();
@@ -135,6 +139,8 @@ describe("validApiKey middleware", () => {
       expect(response.json).toHaveBeenCalledWith({
         error: "No valid api key found.",
       });
+      // 只有未知 key 计入 /v1 的限流（KTD17）
+      expect(wasUnknownApiKey(response)).toBe(true);
     });
   });
 

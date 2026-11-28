@@ -135,8 +135,25 @@ bash -c 'source env/bin/_ckb_env.sh; set -a; source env/ckb.env; set +a; export 
 | 0 | 正常停止 |
 | 1 | 启动任务失败（例如旧 key 升级连续 3 次失败、端口被占用、数据库不可用），没有开始服务 |
 | 75 | 单实例租约被另一个实例占用（启动时等待超时），或运行中失去租约 |
-| 78 | 配置错误：入口脚本发现 `STORAGE_DIR` 未设置（U13 起还包括密钥缺失或过弱） |
+| 78 | 配置错误：入口脚本发现 `STORAGE_DIR` 未设置或项目入口文件缺失；或服务端发现 `JWT_SECRET`、`SIG_KEY`、`SIG_SALT` 缺失、仍为占位符或短于 32 个字符（见下文“安全配置”） |
 | 137 | 被 SIGKILL 结束（例如内存超过 `CKB_APP_MEM_LIMIT`，或 collector 被杀后入口脚本以它的退出码退出） |
+
+## 安全配置
+
+- **密钥启动校验**：生产模式下 `JWT_SECRET`、`SIG_KEY`、`SIG_SALT` 任一项缺失、仍是模板占位符 `__GENERATE__` 或上游示例中的公开默认值、或短于 32 个字符，服务端在加载其他模块之前以退出码 78 退出，日志 `[secrets] refusing to start: ...` 写明是哪一项与原因，不输出值。这样就不会出现上游的行为：缺少 `SIG_KEY`/`SIG_SALT` 时悄悄生成新密钥并写回配置，已存的工具凭证从此无法解密。`env/bin/app-init` 生成的是 64 个字符的随机值。开发模式（`NODE_ENV=development`）只告警。
+- **限流**：按业务结果计数（多用户模式下登录失败也返回 200），只计失败，超限返回 429、`Retry-After` 与和原有响应兼容的 JSON（登录仍是 `valid:false`），并计入指标 `ckb_rate_limited_total{scope}`。不按账号锁定：换一个来源，同一账号照常可以登录，攻击者无法把管理员锁在门外。计数存在进程内存里，重启后清空。
+
+  | 范围（`scope`） | 计数对象 | 额度 |
+  |---|---|---|
+  | `login_user` | 来源地址加用户名的登录失败 | 每 15 分钟 10 次 |
+  | `login_ip` | 来源地址的登录失败（不同用户名累计） | 每 15 分钟 50 次 |
+  | `recover_account`、`reset_password` | 来源地址的口令恢复、重置失败 | 每 15 分钟各 10 次 |
+  | `invite_code` | 来源地址查询与接受邀请时的无效邀请码（两者共用额度，查询接口同样能用来猜邀请码） | 每 15 分钟 10 次 |
+  | `v1_unknown_key` | 来源地址在 `/v1` 使用实例中不存在的 key（返回 401 的停用等情形不计入） | 每 5 分钟 30 次 |
+
+- **来源地址与代理**：限流按 Express 解析出的来源地址计数，只信任 `TRUST_PROXY` 跳代理（默认 0，即取连接地址）。经反向代理部署时必须设为代理的跳数，否则所有员工共用代理的地址，一个来源的失败会让全员收到 429；生产模式下 `TRUST_PROXY` 为 0 却在请求中看到 `X-Forwarded-For` 时，日志写一次 `[rate-limit] requests carry X-Forwarded-For but TRUST_PROXY is 0`，指标 `ckb_proxy_misconfig` 为 1。反过来，没有代理却设了大于 0 的值，客户端就能用伪造的 `X-Forwarded-For` 换地址绕过限流。演示与测试栈只经 `127.0.0.1` 访问，`compose.app.yml` 默认 `CKB_TRUST_PROXY=1`，以便端到端测试为每个场景指定来源地址。
+- **跨域**：`CORS_ALLOWED_ORIGINS`（`compose.app.yml` 取 `CKB_CORS_ALLOWED_ORIGINS`）为空时 `/api` 不返回跨域头，同源提供的网页不受影响，其他网站的脚本读不到响应；需要在其他域名的页面上调用 `/api` 时，填写那些来源（逗号分隔，例如 `https://portal.example.com`）。嵌入组件（`/api/embed`）沿用嵌入配置自己的来源白名单，浏览器扩展（`/api/browser-extension`）与开发模式保持上游行为。会话凭证放在 `Authorization` 头里而不是 cookie，原来的反射式跨域并不能直接造成跨站请求伪造，这一项是纵深防御。
+- **文档访问审计**：网页与 `/v1` 的文档内容查看（`document_content_viewed`）与原件下载（`document_original_downloaded`）写入事件日志，带访问者、部门（工作区）、文档、入口（`web` 或 `v1`）、`/v1` 的 key 前缀与关联 ID。同一访问者经同一入口（`/v1` 为同一把 key）查看同一文档，10 分钟内只记一条；原件下载每次都记。同样的内容另写一行结构化日志 `document_access`：上游允许管理员清空事件日志，需要长期留痕时应把应用日志转存到日志平台。
 
 ## 备份与恢复
 
@@ -189,6 +206,10 @@ env/bin/restore --drop-rollback <回滚 ID>  # 确认恢复无误后删除回滚
 | `app-up` 提示启用多用户模式失败 | 脚本已停止 anythingllm，避免留下没有口令的实例。按提示查看日志，排除原因后重新执行 `env/bin/app-up` |
 | `app-up` 等待超时，`/api/ready` 返回 503 或连不上 | 服务端在启动任务完成之前不监听。连不上时看日志里的 `[boot]` 与 `[lease]` 行：`the instance lease is held by ...` 表示另一个实例在用同一个存储卷（等待 70 秒后以 75 退出）。能连上而返回 503 时，响应中为 `false` 的那一项就是原因：`database`（数据库不可用）、`vectorDb`（向量库目录不可访问）、`indexWorker`（索引 worker 没有运行）、`lease`（失去租约）、`boot`（启动未完成或正在停止） |
 | 容器反复重启，日志有 `lost the instance lease` 或退出码 75 | 有两个实例共用同一个存储卷。停掉多余的那个；同一份数据只能有一个实例 |
+| 容器以 78 退出，日志有 `[secrets] refusing to start` | 日志写明了哪一项密钥缺失、仍是占位符或太短。已有数据的实例不要随手生成新的 `SIG_KEY`/`SIG_SALT`：已存的工具凭证会无法解密，应从备份中的 `app.env` 找回原值；全新实例可以删除 `env/app.env` 后重新执行 `env/bin/app-init` |
+| 登录提示失败次数过多（HTTP 429） | 同一来源的登录失败超过额度（见“安全配置”）。等待提示的分钟数（响应头 `Retry-After`）后再试。计数只针对这个来源，不会锁定账号 |
+| 全体员工同时收到 429 | 来源地址没有区分开：经反向代理部署却没有设置 `TRUST_PROXY`。日志中的 `[rate-limit] ... TRUST_PROXY is 0` 与指标 `ckb_proxy_misconfig` 为 1 可以确认。把 `TRUST_PROXY` 设为代理跳数后重启（重启也会清空计数） |
+| 其他域名的页面调用 `/api` 被浏览器以跨域拦截 | `CORS_ALLOWED_ORIGINS` 默认为空。把那个页面的来源加进去后重启；嵌入组件不受影响，它的来源在嵌入配置中设置 |
 | 想查某次请求的日志 | 每个响应都带响应头 `X-Request-Id`（错误响应体里的 `requestId` 是同一个值）。应用日志默认是 JSON 行，每行带 `request_id`：`bash -c 'source env/bin/_ckb_env.sh && ckb_app_compose logs --no-log-prefix anythingllm' \| grep <关联 ID>`。需要上游的彩色文本时，启动前设置 `CKB_LOG_FORMAT=text` |
 | jest 的 worker 被 SIGKILL | VM 内存只有 5 GiB，应用栈运行时并行 worker 过多会被终止。加 `--maxWorkers=2`，或先执行 `env/bin/app-down` |
 | 聊天提示工作区不存在 | 员工只能访问本部门的工作区（研发部 `rd`、财务部 `finance`），这是预期行为 |

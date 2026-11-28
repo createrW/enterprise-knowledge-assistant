@@ -1603,6 +1603,7 @@ sequenceDiagram
 **Test scenarios:**
 - Covers AE4. 到期时间已过的 key：`/v1` 与命令行返回 401，`code` 为 `api_key_expired`。
 - 吊销后的 key：返回 401，`code` 为 `api_key_revoked`；从未存在的 key 仍返回 403。
+- 用已过期或已吊销的 key 循环请求 31 次：不计入未知 key 的限流（KTD17），之后同一来源的有效 key 仍可用。U13 实施时吊销还是物理删除，吊销后的 key 与未知 key 无法区分，这一场景移到这里随软吊销一起验证；U13 只验证了返回 401 的 key（所属用户被停用）不计入。
 - 创建时 `expiresInDays` 超过上限：返回 400；不过期的 key 在 `API_KEY_ALLOW_NO_EXPIRY` 未开启时不能创建。
 - 轮换：新 key 立即可用；旧 key 的到期时间为“原到期时间与现在加宽限”中较早的一个；选择立即作废时旧 key 马上返回 401。
 - 两个轮换请求并发：只产生一把新 key，另一个返回 409。

@@ -125,6 +125,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Aizmirsi paroli",
       reset: "Atiestatīt",
     },
+    "rate-limited": null,
     "sign-in": "Piesakieties savā {{appName}} kontā.",
     "password-reset": {
       title: "Paroles atiestatīšana",

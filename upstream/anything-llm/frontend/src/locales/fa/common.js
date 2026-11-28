@@ -127,6 +127,7 @@ const TRANSLATIONS = {
       "forgot-pass": "فراموشی رمز عبور",
       reset: "بازنشانی",
     },
+    "rate-limited": null,
     "sign-in": "ورود به حساب {{appName}} کاربری شما.",
     "password-reset": {
       title: "بازنشانی رمز عبور",

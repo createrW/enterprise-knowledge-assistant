@@ -127,6 +127,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Glemt adgangskode",
       reset: "Nulstil",
     },
+    "rate-limited": null,
     "sign-in": "Log ind på din {{appName}} konto.",
     "password-reset": {
       title: "Nulstilling af adgangskode",

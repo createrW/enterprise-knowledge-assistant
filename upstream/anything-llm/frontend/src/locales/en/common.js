@@ -131,6 +131,8 @@ const TRANSLATIONS = {
       "forgot-pass": "Forgot password",
       reset: "Reset",
     },
+    "rate-limited":
+      "Too many failed sign-in attempts. Try again in {{minutes}} minute(s).",
     "sign-in":
       "Enter your username and password to access your {{appName}} instance.",
     "password-reset": {

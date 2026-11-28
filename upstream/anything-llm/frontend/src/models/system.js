@@ -139,7 +139,22 @@ const System = {
       method: "POST",
       body: JSON.stringify({ ...body }),
     })
-      .then((res) => {
+      .then(async (res) => {
+        // 登录失败次数过多（服务端限流）：带回需要等待的分钟数，界面据此提示。
+        // 开发模式跨域时读不到 Retry-After 响应头，退回响应体中的秒数
+        if (res.status === 429) {
+          const data = await res.json().catch(() => ({}));
+          const seconds =
+            Number(res.headers.get("Retry-After")) ||
+            Number(data?.retryAfterSeconds) ||
+            60;
+          return {
+            valid: false,
+            rateLimited: true,
+            retryAfterMinutes: Math.max(1, Math.ceil(seconds / 60)),
+            message: data?.message || "Too many attempts.",
+          };
+        }
         if (!res.ok) throw new Error("Could not validate login.");
         return res.json();
       })

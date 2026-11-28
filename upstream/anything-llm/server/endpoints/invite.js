@@ -5,6 +5,7 @@ const { reqBody } = require("../utils/http");
 const {
   simpleSSOLoginDisabledMiddleware,
 } = require("../utils/middleware/simpleSSOEnabled");
+const { markFailedAttempt } = require("../utils/security/rateLimits");
 
 function inviteEndpoints(app) {
   if (!app) return;
@@ -14,11 +15,14 @@ function inviteEndpoints(app) {
       const { code } = request.params;
       const invite = await Invite.get({ code });
       if (!invite) {
+        // 无效邀请码计入限流（KTD17）：查询接口同样能用来猜邀请码
+        markFailedAttempt(response);
         response.status(200).json({ invite: null, error: "Invite not found." });
         return;
       }
 
       if (invite.status !== "pending") {
+        markFailedAttempt(response);
         response
           .status(200)
           .json({ invite: null, error: "Invite is no longer valid." });
@@ -56,6 +60,8 @@ function inviteEndpoints(app) {
         const { username, password } = reqBody(request);
         const invite = await Invite.get({ code });
         if (!invite || invite.status !== "pending") {
+          // 无效邀请码计入限流（KTD17）；用户名已占用等输入错误不计入
+          markFailedAttempt(response);
           response
             .status(200)
             .json({ success: false, error: "Invite not found or is invalid." });

@@ -132,6 +132,7 @@ const TRANSLATIONS = {
       "forgot-pass": "पासवर्ड भूल गए",
       reset: "रीसेट",
     },
+    "rate-limited": null,
     "sign-in":
       "अपने {{appName}} इंस्टेंस तक पहुँचने के लिए यूज़रनेम और पासवर्ड दर्ज करें।",
     "password-reset": {

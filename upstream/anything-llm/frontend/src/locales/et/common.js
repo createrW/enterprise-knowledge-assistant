@@ -125,6 +125,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Unustasid parooli",
       reset: "Lähtesta",
     },
+    "rate-limited": null,
     "sign-in": "Logi sisse oma {{appName}} kontosse.",
     "password-reset": {
       title: "Parooli lähtestamine",

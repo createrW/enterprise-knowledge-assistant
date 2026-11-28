@@ -26,6 +26,7 @@ import {
   withMockFaults,
 } from "./lib/client.mjs";
 import { request } from "../../scripts/lib/http.mjs";
+import { METRICS_URL, scrape, seriesValue, labelNames } from "./lib/metrics.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const APP_LOG = process.env.CKB_APP_LOG;
@@ -204,40 +205,6 @@ test("本文件运行期间追加的应用日志都是 JSON 行", async () => {
 });
 
 // ---- U10：指标（KTD6）与就绪检查（KTD8） ----
-
-const METRICS_URL = process.env.CKB_METRICS_URL || "http://anythingllm:9464/metrics";
-
-/** 抓取内部指标端点（只在内网可达），返回原始文本。 */
-async function scrape(token = process.env.CKB_METRICS_TOKEN) {
-  if (!token) throw new Error("缺少 CKB_METRICS_TOKEN：请通过 env/bin/e2e 运行");
-  const res = await request(METRICS_URL, { headers: { authorization: `Bearer ${token}` } });
-  assert.equal(res.status, 200, res.text.slice(0, 200));
-  return res.text;
-}
-
-/** 文本格式中某个序列的值：按名称与标签子集匹配，多条匹配时求和。 */
-function seriesValue(text, name, labels = {}) {
-  let total = 0;
-  for (const line of text.split("\n")) {
-    if (!line.startsWith(`${name}{`) && !line.startsWith(`${name} `)) continue;
-    const labelPart = line.startsWith(`${name}{`) ? line.slice(name.length + 1, line.indexOf("}")) : "";
-    const actual = Object.fromEntries(
-      [...labelPart.matchAll(/([a-zA-Z_][a-zA-Z0-9_]*)="((?:[^"\\]|\\.)*)"/g)].map((m) => [m[1], m[2]])
-    );
-    if (Object.entries(labels).every(([key, value]) => actual[key] === value))
-      total += Number(line.slice(line.lastIndexOf(" ") + 1));
-  }
-  return total;
-}
-
-/** 某个指标所有序列使用的标签名。 */
-function labelNames(text, name) {
-  const names = new Set();
-  for (const line of text.split("\n"))
-    if (line.startsWith(`${name}{`))
-      for (const m of line.slice(name.length + 1, line.indexOf("}")).matchAll(/([a-zA-Z_][a-zA-Z0-9_]*)="/g)) names.add(m[1]);
-  return [...names].sort();
-}
 
 test("指标端点只在内网提供并要求令牌，能抓到附录 B 的关键序列", async () => {
   assert.equal((await request(METRICS_URL)).status, 401);

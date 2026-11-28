@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Забравена парола",
       reset: "Нулиране",
     },
+    "rate-limited": null,
     "sign-in":
       "Въведете потребителско име и парола за достъп до вашата инсталация на {{appName}}.",
     "password-reset": {

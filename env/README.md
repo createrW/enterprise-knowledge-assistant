@@ -60,7 +60,7 @@ AnythingLLM 的内部指标端口 9464 只在 `ckb-net` 内网可达，不向主
 
 | 服务 | 约束 |
 |---|---|
-| anythingllm | 项目自有入口 `app/entrypoint.sh`（只读挂载）、`init: true`、`stop_grace_period: 45s`、`restart: unless-stopped`、内存上限 `CKB_APP_MEM_LIMIT`（默认 2g）、`no-new-privileges`、uid/gid 取 `CKB_UID`/`CKB_GID`（默认 501）、等 mock 服务健康后再启动 |
+| anythingllm | 项目自有入口 `app/entrypoint.sh`（只读挂载）、`init: true`、`stop_grace_period: 45s`、`restart: unless-stopped`、内存上限 `CKB_APP_MEM_LIMIT`（默认 2g）、`no-new-privileges`、uid/gid 取 `CKB_UID`/`CKB_GID`（默认 501）、等 mock 服务健康后再启动；限流信任的代理跳数 `CKB_TRUST_PROXY`（默认 1，只适用于经 `127.0.0.1` 访问的演示与测试栈）、跨域来源 `CKB_CORS_ALLOWED_ORIGINS`（默认为空），含义见 [docs/startup.md](../docs/startup.md#安全配置) |
 | mock-llm-a、mock-llm-b、mock-mcp | `init: true`、`restart: unless-stopped`、内存上限 128m、`no-new-privileges`、去掉全部 capability、健康检查 |
 | jaeger（可选） | 内存上限 256m、`no-new-privileges`、去掉全部 capability |
 | devbox | `init: true`、`no-new-privileges`；只读挂载备份卷 `ckb_backups` 到 `/backups` |

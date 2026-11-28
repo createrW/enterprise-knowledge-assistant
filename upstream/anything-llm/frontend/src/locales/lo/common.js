@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "ລືມລະຫັດຜ່ານ",
       reset: "ຕັ້ງໃໝ່",
     },
+    "rate-limited": null,
     "sign-in":
       "ປ້ອນຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານຂອງທ່ານເພື່ອເຂົ້າໃຊ້ງານ {{appName}}.",
     "password-reset": {

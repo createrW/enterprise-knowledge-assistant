@@ -1094,7 +1094,7 @@ function workspaceEndpoints(app) {
 
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Type", "text/event-stream");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        // 跨域头由全局的跨域策略统一设置（U13，KTD18），流式响应不再单独写通配符
         response.setHeader("Connection", "keep-alive");
         response.flushHeaders();
         addSSEConnection(workspace.slug, response);

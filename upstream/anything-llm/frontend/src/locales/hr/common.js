@@ -133,6 +133,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Zaboravljena lozinka",
       reset: "Resetiraj",
     },
+    "rate-limited": null,
     "sign-in":
       "Unesite svoje korisničko ime i lozinku za pristup svojoj {{appName}} instanci.",
     "password-reset": {

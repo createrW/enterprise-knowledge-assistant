@@ -122,6 +122,7 @@ const TRANSLATIONS = {
       "forgot-pass": "忘記密碼",
       reset: "重設",
     },
+    "rate-limited": "登入失敗次數過多，請在 {{minutes}} 分鐘後再試。",
     "sign-in": "輸入使用者名稱與密碼，以存取您的 {{appName}} 系統。",
     "password-reset": {
       title: "重設密碼",

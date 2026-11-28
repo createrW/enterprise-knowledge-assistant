@@ -132,6 +132,7 @@ const TRANSLATIONS = {
       "forgot-pass": "Pamiršote slaptažodį",
       reset: "Atstatyti",
     },
+    "rate-limited": null,
     "sign-in":
       "Įveskite savo vartotojo vardą ir slaptažodį, kad pasiektumėte savo {{appName}} instanciją.",
     "password-reset": {

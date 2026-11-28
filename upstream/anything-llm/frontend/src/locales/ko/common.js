@@ -124,6 +124,7 @@ const TRANSLATIONS = {
       "forgot-pass": "비밀번호를 잊으셨나요",
       reset: "재설정",
     },
+    "rate-limited": null,
     "sign-in": "{{appName}}에 로그인하세요.",
     "password-reset": {
       title: "비밀번호 재설정",

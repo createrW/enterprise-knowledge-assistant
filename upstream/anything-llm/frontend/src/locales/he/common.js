@@ -123,6 +123,7 @@ const TRANSLATIONS = {
       "forgot-pass": "שכחת סיסמה",
       reset: "איפוס",
     },
+    "rate-limited": null,
     "sign-in": "התחבר לחשבון {{appName}} שלך.",
     "password-reset": {
       title: "איפוס סיסמה",
