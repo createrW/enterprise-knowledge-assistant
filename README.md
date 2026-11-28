@@ -5,18 +5,39 @@
   <b>权限在检索之前生效</b> · <b>引用能定位到原文</b> · <b>工具以员工本人的身份执行</b>
 </p>
 
-| 一览 | |
+<div align="center">
+
+[安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
+
+[![版本 v0.1.0][badge-version]][release]&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+
+</div>
+
+这是一个面向企业内部的知识问答系统，在开源项目 [AnythingLLM][upstream] 的固定版本上二次开发而成。每个部门有自己的知识库和可选的模型，员工通过网页、官方命令行或 API 提问，回答附带能定位到原文的引用，模型还可以用员工本人的权限调用内部工具。
+
+它针对的是企业把内部文档交给大模型之前必须先回答的三个问题：谁能看到什么，回答的依据在哪里，模型替谁做了什么。三者各有对应的实现和自动化测试。
+
+> [!NOTE]
+> 这是一个 MVP，演示环境使用仓库自带的 mock 模型，所以测试结果是确定的、可以复现。这个项目验证的是权限、一致性与协议行为，不评估模型的回答质量；没有做的部分见[已知限制](#已知限制)。
+
+| 一览 | 说明 |
 |---|---|
-| 版本 | `v0.1.0`（MVP）。验证结果见[验收报告](docs/validation/acceptance-report.md) |
-| 底座 | [AnythingLLM](https://github.com/Mintplex-Labs/anything-llm)，固定在 commit `b0144700`；官方 CLI 原样复用，没有改动 |
 | 改动规模 | 相对上游 174 个文件，新增 23,321 行、删除 1,298 行，5 个数据库迁移 |
-| 验证 | 单元与集成测试 2,902 项、端到端测试 114 项全部通过；27 行权限回归矩阵；19 项威胁逐项对应测试 |
-| 模型 | 两个可配置的 OpenAI 兼容端点。仓库自带 mock 模型，测试结果确定、可以复现 |
+| 测试 | jest 2,902 项通过（335 项为本项目新增，其余来自上游），端到端测试 114 项全部通过 |
+| 验证 | 27 行权限回归矩阵，19 项威胁逐项对应测试，记录见[验收报告][acceptance] |
+| 模型 | 两个可配置的 OpenAI 兼容端点，管理员为每个部门设置可选的模型 |
 | 运行环境 | 所有组件运行在专属的 Colima 虚拟机里，主机只开放 `127.0.0.1:13001` |
+
+## 目录
+
+- **了解项目**：[要解决的问题](#要解决的问题) · [能力与证据](#能力与证据) · [系统总览](#系统总览) · [界面](#界面)
+- **上手使用**：[安装](#安装)（[依赖](#依赖) · [步骤](#步骤) · [配置](#配置)）· [用法](#用法)（[网页](#网页) · [命令行](#命令行) · [开发者 API](#开发者-api)）
+- **设计与验证**：[关键设计](#关键设计) · [验证](#验证) · [已知限制](#已知限制)
+- **项目信息**：[与上游的关系](#与上游的关系) · [仓库结构](#仓库结构) · [文档](#文档) · [工程方法](#工程方法) · [参与贡献](#参与贡献) · [许可](#许可)
 
 ## 要解决的问题
 
-把内部文档交给大模型问答，开源的 RAG 应用大多能跑通演示，但离在企业内部上线还差几件事：
+把内部文档交给大模型做检索增强问答（RAG），跑通演示并不难，难的是在企业内部上线之前必须成立的几件事：
 
 - 研发部的员工不能问出财务部的文档，并且这条限制在网页、API 和命令行里必须一致。
 - 文档会更新、会删除，旧内容不能继续出现在回答和引用里。
@@ -29,17 +50,17 @@
 
 ## 能力与证据
 
+证据一列里，“端到端”后面的编号是 `tests/e2e` 下测试文件的前缀，点开就是对应的测试文件；“矩阵”后面的数字是[权限回归矩阵][matrix]的行号，每一行对应 [`90`][e2e-90] 里一个以“矩阵 NN”开头的测试。
+
 | 能力与做法 | 证据 |
 |---|---|
-| **部门隔离**<br/>部门就是工作区，也是向量库的 namespace。成员校验在向量查询之前完成，非成员得到 404，其他部门的内容不会进入模型上下文 | 端到端 `00`、`20`，矩阵 01–03。mock 模型记录它收到的 prompt，测试直接断言其中没有其他部门的内容 |
-| **网页、API 与 CLI 权限一致**<br/>API key 绑定用户，只存哈希；`/v1` 的每条路由都声明访问级别，默认拒绝；官方 CLI 不做修改 | 路由清单测试 `routeAccessInventory`；端到端 `12`、`20`、`21` |
-| **可靠的索引**<br/>持久化任务表加进程内 worker。失败自动重试并退避，也可以手动重试；服务重启后继续执行 | 端到端 `30`；`tests/e2e/restart-recovery.sh` |
-| **更新与删除的一致性**<br/>先改记录，后清向量；读取侧只认活动文档；历史引用变为“已删除” | 端到端 `31`，矩阵 16–18 |
-| **可以定位的引用**<br/>保留原件，记录页码与字符偏移；查看器高亮被引用的片段；原件按权限下载 | 端到端 `32`、`40` |
-| **模型白名单**<br/>两个端点只靠配置接入；管理员为每个部门设置可选的模型，服务端对每次请求做校验 | 端到端 `50` |
-| **以员工身份执行工具**<br/>MCP 工具按部门授权，调用时注入员工本人的凭证；写操作须本人在网页中确认，API 与 CLI 一律拒绝；每次调用都有脱敏的审计记录 | 端到端 `60`、`61`，矩阵 21–24 |
-
-“矩阵”指[验收报告](docs/validation/acceptance-report.md)附录中的权限回归矩阵，编号是 `tests/e2e` 下测试文件的前缀。
+| **部门隔离**<br/>部门就是工作区，也是向量库的 namespace。成员校验在向量查询之前完成，非成员得到 404，其他部门的内容不会进入模型上下文 | 端到端 [`00`][e2e-00]、[`20`][e2e-20]，[矩阵][matrix] 01–03。mock 模型记录它收到的 prompt，测试直接断言其中没有其他部门的内容 |
+| **网页、API 与 CLI 权限一致**<br/>API key 绑定用户，只存哈希；`/v1` 的每条路由都声明访问级别，默认拒绝；官方 CLI 不做修改 | 路由清单测试 [`routeAccessInventory`][route-inventory]；端到端 [`12`][e2e-12]、[`20`][e2e-20]、[`21`][e2e-21] |
+| **可靠的索引**<br/>持久化任务表加进程内 worker。失败自动重试并退避，也可以手动重试；服务重启后继续执行 | 端到端 [`30`][e2e-30]；重启恢复脚本 [`restart-recovery.sh`][restart-recovery] |
+| **更新与删除的一致性**<br/>先改记录，后清向量；读取侧只认活动文档；历史引用变为“已删除” | 端到端 [`31`][e2e-31]，[矩阵][matrix] 16–18 |
+| **可以定位的引用**<br/>保留原件，记录页码与字符偏移；查看器高亮被引用的片段；原件按权限下载 | 端到端 [`32`][e2e-32]、[`40`][e2e-40] |
+| **模型白名单**<br/>两个端点只靠配置接入；管理员为每个部门设置可选的模型，服务端对每次请求做校验 | 端到端 [`50`][e2e-50] |
+| **以员工身份执行工具**<br/>MCP 工具按部门授权，调用时注入员工本人的凭证；写操作须本人在网页中确认，API 与 CLI 一律拒绝；每次调用都有脱敏的审计记录 | 端到端 [`60`][e2e-60]、[`61`][e2e-61]，[矩阵][matrix] 21–24 |
 
 ## 系统总览
 
@@ -90,40 +111,153 @@ flowchart TB
 
 ## 界面
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-6-alice-sources-pages.png" alt="回答与带页码的来源侧栏"/>
-      <br/><sub><b>带页码的引用。</b>来源按文档合并，标出被引用的页码。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-7-alice-viewer-page2.png" alt="原文查看器高亮被引用的片段"/>
-      <br/><sub><b>定位原文。</b>查看器打开被引用的那一页并高亮片段，原件可以下载。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-1-admin-replace-retrying.png" alt="文档管理器显示索引进度与重试次数"/>
-      <br/><sub><b>索引进度。</b>上传新版本后显示重试次数；新版本生效之前，当前版本继续可用。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-8-alice-tool-confirm.png" alt="写操作的确认卡"/>
-      <br/><sub><b>写操作确认。</b>确认卡完整展示将要发送的参数，没有“始终允许”，超时自动放弃。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-10-alice-call-logs.png" alt="工具调用记录"/>
-      <br/><sub><b>调用记录。</b>员工只能看到本人的调用，参数与结果都经过脱敏。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/validation/ui/u16-11-bob-cross-dept-question.png" alt="财务部员工询问研发部的内容"/>
-      <br/><sub><b>跨部门提问。</b>财务部的 bob 问研发部的口令，进入模型上下文的只有财务部的文档。</sub>
-    </td>
-  </tr>
-</table>
+| 带页码的引用 | 定位原文 |
+|:---:|:---:|
+| ![回答与带页码的来源侧栏][shot-sources] | ![原文查看器高亮被引用的片段][shot-viewer] |
+| 来源按文档合并，标出被引用的页码 | 查看器打开被引用的那一页并高亮片段，原件可以下载 |
+
+| 索引进度 | 写操作确认 |
+|:---:|:---:|
+| ![文档管理器显示索引进度与重试次数][shot-indexing] | ![写操作的确认卡][shot-approval] |
+| 上传新版本后显示重试次数；新版本生效之前，当前版本继续可用 | 确认卡完整展示将要发送的参数，没有“始终允许”，超时自动放弃 |
+
+| 调用记录 | 跨部门提问 |
+|:---:|:---:|
+| ![工具调用记录][shot-logs] | ![财务部员工询问研发部的内容][shot-cross-dept] |
+| 员工只能看到本人的调用，参数与结果都经过脱敏 | 财务部的 bob 问研发部的口令，进入模型上下文的只有财务部的文档 |
 
 截图里的回答来自 mock 模型。它把收到的问题和上下文中的“暗号”原样回显：每份演示文档都有唯一的暗号，所以测试可以直接断言哪些文档进入了模型上下文，不依赖模型碰巧没有提到什么。全部 58 张截图和采集方式见[界面运行验证](docs/validation/ui/README.md)，演示路线见 [docs/demo.md](docs/demo.md)。
+
+## 安装
+
+### 依赖
+
+| 依赖 | 要求 | 说明 |
+|---|---|---|
+| 操作系统 | macOS | 已在 Apple Silicon 上验证 |
+| [Colima][colima] | 0.10 或更高 | 提供专属虚拟机，验证版本 0.10.3 |
+| Docker CLI | 带 compose 插件 | 验证版本：Engine 29.5、Compose 5.6 |
+| 资源 | 4 vCPU、5 GiB 内存 | 虚拟机的默认配置；首次构建建议预留 20 GB 磁盘 |
+
+主机上不需要安装 Node 或任何项目依赖，它们都在虚拟机里的容器内。脚本只在自身进程内使用 Docker context `colima-ckb`，不会改动主机上已有的其他 Colima profile 或 Docker context。
+
+### 步骤
+
+```bash
+git clone https://github.com/createrW/enterprise-knowledge-assistant.git
+cd enterprise-knowledge-assistant
+
+env/bin/vm-up      # 创建并启动专属虚拟机（profile ckb），首次约 1–2 分钟
+env/bin/app-up     # 生成本地密钥，构建并启动应用栈，首次约 5 分钟
+env/bin/seed       # 播种演示数据：两个部门、三个账号、演示文档
+cli/build.sh       # 构建官方 CLI
+```
+
+用下面的命令确认应用已经就绪：
+
+```bash
+curl -s http://127.0.0.1:13001/api/ping
+```
+
+返回 `{"online":true}` 之后，就可以打开 <http://127.0.0.1:13001> 登录。更多细节与常见问题见[启动说明][startup]。
+
+### 配置
+
+配置集中在三个本地文件里。它们由脚本生成，已被 git 忽略，不要提交：
+
+| 文件 | 内容与生成方式 |
+|---|---|
+| `env/app.env` | 应用密钥 `JWT_SECRET`、`SIG_KEY`、`SIG_SALT`，以及模型端点的配置。`env/bin/app-up` 首次运行时按模板 `env/app.env.example` 生成 |
+| `env/ckb.env` | 演示账号的密码、mock 服务的测试令牌、演示用的工具凭证。与 `env/app.env` 同时生成 |
+| `env/demo-keys.env` | alice 与 bob 的演示 API key。由 `env/bin/seed` 写入，重置环境后重新签发 |
+
+两个模型端点都只靠环境变量接入：端点 A 使用 `GENERIC_OPEN_AI_*`，端点 B 使用 `LITE_LLM_*`，默认都指向仓库自带的 mock 模型。接入真实模型的做法与边界见[两个模型端点](#两个模型端点)。
+
+## 用法
+
+### 网页
+
+打开 <http://127.0.0.1:13001> 登录。界面语言可以在“账户设置 › 语言偏好”里切换为中文。
+
+| 账号 | 角色 | 密码 |
+|---|---|---|
+| `admin` | 管理员，可以访问所有部门 | `env/ckb.env` 中的 `CKB_ADMIN_PASSWORD` |
+| `alice` | 研发部员工 | `env/ckb.env` 中的 `CKB_ALICE_PASSWORD` |
+| `bob` | 财务部员工 | `env/ckb.env` 中的 `CKB_BOB_PASSWORD` |
+
+[演示路线][demo]按角色把主要场景走一遍：管理员上传新版本并观察索引进度，alice 选择模型提问、定位原文并下载原件，确认一次写操作并查看调用记录，最后是 bob 的越权尝试。各步骤的效果见上面的[界面](#界面)。
+
+### 命令行
+
+命令行用的是未经修改的官方 CLI，身份完全由 API key 决定。演示 key 在 `env/demo-keys.env` 里，员工也可以在网页的账户设置中自助创建自己的 key。
+
+```bash
+set -a; source env/demo-keys.env; set +a
+ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
+  cli/any prompt -w rd "查一下值班交接口令" < /dev/null
+```
+
+```text
+【mock:alpha/ckb-alpha】收到问题：查一下值班交接口令。上下文标记：RD-7731, RD-7733, RDV1-1001
+```
+
+mock 模型把收到的问题和上下文里的暗号原样回显，输出里的“上下文标记”就是这些暗号。这三个都来自研发部的文档，说明进入模型上下文的只有研发部的内容。换成财务部的工作区，alice 不是成员，服务端返回 404，CLI 报错 `Stream request failed with status 404` 并以退出码 1 结束：
+
+```bash
+ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
+  cli/any prompt -w finance "查一下差旅报销审批编号" < /dev/null
+```
+
+<details>
+<summary>命令行的参数与环境变量</summary>
+
+- `-w <slug>`：选择工作区，也就是部门。员工使用时应当始终指定
+- `-t`、`--nt`：选择已有的对话线程，或者新建一个
+- `-S`：关闭流式输出
+- `-a`：附加图片
+- `ANYTHING_LLM_API_KEY`：调用者本人的 API key
+- `ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG`：省略 `-w` 时使用的工作区
+
+</details>
+
+在脚本里调用、又不需要管道输入时，加上 `< /dev/null`，否则 CLI 会一直等待标准输入。完整说明见 [cli/README.md](cli/README.md)。
+
+### 开发者 API
+
+同一个 key 可以直接调用 `/api/v1`，权限与网页、命令行一致：
+
+```bash
+set -a; source env/demo-keys.env; set +a
+for ws in rd finance; do
+  curl -s -o /dev/null -w "$ws %{http_code}\n" \
+    -H "Authorization: Bearer $CKB_DEMO_KEY_ALICE" \
+    "http://127.0.0.1:13001/api/v1/workspace/$ws"
+done
+```
+
+```text
+rd 200
+finance 404
+```
+
+alice 是研发部的成员，不是财务部的成员，所以第二个请求得到 404，原因见[权限在检索之前生效](#权限在检索之前生效)。全部接口见运行中的 Swagger 文档 <http://127.0.0.1:13001/api/docs>。
+
+<details>
+<summary>常用命令：启动、停止、重置、测试</summary>
+
+| 命令 | 作用 |
+|---|---|
+| `env/bin/app-up [--no-build]` | 构建并启动应用栈；`--no-build` 跳过构建，直接启动 |
+| `env/bin/app-down` | 停止应用容器，保留数据 |
+| `env/bin/app-reset` | 清空应用数据（数据库、向量库、上传文件），重新启动并播种 |
+| `env/bin/seed` | 播种演示数据；重复执行是安全的，只补齐缺失的部分 |
+| `env/bin/e2e [--no-reset] [测试文件]` | 运行端到端测试；默认先重置并播种，`--no-reset` 直接在当前环境上运行 |
+| `env/bin/dx <命令>` | 在开发容器中执行命令，例如 `env/bin/dx node -v` |
+| `env/bin/verify-isolation` | 检查隔离边界与端口策略 |
+| `env/bin/down [--purge]` | 停止整个 compose 项目；`--purge` 同时删除数据卷 |
+| `env/bin/vm-down [--delete]` | 停止虚拟机；`--delete` 彻底删除 |
+
+</details>
 
 ## 关键设计
 
@@ -211,42 +345,47 @@ flowchart TD
 
 ## 验证
 
+下面的结果来自本地运行，仓库目前没有配置 CI。表后的三条命令可以复现其中自动化的部分。
+
 | 层 | 工具 | 规模 | 证明什么 |
 |---|---|---|---|
-| 单元与集成 | jest | 2,902 项通过，其中 335 项是本项目新增的 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
+| 单元与集成 | jest | 2,902 项通过，其中 335 项是本项目新增的；另有 5 项跳过，与上游基线相同 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
 | 端到端 | `node:test`，零依赖 | 114 项通过，另有重启恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为 |
 | 权限回归矩阵 | 端到端测试 `90` | 27 行，加 5 个验收场景 | 每个入口、每种越权尝试的预期结果 |
 | 界面运行验证 | 浏览器自动化加截图 | 58 张 | 索引进度、引用定位、确认卡、调用记录等界面状态与无障碍细节 |
 | 补丁验证 | `scripts/verify-patches.sh` | 两个补丁 | 导出的补丁能应用到纯净的上游副本，并且测试通过 |
 
 ```bash
-env/bin/e2e                                                            # 重置环境、播种，运行全部端到端测试
-env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'   # 单元与集成测试
-scripts/verify-patches.sh patches/all.patch                             # 在纯净上游上验证全量补丁
+# 端到端：重置环境、播种，运行全部测试
+env/bin/e2e
+# 单元与集成测试
+env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
+# 在纯净上游上验证全量补丁
+scripts/verify-patches.sh patches/all.patch
 ```
 
 - [威胁模型](docs/architecture/threat-model.md)列出 19 项威胁，每一项都写明缓解措施和对应的测试，并单独列出没有处理的残余风险。
 - 这里验证的是工程行为：系统把正确的内容交给了模型，拦住了不该交出去的内容，并如实记录了发生的事情。模型回答得好不好不在验证范围内，评测方法的建议见[测试口径](docs/testing.md)。
 - 最近一次完整验证的 16 项检查、运行环境与结果见[验收报告](docs/validation/acceptance-report.md)。
 
-## 快速开始
+## 已知限制
 
-前置条件：macOS、Colima、带 compose 插件的 Docker CLI。主机上不需要安装 Node 或任何项目依赖。详见[启动说明](docs/startup.md)。
+这是一个 MVP，下面这些没有做，或者只做到演示所需的程度：
 
-```bash
-env/bin/vm-up      # 创建专属虚拟机（profile ckb）
-env/bin/app-up     # 生成本地密钥，构建并启动应用栈（首次约 5 分钟）
-env/bin/seed       # 播种演示数据：两个部门、三个账号、演示文档
-cli/build.sh       # 构建官方 CLI
-env/bin/e2e        # 可选：重置后运行全部端到端测试
-```
+- **没有评估回答质量。** 全程使用 mock 模型，验证的是权限、一致性与协议行为。
+- **权限的粒度是部门。** 同一部门内没有文档级权限；管理员可以访问所有部门，上游的 manager 角色也不受部门隔离约束，不应分配给员工。
+- **API key 没有过期与轮换。** 泄露后只能由本人或管理员吊销。
+- **单实例。** 索引 worker 在进程内单线程运行，没有做横向扩展。
+- **生产部署所需的 TLS 与限流没有包含在内。** 本地演示只监听回环地址。
+- **界面只适配了桌面端**，部分上游文案仍是英文。
+- **运行脚本面向 macOS 与 Colima。**
 
-打开 <http://127.0.0.1:13001>，用 `admin`、`alice`（研发部）或 `bob`（财务部）登录，口令在本地生成的 `env/ckb.env` 中。然后按[演示路线](docs/demo.md)走一遍。
+完整的残余风险见[威胁模型](docs/architecture/threat-model.md#残余风险与范围之外)，后续工作见[贡献记录](docs/contributions.md#后续工作)。
 
 ## 与上游的关系
 
 - 上游源码原样导入 `upstream/anything-llm/` 后原地修改。基线提交保留为标签 `upstream-baseline-b0144700`，其中 `upstream/anything-llm/` 的内容与上游在该 commit 的文件逐条一致。
-- `patches/0001-user-scoped-api-keys.patch` 是“API key 绑定用户”这一项的独立补丁，可以直接应用到上游的固定 commit 并通过全部测试，PR 说明见[这里](docs/contributions/upstream-pr-user-scoped-api-keys.md)。它还没有提交给上游。
+- `patches/0001-user-scoped-api-keys.patch` 是“API key 绑定用户”这一项的独立补丁，可以直接应用到上游的固定 commit 并通过全部测试，[PR 说明](docs/contributions/upstream-pr-user-scoped-api-keys.md)也已经写好。它还没有提交给上游。
 - `patches/all.patch` 是相对上游的全部改动，与“基线标签到当前版本”的差异逐字节一致，用来在任何时候复现本仓库的上游树。
 - 哪些能力直接复用了上游、每个实施单元改了什么、相对上游的行为变化，见[贡献记录](docs/contributions.md)。
 
@@ -280,32 +419,81 @@ env/bin/e2e        # 可选：重置后运行全部端到端测试
 | [实施计划](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | 需求、关键技术决策与 17 个实施单元 |
 | [经验记录](docs/solutions/) | 已解决问题的记录，按类别存放 |
 
-## 已知限制
-
-这是一个 MVP，下面这些没有做，或者只做到演示所需的程度：
-
-- **没有评估回答质量。** 全程使用 mock 模型，验证的是权限、一致性与协议行为。
-- **权限的粒度是部门。** 同一部门内没有文档级权限；管理员可以访问所有部门，上游的 manager 角色也不受部门隔离约束，不应分配给员工。
-- **API key 没有过期与轮换。** 泄露后只能由本人或管理员吊销。
-- **单实例。** 索引 worker 在进程内单线程运行，没有做横向扩展。
-- **生产部署所需的 TLS 与限流没有包含在内。** 本地演示只监听回环地址。
-- **界面只适配了桌面端**，部分上游文案仍是英文。
-- **运行脚本面向 macOS 与 Colima。**
-
-完整的残余风险见[威胁模型](docs/architecture/threat-model.md#残余风险与范围之外)，后续工作见[贡献记录](docs/contributions.md#后续工作)。
-
 ## 工程方法
 
-这个仓库采用规格先行的 AI 协作流程开发，工具是 [spec-first](https://github.com/leo-kuang-ai/spec-first) 与 Claude Code，`CLAUDE.md` 和 `.claude/` 是它们的项目配置。需求与关键取舍由项目负责人确定，实现与测试由 AI 编码助手在计划的约束下完成，再经自动化审查和可以复现的验证把关。每一步的产物都留在仓库里：
+这个仓库采用规格先行的 AI 协作流程开发，工具是 [spec-first](https://github.com/leo-kuang-ai/spec-first) 与 Claude Code，`CLAUDE.md` 和 `.claude/` 是它们的项目配置。需求与关键取舍由作者确定，实现与测试由 AI 编码助手在计划的约束下完成，再经自动化审查和可以复现的验证把关。每一步的产物都留在仓库里：
 
 1. **选型**：对三个候选底座做有证据的裁决，写明采纳条件与翻转条件（ADR-0001）。
 2. **复现**：先在未修改的上游上跑通主流程，把要补的缺口写成会失败的测试。
 3. **计划**：需求、关键技术决策、17 个实施单元与各自的验证方式。
 4. **实施**：按单元推进，每个单元都有对应的测试；权限类改动同时进入权限回归矩阵。
-5. **审查**：两轮多角色的自动化代码审查。第一轮的 13 项发现全部处理，第二轮没有达到门槛的发现。
+5. **审查**：两轮多角色的自动化代码审查。第一轮确认的 13 项发现全部处理；第二轮没有发现达到报告门槛，一条低于门槛的建议也已修复。
 6. **验证**：16 项检查一次跑完，结果与当时的代码状态绑定，之后只允许文档改动。
 7. **沉淀**：过程中解决的问题写成经验记录，供以后复用。
 
+## 参与贡献
+
+这个项目目前由作者一人维护，欢迎通过 Issues 和 Pull Request 参与。仓库新增的部分还没有声明许可（见[许可](#许可)），提交 Pull Request 之前请先在 Issue 里与作者确认授权方式。
+
+- **报告问题**：在 [Issues][issues] 里新建一条，写清复现步骤、预期结果和实际结果，并附上相关日志。复现最好从 `env/bin/app-reset` 之后的干净环境开始。不要贴出 `env/*.env` 里的任何取值。
+- **功能建议**：同样提在 Issues 里，说明使用场景。涉及权限模型、或者会扩大对上游改动面的建议，请先讨论再动手。
+- **提交改动**：从 `main` 拉分支，完成后发 Pull Request。提交之前请确认：
+  - 安装、构建和测试都在隔离环境里进行（`env/bin/dx`），不在主机上全局安装任何东西；
+  - 端到端测试、jest 和 lint 全部通过，命令见[启动说明][startup]的“测试”一节；
+  - 新增的 `/v1` 路由已经在路由清单测试 `routeAccessInventory.test.js` 中登记访问级别，权限相关的改动已经补进权限回归矩阵；
+  - 改动 `upstream/anything-llm/` 之后，运行 `scripts/export-patches.sh all` 更新全量补丁；
+  - 提交说明使用简体中文，格式为 `类型(范围): 说明`，例如 `feat(api): /v1 增加索引任务重试与模型发现接口`。
+
 ## 许可
 
-上游 AnythingLLM 以 MIT 许可发布，许可文件保留在 `upstream/anything-llm/LICENSE`。本仓库新增的代码与文档尚未单独声明许可。
+- 上游 AnythingLLM 以 MIT 许可发布，许可文件原样保留在 [`upstream/anything-llm/LICENSE`](upstream/anything-llm/LICENSE)。
+- 本仓库新增的代码与文档尚未单独声明许可。在声明之前，使用、修改或再分发这部分内容，请先取得作者的同意。
+
+<!-- 徽章：文字固定的静态徽章，不读取任何动态数据 -->
+[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.0-2563eb
+[badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
+[badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
+[badge-db]: https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E5%BA%93-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
+[badge-vector]: https://img.shields.io/badge/%E5%90%91%E9%87%8F%E5%BA%93-LanceDB-0f766e
+[badge-mcp]: https://img.shields.io/badge/%E5%B7%A5%E5%85%B7%E5%8D%8F%E8%AE%AE-MCP-475569?logo=modelcontextprotocol&logoColor=white
+
+<!-- 链接 -->
+[release]: https://github.com/createrW/enterprise-knowledge-assistant/releases/tag/v0.1.0
+[issues]: https://github.com/createrW/enterprise-knowledge-assistant/issues
+[upstream]: https://github.com/Mintplex-Labs/anything-llm
+[upstream-commit]: https://github.com/Mintplex-Labs/anything-llm/commit/b01447009150507ae0cfd1304e3492fcaf2a92d8
+[colima]: https://github.com/abiosoft/colima
+[devbox-dockerfile]: env/devbox/Dockerfile
+[prisma-schema]: upstream/anything-llm/server/prisma/schema.prisma
+[arch-topology]: docs/architecture/architecture.md#运行拓扑
+[arch-mcp]: docs/architecture/architecture.md#mcp-工具调用
+[startup]: docs/startup.md
+[demo]: docs/demo.md
+[architecture]: docs/architecture/architecture.md
+[threat-model]: docs/architecture/threat-model.md
+[acceptance]: docs/validation/acceptance-report.md
+
+<!-- 证据：端到端测试文件、路由清单测试与权限回归矩阵 -->
+[e2e-00]: tests/e2e/00-smoke.test.mjs
+[e2e-12]: tests/e2e/12-api-key-binding.test.mjs
+[e2e-20]: tests/e2e/20-v1-access.test.mjs
+[e2e-21]: tests/e2e/21-cli-parity.test.mjs
+[e2e-30]: tests/e2e/30-indexing.test.mjs
+[e2e-31]: tests/e2e/31-update-delete.test.mjs
+[e2e-32]: tests/e2e/32-source-locations.test.mjs
+[e2e-40]: tests/e2e/40-citations.test.mjs
+[e2e-50]: tests/e2e/50-models.test.mjs
+[e2e-60]: tests/e2e/60-mcp-credentials.test.mjs
+[e2e-61]: tests/e2e/61-mcp-approval-audit.test.mjs
+[e2e-90]: tests/e2e/90-acceptance-matrix.test.mjs
+[restart-recovery]: tests/e2e/restart-recovery.sh
+[route-inventory]: upstream/anything-llm/server/__tests__/endpoints/api/routeAccessInventory.test.js
+[matrix]: docs/validation/acceptance-report.md#附录-a-权限回归矩阵
+
+<!-- 界面截图 -->
+[shot-sources]: docs/validation/ui/u16-6-alice-sources-pages.png "带页码的引用"
+[shot-viewer]: docs/validation/ui/u16-7-alice-viewer-page2.png "定位原文"
+[shot-indexing]: docs/validation/ui/u16-1-admin-replace-retrying.png "索引进度"
+[shot-approval]: docs/validation/ui/u16-8-alice-tool-confirm.png "写操作确认"
+[shot-logs]: docs/validation/ui/u16-10-alice-call-logs.png "调用记录"
+[shot-cross-dept]: docs/validation/ui/u16-11-bob-cross-dept-question.png "跨部门提问"
