@@ -13,25 +13,25 @@
 | 上游 | AnythingLLM `b01447009150507ae0cfd1304e3492fcaf2a92d8`（`v1.20.0-32-gb0144700`），加本项目改动 |
 | 官方 CLI | anything-llm-cli `00fcd859`（v0.0.13） |
 | Node（devbox 与测试） | v24.22.3 |
-| 镜像 `ckb/anythingllm:local` | `sha256:d267b086eb9e2317eca3d4f2b8abfaf754d41214d954df21129492b9cc731ec1` |
-| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:9655c4a975eac9da236033a4c8a9a6b4eb00e56c988c43aa66d3733e6a4ecafa` |
-| 镜像 `ckb/mock-mcp:local` | `sha256:055c60e3d4f20937302955e655273d4c858eaf9c9f2bbd55297018e8541867c1` |
-| 镜像 `ckb/devbox:node24` | `sha256:4c3f868cf17db25fad6d5f5c894b37e65ed9f79d9a59c311b99a855cb69b60e0` |
+| 镜像 `ckb/anythingllm:local` | `sha256:4c4af644567848f54fb3b9db2a9f9b8ecd03545a36d35ad65e7b7f16b7021ee2` |
+| 镜像 `ckb/mock-llm:local`（端点 A、B 共用） | `sha256:d29ca7595cc973f4343ca9e216166fccbb389f649a38ec3ef71b33c1a34dee2b` |
+| 镜像 `ckb/mock-mcp:local` | `sha256:6307c16a0da6ff789f2bafba72c4b436cedaf25e1a4793f141dd2b9d83967cde` |
+| 镜像 `ckb/devbox:node24` | `sha256:eb9e192a1a00427ebe142924da0e5ed288b787fa8f27fe51a1a376c61683b1c5` |
 
 镜像均在本地由 `env/bin/app-up` 按当前源码构建；上表是最近一次验证所用的本地镜像 ID，不是镜像仓库的 digest。每次验证前镜像都会重建，ID 随之变化：两个 mock 镜像的源码自上一轮验证以来没有改动，重建后的 ID 也与上一轮不同。
 
 ## 执行的命令与结果
 
-最近一次完整验证在审查跟进的全部代码提交之后执行（2026-11-27，运行 id `mvp-close-20261127132102`，提交 `97a91e7`）：16 项检查依次运行，退出码全部为 0。检查开始与结束时 spec-first 的工作树指纹一致（`sha256:489164c4…`，工作区干净），spec-first 的结构化结论校验（honest-closeout，按当前工作树）结果为 `verified`。
+最近一次完整验证在 v0.1.1 跟进项的全部代码提交之后执行（2026-11-27，运行 id `v011-20261127154715`，提交 `45906eb`）：16 项检查依次运行，退出码全部为 0。检查开始与结束时 spec-first 的工作树指纹一致（`sha256:aa03efae…`，工作区干净），spec-first 的结构化结论校验（honest-closeout，按当前工作树）结果为 `verified`。这一轮的检查与收尾都没有使用临时的 git 配置（见“v0.1.1 跟进与第三轮审查”）。
 
-上一轮完整验证在独立代码审查的修复提交之后执行（运行 id `mvp-fix-20261127120558`，提交 `6260d13`），同样是 16 项全部通过、结论 `verified`；当时 jest 为 2894 项通过，e2e 为 112/112。
+此前两轮完整验证同样是 16 项全部通过、结论 `verified`：v0.1.0 发布前的一轮（运行 id `mvp-close-20261127132102`，提交 `97a91e7`，jest 2902 项通过，e2e 114/114），以及更早的一轮（运行 id `mvp-fix-20261127120558`，提交 `6260d13`，jest 2894 项通过，e2e 112/112）。
 
 | 命令 | 结果 |
 |---|---|
-| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 114/114 通过；测试部分用时约 334 秒 |
+| `env/bin/e2e`（app-reset：清空数据、按当前源码重建镜像、启动、播种，然后运行全部 e2e） | 115/115 通过；测试部分用时约 303 秒 |
 | `tests/e2e/restart-recovery.sh` | 通过：嵌入进行中重启容器，任务在重启后完成，chunk 数为 3，与对照一致且没有重复 |
-| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2902 项通过、5 项跳过（共 2907 项；126 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
-| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2902 项通过、5 项跳过，与工作树的结果一致 |
+| jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2916 项通过、5 项跳过（共 2921 项；127 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
+| `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2916 项通过、5 项跳过，与工作树的结果一致 |
 | `scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`（只应用可提交上游的补丁 0001） | 2704 项通过、5 项跳过 |
 | `yarn lint:ci`、`yarn translations:verify`、前端 `vite build` | 通过 |
 | 重新生成 swagger | `openapi.json` 与路由注释一致（生成前后哈希相同） |
@@ -45,12 +45,12 @@ U16 时还执行过以下检查，本次没有重复：
 - 在已播种的环境上再执行一次 `env/bin/seed`，结果是幂等的：文档"已存在"，演示 key"仍然有效"，没有产生重复数据。
 - 第一次在应用栈运行期间执行 jest 时，一个 worker 被 SIGKILL 终止。VM 约 4.8 GiB 内存且没有 swap，推测是内存不足。此后 jest 一律以 `--maxWorkers=2` 运行。
 
-e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。比上一轮多出的 2 项是 `/v1` 的索引任务重试与模型发现。
-最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/mvp-close-20261127132102/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后的提交只改文档和计划状态，代码与补丁没有变化。
+e2e 的 115 项包括：13 个文件的 83 项，以及 `90-acceptance-matrix` 的 32 项（5 个 AE、27 行矩阵）。相比最初的 112 项，多出的 3 项是 `/v1` 的索引任务重试、模型发现与工具调用记录读取。
+最终验证的脱敏日志保存在本地 `.spec-first/workflows/spec-work/workspace/v011-20261127154715/logs/`；U16 的运行日志在 `.research/_work/u16-e2e-run1.log`、`u16-e2e-run2.log`。两者都不入库。验证之后的提交只改文档和计划状态，代码与补丁没有变化。
 
 ## 落地状态
 
-2026-11-27 把这个版本落地：`main` 从基线提交快进到功能分支的最新提交，并打上标签 `v0.1.0`；基线提交保留为标签 `upstream-baseline-b0144700`。随后把 `main` 和这两个标签推送到私有的 GitHub 仓库。
+2026-11-27 把这个版本落地：`main` 从基线提交快进到功能分支的最新提交，并打上标签 `v0.1.0`；基线提交保留为标签 `upstream-baseline-b0144700`。随后把 `main` 和这两个标签推送到私有的 GitHub 仓库。v0.1.1 的跟进项在本地分支 `feat/v0.1.1-followups` 上，还没有合入 `main`，也没有推送。
 
 落地的内容是上面验证过的代码（`97a91e7`），加上之后只改文档和计划状态的提交。代码与补丁没有变化，因此没有重新运行完整验证。落地前把演示环境重置并重新播种，在重置后的环境上做了两项确认：
 
@@ -85,7 +85,7 @@ e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` �
 
 - #1、#2：拆分。新增的文档生命周期与引用路由原样移到 `endpoints/workspaceDocuments.js`（Web）与 `endpoints/api/workspace/documents.js`（`/v1`），仍在原来的位置注册（`b5bb741`）。重新生成的 `openapi.json` 中，路径集合与拆分前相同。
 - #13：注释改为中文（`8cfb041`，110 个文件）。只改注释文字：逐文件比较翻译前后去掉注释后的词法单元，全部一致。补丁 0001 是为提交上游准备的冻结导出，其中的注释保留英文。
-- agent-native 评审指出的 `/v1` 入口缺口补上了两项（`f305d68`）：`POST /v1/workspace/:slug/index-jobs/:id/retry`（管理员重试失败的索引任务），以及 `GET /v1/workspace/:slug/models`（成员读取本工作区可选的模型与默认模型，不含白名单原文与服务商列表）。工具调用记录仍然只有 Web 入口。
+- agent-native 评审指出的 `/v1` 入口缺口补上了两项（`f305d68`）：`POST /v1/workspace/:slug/index-jobs/:id/retry`（管理员重试失败的索引任务），以及 `GET /v1/workspace/:slug/models`（成员读取本工作区可选的模型与默认模型，不含白名单原文与服务商列表）。工具调用记录当时仍然只有 Web 入口，v0.1.1 已经补上（见下一节）。
 
 这三个提交以 `5e470ce` 为基线（它在上一轮已验证的 `6260d13` 之上只多一个文档提交），做了第二轮 spec-code-review（mode:agent，运行 id `cr-20261127133009`，116 个文件）：
 
@@ -93,6 +93,22 @@ e2e 的 114 项包括：13 个文件的 82 项，以及 `90-acceptance-matrix` �
 - 结果：没有达到门槛的发现；审查前后源码哈希一致。结论为“可以合并”。
 - correctness 评审有一条置信度低于门槛的建议（P3）：重试接口遇到非数字的任务 id 会返回 500，而 swagger 声明的是 400。它不计入发现，但已按建议修复并补了测试（`f6ab671`）。这个修复没有再经过独立评审，由定向测试和本次最终验证覆盖。
 - 评审记录的残余风险：模型发现接口会略过服务商未配置的白名单条目，成员看到的列表可能比管理员配置的短；Web 与 `/v1` 两套文档路由的处理逻辑平行重复，改动时需要同步两处；迁移文件的注释变更见“部署核查”。
+
+### v0.1.1 跟进与第三轮审查
+
+v0.1.0 之后在本地分支上做了三项跟进：
+
+- `GET /v1/tool-call-logs`（`48b4557`）：开发者 API 可以读取工具调用记录，行为与 Web 端一致。员工的 key 只能读到本人的记录，查询里的 `userId` 与 `scope` 不能放宽这一点；管理员的 key 读到全部，可以按用户和状态筛选。可见性规则移到模型层的 `ToolCallLog.listVisibleTo`，由 Web 端点与 `/v1` 端点共用。
+- 三个 jest 文件在结束后删除各自的临时存储目录（`48b4557`、`045f313`）。
+- devbox 镜像在系统级配置里声明信任 `/workspace`（`9929831`）。重建之后，容器内的 git、指纹脚本和 spec-first 的收尾命令不再需要临时配置；原因与验证过程见[经验记录](../solutions/integration-issues/spec-first-closeout-helpers-in-ckb-devbox.md)。
+
+这些提交以 `main`（`99930c1`）为基线做了第三轮 spec-code-review（mode:agent，运行 id `cr-20261127154608`，20 个文件）：
+
+- 评审角色 9 个：correctness、security、adversarial、api-contract、testing、maintainability、project-standards、agent-native、learnings。跨模型对抗评审同样没有运行。
+- 结果：没有发现；审查前后源码哈希一致。结论为“可以合并”。
+- 几位评审在残余风险里指出了两点，审查之后做了加固（`0c41c13`）：模型层在多用户模式且没有调用方时默认不返回任何记录（此前由两个入口的中间件保证，模型层自己没有兜底）；用户 id 与索引任务 id 的守卫改为只接受安全整数（实测 Prisma 对 `1e20` 这样的值会抛错）。同时补了数组和重复形式的查询参数、读取失败返回 500 的测试。这次加固没有再经过独立评审，由定向测试和本次最终验证覆盖。
+- 一处更正：`48b4557` 的提交说明里写“非数字的 `userId` 此前会让 Web 端点返回 500”，这不准确。实测 Prisma 把 NaN 当作 null，旧行为是返回没有用户的记录。新行为是返回空页。
+- 实现过程中有一次定向的 jest 运行出现 3 个套件失败，随后多次重跑（包括并发加压）和三轮完整的 jest 都没有复现。原因没有确定，推测与容器刚重启时的负载有关。
 
 ## 部署核查
 

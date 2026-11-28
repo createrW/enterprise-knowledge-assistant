@@ -9,7 +9,7 @@
 |---|---|
 | 相对上游的改动（`patches/all.patch`） | 177 个文件，新增 23918 行、删除 1277 行；其中 server 103 个、frontend 69 个（含 32 个语言文件）、collector 5 个 |
 | 新增数据库迁移 | 5 个：`api_key_user_binding`、`document_index_jobs`、`workspace_allowed_models`、`mcp_credentials_and_workspace_tools`、`tool_call_logs` |
-| 新增测试 | jest 335 项（上游基线 2567 项通过，现在 2902 项通过）；e2e 114 项；UI 截图 58 张 |
+| 新增测试 | jest 349 项（上游基线 2567 项通过，现在 2916 项通过）；e2e 115 项；UI 截图 58 张 |
 | 上游之外的项目代码 | `env/`（隔离环境与编排）、`services/mock-llm`、`services/mock-mcp`、`demo/`、`tests/e2e`、`cli/`（官方 CLI 的构建与包装）、`scripts/`（补丁导出与验证） |
 
 ## 复用清单：上游已有、原样使用的能力
