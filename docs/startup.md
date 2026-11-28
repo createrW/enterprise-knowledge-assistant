@@ -20,7 +20,7 @@
 ```bash
 env/bin/vm-up            # 创建并启动专属 VM（profile ckb），首次约 1–2 分钟
 env/bin/app-init         # 生成 env/app.env（JWT_SECRET、SIG_KEY、SIG_SALT）与 env/ckb.env（演示口令、mock 测试令牌、工具凭证）
-env/bin/app-up           # 构建并启动应用栈，等待 /api/ping；首次构建 AnythingLLM 镜像约 5 分钟
+env/bin/app-up           # 构建并启动应用栈，等待 /api/ping 后立即启用多用户模式；首次构建 AnythingLLM 镜像约 5 分钟
 env/bin/seed             # 播种演示数据（部门、用户、文档、模型白名单、MCP 服务与凭证、演示 key）
 cli/build.sh             # 在 devbox 中构建官方 CLI（固定 commit 00fcd859，v0.0.13）
 env/bin/verify-isolation # 可选：检查隔离边界与端口策略
@@ -46,6 +46,8 @@ env/bin/verify-isolation # 可选：检查隔离边界与端口策略
 | `env/ckb.env` | `env/bin/app-init` | 演示账号口令、mock 服务的测试令牌、alice 与 bob 在 mock 工单系统中的凭证 |
 | `env/demo-keys.env` | `env/bin/seed` | alice、bob 的演示 API key，供官方 CLI 演示使用。重置环境后由播种重新签发 |
 
+`app-init` 先写临时文件，校验没有残留的 `__GENERATE__` 占位符、三个密钥都不短于 32 个字符之后才改名，失败时不会留下半成品；`app-up` 启动前做同样的校验。
+
 ## 日常命令
 
 ```bash
@@ -53,11 +55,13 @@ env/bin/app-up --no-build   # 不重新构建，直接启动
 env/bin/app-up              # 源码有改动时重新构建并启动
 env/bin/app-down            # 停止应用容器（保留数据）
 env/bin/app-reset           # 清空应用数据（数据库、向量库、上传文件），重新启动并播种
-env/bin/seed                # 重复执行是安全的：只补齐缺失的部分
+env/bin/seed                # 重复执行是安全的：只补齐缺失的部分；只对演示栈执行，只改动播种自己创建的账号
 env/bin/dx <命令>           # 在 devbox 容器中执行命令
 env/bin/down [--purge]      # 停止整个 ckb compose 项目；--purge 同时删除 ckb 卷
 env/bin/vm-down [--delete]  # 停止 VM；--delete 彻底删除 VM
 ```
+
+会改动应用栈的脚本（`app-init`、`app-up`、`app-down`、`app-reset`、`seed`、`e2e`、`down`、`demo/faults.sh`、重启恢复测试）彼此互斥：同一时刻只能运行一个，另一个会立即以退出码 75 失败，并说明谁在占用。需要排队时设置 `CKB_LOCK_WAIT=<秒>`。锁在持有的进程（包括它的子进程）结束时自动释放，不会因为脚本被杀而残留。
 
 ## 官方 CLI
 
@@ -86,7 +90,7 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 
 | 目的 | 命令 |
 |---|---|
-| 端到端（重置、播种后全部运行，约 4 分钟） | `env/bin/e2e` |
+| 端到端（重置、播种后全部运行，约 4 分钟；整次限时 30 分钟，单个测试默认限时 5 分钟） | `env/bin/e2e` |
 | 在当前环境只跑一个 e2e 文件 | `env/bin/e2e --no-reset tests/e2e/90-acceptance-matrix.test.mjs` |
 | 重启恢复（AE6） | `tests/e2e/restart-recovery.sh` |
 | 上游与新增的 jest | `env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'` |
@@ -94,7 +98,8 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 | 翻译校验 | `env/bin/dx bash -lc 'cd upstream/anything-llm && yarn translations:verify'` |
 | 前端构建 | `env/bin/dx bash -lc 'cd upstream/anything-llm/frontend && npx vite build'` |
 | mock 服务自带测试 | `env/bin/dx bash -lc 'cd services/mock-llm && npm test'`；`env/bin/dx bash -lc 'cd services/mock-mcp && npm test'` |
-| 补丁验证（在纯净上游副本上应用并运行 jest） | `scripts/verify-patches.sh` |
+| 补丁验证（冻结补丁 0001 的哈希、all.patch 与源码树一致、在纯净上游副本上应用并运行 jest） | `scripts/verify-patches.sh` |
+| shell 脚本检查（shellcheck） | `scripts/lint-shell.sh` |
 
 测试分层与口径见 [docs/testing.md](testing.md)，最近一次验收结果见 [docs/validation/acceptance-report.md](validation/acceptance-report.md)。
 
@@ -115,8 +120,12 @@ env/bin/dx bash -lc 'cd services/mock-mcp && npm ci'
 | `app-up` 在 180 秒内没有就绪 | 脚本会打印 anythingllm 最近 60 行日志。首次构建较慢时，可以再执行一次 `env/bin/app-up --no-build` |
 | 端口 13001 被占用 | 停掉主机上占用该端口的进程。端口策略只允许 13000–13009，可用 `env/bin/verify-isolation` 检查 |
 | CLI 一直没有输出 | 官方 CLI 在 stdin 不是终端时会等待管道输入，脚本里调用请加 `< /dev/null` |
-| CLI 返回 401 | key 未绑定用户、员工已停用，或旧 key 尚未经管理员确认归属。员工可以在账户设置中重新创建 key |
-| 重置后 CLI 的 key 失效 | `app-reset` 清空了数据库，播种会重新签发，重新执行 `source env/demo-keys.env` |
+| CLI 返回 401 | key 存在，但不能使用：没有绑定用户、员工已停用，或旧 key 尚未经管理员确认归属（错误信息会说明是哪一种）。员工可以在账户设置中重新创建 key |
+| CLI 返回 403 | 实例中不存在这把 key：已被吊销、拼写有误，或数据库已被重置。重置后执行 `source env/demo-keys.env` 读取播种重新签发的 key |
+| 脚本提示“另一个环境脚本正在运行”（退出码 75） | 另一个改动应用栈的脚本还在运行，提示中写明了它的名称与 pid。等它结束，或设置 `CKB_LOCK_WAIT=<秒>` 排队 |
+| `seed` 提示“拒绝播种” | `CKB_BASE_URL` 指向的不是本项目演示栈。确实要播种其他实例时加 `--allow-target=<主机名>` |
+| `seed` 提示用户“不是播种创建的账号” | 同名账号不是播种创建的（个人简介没有 `[ckb-demo-seed]` 标记），播种不会改动它的口令与状态。演示栈执行 `env/bin/app-reset` 重建即可 |
+| `app-up` 提示启用多用户模式失败 | 脚本已停止 anythingllm，避免留下没有口令的实例。按提示查看日志，排除原因后重新执行 `env/bin/app-up` |
 | jest 的 worker 被 SIGKILL | VM 内存只有 5 GiB，应用栈运行时并行 worker 过多会被终止。加 `--maxWorkers=2`，或先执行 `env/bin/app-down` |
 | 聊天提示工作区不存在 | 员工只能访问本部门的工作区（研发部 `rd`、财务部 `finance`），这是预期行为 |
 | agent 提示缺少工具凭证 | 在账户设置的"工具凭证"中为 `tickets` 设置本人的凭证。演示中只有管理员没有配置 |

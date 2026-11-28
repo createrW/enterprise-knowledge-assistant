@@ -15,6 +15,8 @@ tests/e2e/restart-recovery.sh       # AE6 的重启恢复：嵌入进行中重�
 - 测试共享同一套播种数据，部分用例会修改数据，所以按文件名顺序串行执行（`--test-concurrency=1`）。
 - 需要的口令与令牌来自 `env/ckb.env`，由 `env/bin/e2e` 传入 devbox，不要直接用 `node --test` 运行。
 - 一次完整运行约 4 分钟。其中 `61` 的确认超时用例要真实等待 120 秒。
+- 超时：整次运行默认 1800 秒（`CKB_E2E_TIMEOUT_S`），单个测试默认 300000 毫秒（`CKB_E2E_TEST_TIMEOUT_MS`，测试自身声明的 `timeout` 优先）；每个 HTTP 请求默认 60 秒（`scripts/lib/http.mjs`，可按调用传 `timeoutMs`）。
+- `env/bin/e2e` 与其他改动应用栈的脚本互斥，另一个脚本在运行时会以退出码 75 立即失败。
 
 ## 文件与覆盖范围
 
@@ -38,6 +40,7 @@ AE 与矩阵每一行对应的测试和最近一次的运行结果，见 [docs/v
 
 ## 辅助库
 
-- `lib/client.mjs`：HTTP 与 SSE 客户端、登录、签发 key、官方 CLI、mock 模型与 mock MCP 的检查和故障注入接口、agent WebSocket 会话。
+- `lib/client.mjs`：HTTP 与 SSE 客户端、登录、签发 key、官方 CLI、mock 模型与 mock MCP 的检查和故障注入接口、agent WebSocket 会话。所有 HTTP 调用都经过 `scripts/lib/http.mjs`，带截止时间。
+  - mock 故障是 mock 进程的全局状态。注入后要断言的用例用 `withMockFaults(实例, 故障, fn)` 或 `withMcpFaults(故障, fn)`：fn 结束时无论成败都会清除故障，不会漏到后面的用例；清除失败（非 2xx）会抛错。
 - `lib/pdf.mjs`：在测试中生成可控的多页 PDF（页长、跨页 chunk）。
-- `lib/restart-phase.mjs`：`restart-recovery.sh` 在重启前后两个阶段的检查。
+- `lib/restart-phase.mjs`：`restart-recovery.sh` 的三个阶段：`prepare`（失败时回滚已创建的资源）、`verify`、`cleanup`。每个清理步骤彼此独立，错误汇总后报告；重启后应用没有就绪等中途失败时，外层脚本按状态文件补做清理。

@@ -1,6 +1,13 @@
 # 演示数据
 
 `env/bin/seed` 通过 AnythingLLM 的 HTTP API 播种一套完整的演示场景，可以重复执行：已有的部分保持不变，缺的部分补齐。
+
+播种的两条护栏：
+
+- 只对本项目的演示栈执行（`CKB_BASE_URL` 的主机名为 `anythingllm` 或 `ckb-anythingllm`）。确实要播种其他实例时，必须加 `--allow-target=<主机名>`，主机名与目标一致才放行。
+- 播种创建的账号在个人简介开头带 `[ckb-demo-seed]` 标记。重复播种只同步带标记账号的口令、角色与停用状态；遇到不带标记的同名账号时报错退出，不改动它。
+
+`env/bin/app-up` 在实例就绪后立即调用 `env/bin/seed --multi-user-only` 启用多用户模式，缩短新实例处于单用户无口令状态的时间。
 `env/bin/app-reset` 会先清空应用存储，再启动并播种，得到一个全新的演示环境。
 `env/bin/e2e` 默认也先执行这一步。
 

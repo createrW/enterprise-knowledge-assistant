@@ -4,14 +4,51 @@
 //       MCP 工单服务 tickets（每用户凭证，ticket_lookup 只读）与部门授权 → alice/bob 的工具凭证 →
 //       alice/bob 的演示 API key（写入 env/demo-keys.env，供官方 CLI 演示使用）→
 //       上传带暗号的样例文档并嵌入各自工作区。
-// 重复运行只补齐缺失部分；已存在的用户会把口令同步为 env/ckb.env 中的值，仍然有效的演示 key 保持不变。
+// 重复运行只补齐缺失部分；播种创建的账号会把口令同步为 env/ckb.env 中的值（不是播种创建的同名账号不会被改动），
+// 仍然有效的演示 key 保持不变。
 // 运行：env/bin/seed（在 devbox 中执行，经 ckb-net 访问 anythingllm:3001）
-import { readFile, writeFile } from "node:fs/promises";
+//   --multi-user-only        只启用多用户模式（env/bin/app-up 在实例就绪后立即调用）
+//   --allow-target=<主机名>  确认对演示栈以外的实例播种（主机名必须与 CKB_BASE_URL 一致）
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { request, parseJsonOrText } from "../scripts/lib/http.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const BASE = (process.env.CKB_BASE_URL || "http://anythingllm:3001").replace(/\/$/, "");
+
+function parseArgs(argv) {
+  const options = { multiUserOnly: false, allowTarget: null };
+  for (const arg of argv) {
+    if (arg === "--multi-user-only") options.multiUserOnly = true;
+    else if (arg.startsWith("--allow-target=")) options.allowTarget = arg.slice("--allow-target=".length);
+    else throw new Error(`未知参数：${arg}（可用：--multi-user-only、--allow-target=<主机名>）`);
+  }
+  return options;
+}
+
+// 播种会启用多用户、创建账号、签发 key、改写工作区与 MCP 配置：默认只对本项目演示栈执行
+// （compose 服务名或容器名）。其他实例必须用 --allow-target=<主机名> 逐个确认。
+const DEMO_HOSTS = ["anythingllm", "ckb-anythingllm"];
+function assertSeedTarget(base, allowTarget) {
+  let host;
+  try {
+    host = new URL(base).hostname;
+  } catch {
+    throw new Error(`CKB_BASE_URL 不是合法的地址：${base}`);
+  }
+  if (DEMO_HOSTS.includes(host)) return;
+  if (allowTarget && allowTarget === host) return;
+  throw new Error(
+    `拒绝播种 ${base}：只对本项目演示栈（${DEMO_HOSTS.join("、")}）执行。` +
+      `确认要播种这个实例时加 --allow-target=${host}`
+  );
+}
+
+// 播种创建的账号在个人简介开头带这个标记；重复播种只同步带标记账号的口令与状态。
+const SEED_MARKER = "[ckb-demo-seed]";
+const SEED_BIO = `${SEED_MARKER} 演示账号，由 env/bin/seed 创建，口令以 env/ckb.env 为准。`;
+const createdBySeed = (user) => String(user?.bio ?? "").startsWith(SEED_MARKER);
 
 function requireEnv(name) {
   const value = process.env[name];
@@ -78,16 +115,9 @@ async function call(method, route, { token, json, form } = {}) {
   } else if (form) {
     body = form;
   }
-  const res = await fetch(`${BASE}/api${route}`, { method, headers, body });
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
-  }
-  if (!res.ok) throw new Error(`${method} ${route} -> HTTP ${res.status}: ${text.slice(0, 300)}`);
-  return data;
+  const res = await request(`${BASE}/api${route}`, { method, headers, body });
+  if (!res.ok) throw new Error(`${method} ${route} -> HTTP ${res.status}: ${res.text.slice(0, 300)}`);
+  return parseJsonOrText(res.text);
 }
 
 async function login(username, password) {
@@ -113,10 +143,16 @@ async function ensureUsers(token) {
     if (!user) {
       const created = await call("POST", "/admin/users/new", {
         token,
-        json: { username: member.username, password: member.password, role: "default" },
+        json: { username: member.username, password: member.password, role: "default", bio: SEED_BIO },
       });
       if (!created?.user) throw new Error(`创建用户 ${member.username} 失败：${created?.error}`);
       user = created.user;
+    } else if (!createdBySeed(user)) {
+      // 同名账号不是播种创建的：不改它的口令、角色与停用状态，后续步骤也无法以它的身份登录
+      throw new Error(
+        `用户 ${member.username} 已存在，但不是播种创建的账号（个人简介没有 ${SEED_MARKER} 标记），播种不会改动它。` +
+          "演示栈请执行 env/bin/app-reset 重建；其他实例请先处理这个账号"
+      );
     } else {
       const updated = await call("POST", `/admin/user/${user.id}`, {
         token,
@@ -219,7 +255,7 @@ async function withAdminKey(token, fn) {
 async function ensureMcpServer(token) {
   return withAdminKey(token, async (key) => {
     const v1 = (method, route, json) =>
-      fetch(`${BASE}/api/v1${route}`, {
+      request(`${BASE}/api/v1${route}`, {
         method,
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: json === undefined ? undefined : JSON.stringify(json),
@@ -227,9 +263,11 @@ async function ensureMcpServer(token) {
     const created = await v1("POST", "/mcp-servers/new", { name: MCP_SERVER, config: MCP_CONFIG });
     if (!created.ok) {
       const updated = await v1("POST", `/mcp-servers/${MCP_SERVER}/update`, { config: MCP_CONFIG });
-      if (!updated.ok) throw new Error(`配置 MCP 服务 ${MCP_SERVER} 失败：HTTP ${updated.status} ${await updated.text()}`);
+      if (!updated.ok) throw new Error(`配置 MCP 服务 ${MCP_SERVER} 失败：HTTP ${updated.status} ${updated.text.slice(0, 300)}`);
     }
-    const { servers = [] } = await (await v1("GET", "/mcp-servers")).json();
+    const listed = await v1("GET", "/mcp-servers");
+    if (!listed.ok) throw new Error(`读取 MCP 服务列表失败：HTTP ${listed.status}`);
+    const { servers = [] } = parseJsonOrText(listed.text) ?? {};
     const server = servers.find((s) => s.name === MCP_SERVER);
     if (!server?.running) throw new Error(`MCP 服务 ${MCP_SERVER} 未运行：${JSON.stringify(server?.error ?? server)}`);
     return created.ok ? "已创建" : "已存在（配置已同步）";
@@ -270,7 +308,7 @@ async function ensureDemoKeys(token, userIds) {
   for (const member of MEMBERS) {
     const secret = known[member.username];
     if (secret) {
-      const res = await fetch(`${BASE}/api/v1/auth`, { headers: { authorization: `Bearer ${secret}` } });
+      const res = await request(`${BASE}/api/v1/auth`, { headers: { authorization: `Bearer ${secret}` } });
       if (res.ok) {
         result[member.username] = { secret, status: "仍然有效" };
         continue;
@@ -289,13 +327,30 @@ async function ensureDemoKeys(token, userIds) {
     ...MEMBERS.map((m) => `CKB_DEMO_KEY_${m.username.toUpperCase()}=${result[m.username].secret}`),
     "",
   ];
-  await writeFile(DEMO_KEYS_FILE, lines.join("\n"), { mode: 0o600 });
+  await writeFileAtomic(DEMO_KEYS_FILE, lines.join("\n"));
   return MEMBERS.map((m) => `${m.username}（${result[m.username].status}）`).join("，");
 }
 
+/** 先写同目录临时文件（权限 600）再改名：中途失败时原文件保持完整，读到的总是完整内容。 */
+async function writeFileAtomic(file, content) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    // 先删掉可能残留的同名临时文件：writeFile 的 mode 只在新建文件时生效
+    await rm(tmp, { force: true });
+    await writeFile(tmp, content, { mode: 0o600 });
+    await rename(tmp, file);
+  } catch (error) {
+    await rm(tmp, { force: true });
+    throw error;
+  }
+}
+
 async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  assertSeedTarget(BASE, options.allowTarget);
   console.log(`播种目标：${BASE}`);
   console.log(`多用户模式：${await ensureMultiUser()}`);
+  if (options.multiUserOnly) return;
   const token = await login(ADMIN.username, ADMIN.password);
   await call("POST", "/admin/system-preferences", { token, json: { memory_enabled: "false" } });
   console.log("memory：已关闭");

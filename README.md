@@ -362,8 +362,10 @@ flowchart TD
 env/bin/e2e
 # 单元与集成测试
 env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
-# 在纯净上游上验证全量补丁
-scripts/verify-patches.sh patches/all.patch
+# 补丁验证：冻结补丁 0001 的哈希、all.patch 与源码树一致、在纯净上游上应用 all.patch 并运行 jest
+scripts/verify-patches.sh
+# shell 脚本检查
+scripts/lint-shell.sh
 ```
 
 - [威胁模型](docs/architecture/threat-model.md)列出 19 项威胁，每一项都写明缓解措施和对应的测试，并单独列出没有处理的残余风险。

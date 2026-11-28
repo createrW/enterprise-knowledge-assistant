@@ -4,23 +4,47 @@
 #   默认先执行 env/bin/app-reset：清空应用存储，按当前源码构建并启动，再播种演示数据。
 #   这样每次都在全新的环境上运行，结果不依赖上一次运行留下的数据。
 #   --no-reset：跳过重置，直接在当前环境上运行（调试单个文件时使用；环境需已播种）。
+# 超时：整次运行默认 1800 秒（CKB_E2E_TIMEOUT_S），单个测试默认 300000 毫秒（CKB_E2E_TEST_TIMEOUT_MS，
+#   测试自身声明的 timeout 优先）。超时后测试进程组被终止，退出码 124。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
+ckb_lock
 RESET=1
 if [ "${1:-}" = "--no-reset" ]; then
   RESET=0
   shift
 fi
+E2E_TIMEOUT_S="${CKB_E2E_TIMEOUT_S:-1800}"
+TEST_TIMEOUT_MS="${CKB_E2E_TEST_TIMEOUT_MS:-300000}"
+case "$E2E_TIMEOUT_S$TEST_TIMEOUT_MS" in
+  *[!0-9]*)
+    echo "CKB_E2E_TIMEOUT_S 与 CKB_E2E_TEST_TIMEOUT_MS 必须是正整数" >&2
+    exit 2
+    ;;
+esac
 if [ "$RESET" = 1 ]; then
+  echo "e2e 默认先重置环境：清空应用存储（数据库、向量库、上传文件、原件）后重建并播种；加 --no-reset 跳过"
   "$CKB_ENV_DIR/bin/app-reset"
 fi
-set -a; source "$CKB_ENV_DIR/ckb.env"; set +a
+ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"
+set -a
+# shellcheck source=/dev/null
+source "$CKB_ENV_DIR/ckb.env"
+set +a
 export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
 export CKB_MOCK_A_URL="${CKB_MOCK_A_URL:-http://mock-llm-a:8080}"
 export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
 export CKB_MOCK_MCP_URL="${CKB_MOCK_MCP_URL:-http://mock-mcp:8090}"
 export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
 cd "$CKB_REPO_DIR"
-# 测试共享同一套播种数据，且部分用例会修改数据：按文件名顺序串行执行
-exec "$CKB_ENV_DIR/bin/dx" node --test --test-concurrency=1 "${@:-tests/e2e/*.test.mjs}"
+# 测试共享同一套播种数据，且部分用例会修改数据：按文件名顺序串行执行。
+# 没有给出文件时把 glob 原样交给 node --test 展开。
+code=0
+"$CKB_ENV_DIR/bin/dx" timeout --kill-after=30 "$E2E_TIMEOUT_S" \
+  node --test --test-concurrency=1 --test-timeout="$TEST_TIMEOUT_MS" "${@:-tests/e2e/*.test.mjs}" </dev/null || code=$?
+if [ "$code" = 124 ] || [ "$code" = 137 ]; then
+  echo "e2e 超过整体时限 ${E2E_TIMEOUT_S} 秒，已终止（退出码 $code）" >&2
+fi
+exit "$code"

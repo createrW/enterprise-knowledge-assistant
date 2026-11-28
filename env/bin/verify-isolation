@@ -5,6 +5,7 @@
 #   3) ckb 容器只允许发布 127.0.0.1:13000-13009 端口。
 # 任一检查失败则退出码非 0。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
 fail=0
@@ -19,7 +20,6 @@ if [ "$global_ctx" = "$DOCKER_CONTEXT" ]; then
 fi
 
 echo "== VM 挂载 =="
-mounts="$(colima list --json 2>/dev/null | jq -r --arg p "$CKB_COLIMA_PROFILE" 'select(.name==$p) | .name' || true)"
 cfg="$HOME/.colima/$CKB_COLIMA_PROFILE/colima.yaml"
 if [ -f "$cfg" ]; then
   awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print "  " $0}' "$cfg"

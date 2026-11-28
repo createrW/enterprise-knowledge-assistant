@@ -21,9 +21,11 @@ services:
       - app_storage:/app/server/storage
     ports:
       - "127.0.0.1:13001:3001"
+    # 启动时会按已保存的配置连接 MCP 服务（tickets 指向 mock-mcp）：mock 服务要先于应用启动
     depends_on:
       - mock-llm-a
       - mock-llm-b
+      - mock-mcp
     networks: [ckb-net]
 
   mock-llm-a:

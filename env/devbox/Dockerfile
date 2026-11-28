@@ -7,9 +7,10 @@ FROM node:${NODE_MAJOR}-bookworm
 ARG DEV_UID=501
 ARG DEV_GID=501
 
-# node:*-bookworm 基于 buildpack-deps，已含 git/curl/python3/gcc/make；这里只补充检索与文档工具
+# node:*-bookworm 基于 buildpack-deps，已含 git/curl/python3/gcc/make；这里只补充检索、文档与脚本检查工具
+# （shellcheck 供 scripts/lint-shell.sh 使用）
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ripgrep jq poppler-utils sqlite3 less python3-venv fonts-wqy-microhei \
+ && apt-get install -y --no-install-recommends ripgrep jq poppler-utils sqlite3 less python3-venv fonts-wqy-microhei shellcheck \
  && rm -rf /var/lib/apt/lists/*
 # 生成演示 PDF 的 Python 环境（demo/make-docs.py）；中文字体用上面的文泉驿微米黑并嵌入 PDF
 ARG REPORTLAB_VERSION=4.2.5

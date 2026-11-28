@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 启动本项目专属的 Colima VM（profile=ckb）。只挂载本仓库目录，不切换主机全局 docker context。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 colima start --profile "$CKB_COLIMA_PROFILE" --activate=false \
   --cpus "${CKB_VM_CPUS:-4}" --memory "${CKB_VM_MEMORY:-5}" --disk "${CKB_VM_DISK:-60}" \

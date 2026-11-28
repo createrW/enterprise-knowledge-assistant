@@ -5,7 +5,8 @@
 // 检查接口（需要 x-mock-token 测试令牌）：
 //   GET/DELETE /__calls     每次 MCP 请求的记录：方法、工具、参数、凭证指纹（SHA-256 前缀）、透传的身份头；从不记录凭证原文
 //   GET /__comments         ticket_comment 产生的副作用
-//   POST/DELETE /__faults   故障注入：{ failNext, delayMs }
+//   POST/DELETE /__faults   故障注入：{ failNext, delayMs, delayNext }（delayNext > 0 时只延迟接下来这么多次调用）
+// 调用记录与评论各保留最近 MOCK_MCP_LOG_SIZE 条（默认 500）；请求体上限 MOCK_MAX_BODY_BYTES（默认 1 MiB），超过返回 413。
 import http from "node:http";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -45,7 +46,57 @@ export function loadConfig(env = process.env) {
     testToken: env.MOCK_TEST_TOKEN || null,
     credentials,
     enableWrite: env.MOCK_MCP_ENABLE_WRITE === "1",
+    logSize: Number(env.MOCK_MCP_LOG_SIZE || 500),
+    maxBodyBytes: Number(env.MOCK_MAX_BODY_BYTES || 1024 * 1024),
   };
+}
+
+/** 带 HTTP 状态码的错误：由请求处理的最外层按状态码响应。 */
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * 读取请求体文本。先收集原始字节、最后整体解码（逐块转字符串会拆坏跨块的中文字符）；
+ * 超过上限时继续读完但丢弃内容，保证客户端收到 413 而不是连接被重置。
+ */
+export async function readBodyText(req, maxBytes) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      chunks.length = 0;
+      continue;
+    }
+    chunks.push(chunk);
+  }
+  if (size > maxBytes) throw new HttpError(413, `request body exceeds ${maxBytes} bytes`);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function parseJson(text) {
+  try {
+    return text ? JSON.parse(text) : undefined;
+  } catch (error) {
+    throw new HttpError(400, `invalid JSON body: ${error.message}`);
+  }
+}
+
+/** 校验故障注入参数：都必须是非负整数，delayMs 不超过 10 分钟；任何一项不合法时整体拒绝。 */
+function parseFaults(body = {}) {
+  const faults = { failNext: 0, delayMs: 0, delayNext: 0 };
+  for (const key of Object.keys(faults)) {
+    if (body[key] === undefined) continue;
+    const value = Number(body[key]);
+    if (!Number.isInteger(value) || value < 0) throw new HttpError(400, `${key} must be a non-negative integer`);
+    if (key === "delayMs" && value > 600_000) throw new HttpError(400, "delayMs must not exceed 600000");
+    faults[key] = value;
+  }
+  return faults;
 }
 
 /** 凭证指纹：SHA-256 的前 12 位十六进制，可比对、不可还原。 */
@@ -65,8 +116,15 @@ const toolResult = (data) => ({ content: [{ type: "text", text: JSON.stringify(d
 export function createMockMcp(config = loadConfig()) {
   const calls = [];
   const comments = [];
-  const faults = { failNext: 0, delayMs: 0 };
+  const faults = { failNext: 0, delayMs: 0, delayNext: 0 };
+  const logSize = config.logSize ?? 500;
+  const maxBodyBytes = config.maxBodyBytes ?? 1024 * 1024;
   let seq = 0;
+
+  /** 环形保留：超过上限时丢弃最早的记录（原地修改，导出的数组引用保持有效）。 */
+  function keepRecent(list) {
+    if (list.length > logSize) list.splice(0, list.length - logSize);
+  }
 
   const tools = [
     {
@@ -115,12 +173,18 @@ export function createMockMcp(config = loadConfig()) {
       ),
     };
     calls.push(entry);
+    keepRecent(calls);
     return { entry, credential };
   }
 
   async function callTool(params, extra) {
     const { entry, credential } = record("tools/call", extra, params);
-    if (faults.delayMs) await new Promise((resolve) => setTimeout(resolve, faults.delayMs));
+    if (faults.delayMs > 0) {
+      const ms = faults.delayMs;
+      // 先扣次数再等待：并发调用各自消耗一次；次数用完后自动停止延迟
+      if (faults.delayNext > 0 && --faults.delayNext === 0) faults.delayMs = 0;
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    }
     if (faults.failNext > 0) {
       faults.failNext -= 1;
       entry.isError = true;
@@ -151,6 +215,7 @@ export function createMockMcp(config = loadConfig()) {
       }
       const comment = { ticketId: ticket.id, author: holder, comment: String(args.comment ?? ""), at: new Date().toISOString() };
       comments.push(comment);
+      keepRecent(comments);
       return toolResult({ ok: true, ...comment });
     }
 
@@ -167,11 +232,7 @@ export function createMockMcp(config = loadConfig()) {
     res.end(JSON.stringify(body));
   }
 
-  async function readBody(req) {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    return body;
-  }
+  const readBody = (req) => readBodyText(req, maxBodyBytes);
 
   const httpServer = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
@@ -191,23 +252,22 @@ export function createMockMcp(config = loadConfig()) {
         }
         if (url.pathname === "/__comments" && req.method === "GET") return sendJson(res, 200, { comments });
         if (url.pathname === "/__faults" && req.method === "POST") {
-          const body = JSON.parse((await readBody(req)) || "{}");
-          faults.failNext = Number(body.failNext || 0);
-          faults.delayMs = Number(body.delayMs || 0);
+          Object.assign(faults, parseFaults(parseJson(await readBody(req))));
           return sendJson(res, 200, { faults });
         }
         if (url.pathname === "/__faults" && req.method === "DELETE") {
-          faults.failNext = 0;
-          faults.delayMs = 0;
+          Object.assign(faults, { failNext: 0, delayMs: 0, delayNext: 0 });
           return sendJson(res, 200, { faults });
         }
+        if (url.pathname === "/__faults" && req.method === "GET") return sendJson(res, 200, { faults });
         return sendJson(res, 404, { error: "not found" });
       }
 
       if (url.pathname !== "/mcp") return sendJson(res, 404, { error: "not found" });
       // 无状态 streamable HTTP：每个请求一个新的 Server 与 transport，不保留会话。
       if (req.method !== "POST") return sendJson(res, 405, { error: "method not allowed" });
-      const body = await readBody(req);
+      // 先读完并解析请求体：超过上限（413）或不是 JSON（400）时不创建 MCP 会话
+      const payload = parseJson(await readBody(req));
       const mcpServer = new Server({ name: "ckb-mock-tickets", version: "0.1.0" }, { capabilities: { tools: {} } });
       mcpServer.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
         record("tools/list", extra, request.params);
@@ -217,9 +277,9 @@ export function createMockMcp(config = loadConfig()) {
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => transport.close());
       await mcpServer.connect(transport);
-      await transport.handleRequest(req, res, body ? JSON.parse(body) : undefined);
+      await transport.handleRequest(req, res, payload);
     } catch (error) {
-      if (!res.headersSent) sendJson(res, 500, { error: error.message });
+      if (!res.headersSent) sendJson(res, error instanceof HttpError ? error.status : 500, { error: error.message });
     }
   });
 

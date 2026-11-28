@@ -31,6 +31,14 @@ env/app.env
 env/ckb.env
 # 演示用 API key（由 env/bin/seed 签发）
 env/demo-keys.env
+# 环境脚本的互斥锁与占用者信息（env/bin/_ckb_env.sh 的 ckb_lock）
+env/.ckb-env.lock
+env/.ckb-env.lock.owner
+# 原子写入用的临时文件（正常情况下会被清理或改名）
+env/.app.env.*
+env/.ckb.env.*
+env/demo-keys.env.*.tmp
+patches/.*.patch.*
 
 # 官方 CLI 的构建产物（cli/build.sh 生成）
 cli/dist/

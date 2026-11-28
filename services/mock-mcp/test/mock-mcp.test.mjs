@@ -154,3 +154,66 @@ test("注入的故障让下一次调用返回工具错误，之后恢复", async
   assert.equal(parse(recovered).owner, "alice");
   await client.close();
 });
+
+// ---- U8：请求体上限、记录的环形上限、故障参数校验与按次数消耗的延迟 ----
+
+const postFaults = (base, body) =>
+  fetch(`${base}/__faults`, {
+    method: "POST",
+    headers: { "x-mock-token": TEST_TOKEN, "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+test("/mcp 请求体超过上限返回 413，不是 JSON 返回 400", async () => {
+  const small = createMockMcp({ port: 0, testToken: TEST_TOKEN, credentials: CREDENTIALS, maxBodyBytes: 512 });
+  await new Promise((resolve) => small.httpServer.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${small.httpServer.address().port}/mcp`;
+  try {
+    const headers = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+    const big = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(2048) } }),
+    });
+    assert.equal(big.status, 413);
+    const invalid = await fetch(url, { method: "POST", headers, body: "{not json" });
+    assert.equal(invalid.status, 400);
+  } finally {
+    small.httpServer.close();
+  }
+});
+
+test("调用记录与评论只保留最近 logSize 条", async () => {
+  const small = createMockMcp({ port: 0, testToken: TEST_TOKEN, credentials: CREDENTIALS, enableWrite: true, logSize: 3 });
+  await new Promise((resolve) => small.httpServer.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${small.httpServer.address().port}`;
+  try {
+    const client = await connect(base, asBearer("cred-alice-secret"));
+    for (let i = 0; i < 5; i += 1)
+      await client.callTool({ name: "ticket_comment", arguments: { ticketId: "TKT-RD-1042", comment: `c${i}` } });
+    await client.close();
+    const { body } = await inspect(base, "/__calls?tool=ticket_comment");
+    assert.deepEqual(body.calls.map((c) => c.arguments.comment), ["c2", "c3", "c4"]);
+    assert.deepEqual(small.comments.map((c) => c.comment), ["c2", "c3", "c4"]);
+  } finally {
+    small.httpServer.close();
+  }
+});
+
+test("故障参数不合法时返回 400 且不改动当前故障；delayNext 只延迟接下来 N 次调用", async () => {
+  assert.equal((await postFaults(mock.base, { failNext: "abc" })).status, 400);
+  assert.equal((await postFaults(mock.base, { delayMs: -5 })).status, 400);
+  assert.equal((await postFaults(mock.base, "{not json")).status, 400);
+  assert.deepEqual((await inspect(mock.base, "/__faults")).body.faults, { failNext: 0, delayMs: 0, delayNext: 0 });
+
+  assert.equal((await postFaults(mock.base, { delayMs: 200, delayNext: 1 })).status, 200);
+  const client = await connect(mock.base, asBearer("cred-alice-secret"));
+  let t0 = Date.now();
+  await client.callTool({ name: "ticket_lookup", arguments: {} });
+  assert.ok(Date.now() - t0 >= 190, "第一次调用应被延迟");
+  t0 = Date.now();
+  await client.callTool({ name: "ticket_lookup", arguments: {} });
+  assert.ok(Date.now() - t0 < 150, "次数用完后不应再延迟");
+  await client.close();
+  assert.deepEqual((await inspect(mock.base, "/__faults")).body.faults, { failNext: 0, delayMs: 0, delayNext: 0 });
+});

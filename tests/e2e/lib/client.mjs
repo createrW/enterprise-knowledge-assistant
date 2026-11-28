@@ -1,9 +1,11 @@
 // e2e 测试共用的 HTTP / SSE / CLI 客户端（零依赖，在 devbox 中经 ckb-net 访问应用栈）。
 // 所有断言都基于真实的 HTTP 响应、mock 模型记录到的请求和 CLI 进程输出，不 mock 被测系统。
+// 每个 HTTP 请求都有截止时间（scripts/lib/http.mjs，默认 60 秒，可按调用传 timeoutMs）。
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { request, parseJsonOrText } from "../../../scripts/lib/http.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_DIR = path.resolve(HERE, "../../..");
@@ -26,18 +28,20 @@ export function mcpCredentialOf(username) {
   return requireEnv(`CKB_MCP_TOKEN_${username.toUpperCase()}`);
 }
 
-/** 调用 mock MCP 的检查接口（需要测试令牌）。 */
-async function mcpInspect(path, { method = "GET", json } = {}) {
+/** 调用 mock 服务的检查接口（需要测试令牌）；非 2xx 一律抛错，清除故障失败不会被静默忽略。 */
+async function mockInspect(label, url, { method = "GET", json } = {}) {
   const headers = { "x-mock-token": requireEnv("CKB_MOCK_TEST_TOKEN") };
   if (json !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(`${MOCK_MCP_URL}${path}`, {
+  const res = await request(url, {
     method,
     headers,
     body: json === undefined ? undefined : JSON.stringify(json),
   });
-  if (!res.ok) throw new Error(`mock-mcp ${method} ${path} 失败：HTTP ${res.status}`);
-  return res.json();
+  if (!res.ok) throw new Error(`${label} ${method} ${new URL(url).pathname} 失败：HTTP ${res.status} ${res.text.slice(0, 200)}`);
+  return parseJsonOrText(res.text);
 }
+
+const mcpInspect = (path, options) => mockInspect("mock-mcp", `${MOCK_MCP_URL}${path}`, options);
 
 /** mock MCP 收到的请求（可按工具过滤），每条含凭证指纹、对应用户与身份头。 */
 export async function mcpCalls(tool = null) {
@@ -47,6 +51,19 @@ export const clearMcpCalls = () => mcpInspect("/__calls", { method: "DELETE" });
 export const mcpComments = async () => (await mcpInspect("/__comments")).comments;
 export const mcpFaults = (faults) => mcpInspect("/__faults", { method: "POST", json: faults });
 export const clearMcpFaults = () => mcpInspect("/__faults", { method: "DELETE" });
+
+/**
+ * 在 mock MCP 故障生效期间执行 fn，结束时（无论成败）清除故障。
+ * 故障是 mock 进程的全局状态：断言失败后若不清除，会污染之后的用例。
+ */
+export async function withMcpFaults(faults, fn) {
+  await mcpFaults(faults);
+  try {
+    return await fn();
+  } finally {
+    await clearMcpFaults();
+  }
+}
 
 export const USERS = {
   admin: { username: process.env.CKB_ADMIN_USERNAME || "admin", password: requireEnv("CKB_ADMIN_PASSWORD") },
@@ -83,7 +100,7 @@ export function nonce(label = "n") {
  * 调用 AnythingLLM 接口（路径不含 /api 前缀）。不对非 2xx 抛错：权限测试需要检查状态码。
  * auth: { token } 用会话 JWT，{ apiKey } 用 API key（两者都是 Bearer）。
  */
-export async function api(method, route, { token, apiKey, json, form, headers = {} } = {}) {
+export async function api(method, route, { token, apiKey, json, form, headers = {}, timeoutMs } = {}) {
   const h = { ...headers };
   const bearer = token || apiKey;
   if (bearer) h.authorization = `Bearer ${bearer}`;
@@ -94,24 +111,20 @@ export async function api(method, route, { token, apiKey, json, form, headers = 
   } else if (form) {
     body = form;
   }
-  const res = await fetch(`${BASE_URL}/api${route}`, { method, headers: h, body });
-  const text = await res.text();
-  let data = text;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    // 保留原始文本（例如 HTML 或纯文本错误）
-  }
-  return { status: res.status, data, text, headers: res.headers };
+  const res = await request(`${BASE_URL}/api${route}`, { method, headers: h, body, timeoutMs });
+  // 不是 JSON 时保留原始文本（例如 HTML 或纯文本错误）
+  return { status: res.status, data: parseJsonOrText(res.text), text: res.text, headers: res.headers };
 }
 
 /** 读取二进制响应（例如原件下载），返回 { status, body: Buffer, headers }。 */
-export async function apiBinary(route, { token, apiKey } = {}) {
+export async function apiBinary(route, { token, apiKey, timeoutMs } = {}) {
   const bearer = token || apiKey;
-  const res = await fetch(`${BASE_URL}/api${route}`, {
+  const res = await request(`${BASE_URL}/api${route}`, {
     headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+    as: "buffer",
+    timeoutMs,
   });
-  return { status: res.status, body: Buffer.from(await res.arrayBuffer()), headers: res.headers };
+  return { status: res.status, body: res.body, headers: res.headers };
 }
 
 export async function login(user) {
@@ -192,21 +205,24 @@ export async function adminDeleteApiKey(adminToken, id) {
   return api("DELETE", `/admin/delete-api-key/${id}`, { token: adminToken });
 }
 
-/** 设置 mock 模型的故障注入（{ target: "chat"|"embeddings", failNext, delayMs }）。 */
+/** 设置 mock 模型的故障注入（{ target: "chat"|"embeddings", failNext, delayMs, delayNext, status, match }）。 */
 export async function mockFaults(which, faults) {
-  const res = await fetch(`${MOCK_URLS[which]}/__faults`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-mock-token": requireEnv("CKB_MOCK_TEST_TOKEN") },
-    body: JSON.stringify(faults),
-  });
-  if (!res.ok) throw new Error(`设置 mock-${which} 故障失败：HTTP ${res.status}`);
+  return mockInspect(`mock-${which}`, `${MOCK_URLS[which]}/__faults`, { method: "POST", json: faults });
 }
 
+/** 清除 mock 模型的全部故障；清除失败（非 2xx）会抛错。 */
 export async function clearMockFaults(which) {
-  await fetch(`${MOCK_URLS[which]}/__faults`, {
-    method: "DELETE",
-    headers: { "x-mock-token": requireEnv("CKB_MOCK_TEST_TOKEN") },
-  });
+  return mockInspect(`mock-${which}`, `${MOCK_URLS[which]}/__faults`, { method: "DELETE" });
+}
+
+/** 在 mock 模型故障生效期间执行 fn，结束时（无论成败）清除该实例的故障。 */
+export async function withMockFaults(which, faults, fn) {
+  await mockFaults(which, faults);
+  try {
+    return await fn();
+  } finally {
+    await clearMockFaults(which);
+  }
 }
 
 /** 管理员创建工作区（slug 由名称生成），返回工作区对象。 */
@@ -272,9 +288,7 @@ export async function mockLog(which, contains, limit = 50) {
   const url = new URL(`${MOCK_URLS[which]}/__log`);
   if (contains) url.searchParams.set("contains", contains);
   url.searchParams.set("limit", String(limit));
-  const res = await fetch(url, { headers: { "x-mock-token": requireEnv("CKB_MOCK_TEST_TOKEN") } });
-  if (!res.ok) throw new Error(`读取 mock-${which} 日志失败：HTTP ${res.status}`);
-  return (await res.json()).entries;
+  return (await mockInspect(`mock-${which}`, url.toString())).entries;
 }
 
 /** 运行官方 CLI（cli/dist/index.js），stdin 关闭，返回退出码与输出。 */

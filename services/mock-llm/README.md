@@ -22,8 +22,11 @@
 | 接口 | 说明 |
 |---|---|
 | `GET /__log?contains=<文本>&limit=<n>` | 最近的请求记录（含完整 messages），可按文本过滤 |
-| `POST /__faults` | `{"target": "chat" | "embeddings", "failNext": n, "delayMs": m, "status": 500, "match": "文本"}` 注入失败或延迟；设置 `match` 时只影响请求体中包含该文本的请求 |
+| `POST /__faults` | `{"target": "chat" | "embeddings", "failNext": n, "delayMs": m, "delayNext": k, "status": 500, "match": "文本"}` 注入失败或延迟，只更新给出的字段；设置 `match` 时只影响请求体中包含该文本的请求。`delayNext` 大于 0 时只延迟接下来 k 次请求，用完自动停止；为 0 或只给 `delayMs` 时延迟持续到清除。数值必须是非负整数（`status` 限 400–599，`delayMs` 不超过 600000），否则返回 400 且不做任何改动 |
+| `GET /__faults` | 当前的故障设置 |
 | `DELETE /__faults` | 清除所有故障 |
+
+故障是进程内的全局状态，会影响之后所有的请求。e2e 用 `tests/e2e/lib/client.mjs` 的 `withMockFaults` 注入，结束时无论成败都会清除，清除失败会报错。
 
 ## 配置
 
@@ -37,6 +40,10 @@
 | `MOCK_API_KEY` | 无 | 设置后要求 `Authorization: Bearer <key>` |
 | `MOCK_TEST_TOKEN` | 无 | 设置后启用测试接口 |
 | `MOCK_TOOL_TRIGGERS` | 见 `server.mjs` | 触发词到工具名后缀的 JSON 映射 |
+| `MOCK_LOG_SIZE` | `200` | `/__log` 保留的最近请求条数 |
+| `MOCK_MAX_BODY_BYTES` | `10485760`（10 MiB） | 请求体上限，超过返回 413（`error.type` 为 `request_too_large`） |
+
+请求体先按字节收集、最后整体按 UTF-8 解码，跨数据块边界的中文字符不会被拆坏。
 
 ## 测试
 

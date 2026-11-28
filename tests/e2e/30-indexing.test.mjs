@@ -17,6 +17,7 @@ import {
   waitForJob,
   mockFaults,
   clearMockFaults,
+  withMockFaults,
 } from "./lib/client.mjs";
 
 let adminToken;
@@ -112,20 +113,23 @@ test("同一文档已有活动任务时再次入队，不会产生第二个任�
 });
 
 test("AE6：嵌入故障 failNext=2 时第 3 次尝试成功；failNext=5 时失败并记录 lastError；清除故障后管理员重试成功", { timeout: 240_000 }, async () => {
-  await mockFaults("a", { target: "embeddings", failNext: 2 });
-  const [recovering] = await enqueue([await newDocument(nonce("IDX-RETRY").toUpperCase())]);
-  const recovered = await waitForJob(adminToken, workspace.slug, recovering.id, isStatus("succeeded", "failed"), 120_000);
-  assert.equal(recovered.status, "succeeded");
-  assert.equal(recovered.attempts, 3);
+  await withMockFaults("a", { target: "embeddings", failNext: 2 }, async () => {
+    const [recovering] = await enqueue([await newDocument(nonce("IDX-RETRY").toUpperCase())]);
+    const recovered = await waitForJob(adminToken, workspace.slug, recovering.id, isStatus("succeeded", "failed"), 120_000);
+    assert.equal(recovered.status, "succeeded");
+    assert.equal(recovered.attempts, 3);
+  });
 
-  await mockFaults("a", { target: "embeddings", failNext: 5 });
-  const [failing] = await enqueue([await newDocument(nonce("IDX-FAIL").toUpperCase())]);
-  const failed = await waitForJob(adminToken, workspace.slug, failing.id, isStatus("succeeded", "failed"), 120_000);
-  assert.equal(failed.status, "failed");
-  assert.equal(failed.attempts, 3);
-  assert.match(failed.lastError, /mock injected embeddings failure/);
+  // failNext=5 多于最大尝试次数 3：剩余的 2 次由 withMockFaults 结束时清除，不会漏到后面的用例
+  const failing = await withMockFaults("a", { target: "embeddings", failNext: 5 }, async () => {
+    const [job] = await enqueue([await newDocument(nonce("IDX-FAIL").toUpperCase())]);
+    const failed = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed"), 120_000);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.attempts, 3);
+    assert.match(failed.lastError, /mock injected embeddings failure/);
+    return job;
+  });
 
-  await clearMockFaults("a");
   const retry = await api("POST", `/workspace/${workspace.slug}/index-jobs/${failing.id}/retry`, { token: adminToken });
   assert.equal(retry.status, 200, retry.text);
   const retried = await waitForJob(adminToken, workspace.slug, failing.id, isStatus("succeeded", "failed"));
@@ -173,11 +177,12 @@ test("嵌入进行中删除文档：删除立即生效，worker 放弃写入并�
 });
 
 test("/v1 重试失败任务：管理员 key 重试后任务成功；员工 key 返回 403；未知工作区 404；其他工作区的任务不可重试", { timeout: 240_000 }, async () => {
-  await mockFaults("a", { target: "embeddings", failNext: 5 });
-  const [job] = await enqueue([await newDocument(nonce("IDX-V1RETRY").toUpperCase())]);
-  const failed = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed"), 120_000);
-  assert.equal(failed.status, "failed");
-  await clearMockFaults("a");
+  const job = await withMockFaults("a", { target: "embeddings", failNext: 5 }, async () => {
+    const [queued] = await enqueue([await newDocument(nonce("IDX-V1RETRY").toUpperCase())]);
+    const failed = await waitForJob(adminToken, workspace.slug, queued.id, isStatus("succeeded", "failed"), 120_000);
+    assert.equal(failed.status, "failed");
+    return queued;
+  });
 
   const route = (slug) => `/v1/workspace/${slug}/index-jobs/${job.id}/retry`;
   const aliceKey = await adminGenerateApiKey(adminToken, nonce("idx-alice"), await userIdOf(adminToken, "alice"));

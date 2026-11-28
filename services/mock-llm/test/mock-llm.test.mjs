@@ -228,3 +228,85 @@ test("工具调用参数：名称以 id 结尾的字段在问题含编号时填�
     comment: question,
   });
 });
+
+// ---- U8：请求体读取、故障参数与按次数消耗的延迟 ----
+
+/** 用原始 http 请求分两次写出请求体，中间停顿，让服务端收到两个独立的数据块。 */
+async function postInTwoChunks(url, first, second) {
+  const http = await import("node:http");
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method: "POST", headers: { "content-type": "application/json" } }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.on("error", reject);
+    req.write(first);
+    setTimeout(() => req.end(second), 50);
+  });
+}
+
+test("请求体中的中文字符跨数据块边界时解码正确", async () => {
+  const marker = `跨块值班交接-${Date.now()}`;
+  const bytes = Buffer.from(JSON.stringify({ model: "ckb-embed", input: marker }), "utf8");
+  // 从“跨”字的 UTF-8 编码中间切开（3 字节字符的第 1 个字节之后）
+  const cut = bytes.indexOf(Buffer.from("跨", "utf8")) + 1;
+  const res = await postInTwoChunks(`${base}/v1/embeddings`, bytes.subarray(0, cut), bytes.subarray(cut));
+  assert.equal(res.status, 200, res.text);
+  const log = await fetch(`${base}/__log?contains=${encodeURIComponent(marker)}`, { headers: testHeaders });
+  assert.equal((await log.json()).entries.length, 1, "记录中应能按完整的中文原文查到这次请求");
+});
+
+test("请求体超过上限返回 413，之后的正常请求不受影响", async () => {
+  const small = createMockServer(configFromEnv({ MOCK_INSTANCE: "tiny", MOCK_MODELS: "ckb-alpha", MOCK_MAX_BODY_BYTES: "1024" }));
+  await new Promise((r) => small.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${small.address().port}/v1/embeddings`;
+  try {
+    const big = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "ckb-embed", input: "x".repeat(4096) }),
+    });
+    assert.equal(big.status, 413);
+    assert.equal((await big.json()).error.type, "request_too_large");
+    const ok = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "ckb-embed", input: "x" }),
+    });
+    assert.equal(ok.status, 200);
+  } finally {
+    small.close();
+  }
+});
+
+test("故障参数不合法时返回 400，且不做部分更新", async () => {
+  const bad = await post("/__faults", { target: "chat", failNext: 2, delayMs: -1 }, testHeaders);
+  assert.equal(bad.status, 400);
+  const badStatus = await post("/__faults", { target: "chat", status: 200 }, testHeaders);
+  assert.equal(badStatus.status, 400);
+  const faults = await (await fetch(`${base}/__faults`, { headers: testHeaders })).json();
+  assert.equal(faults.chat.failNext, 0, "非法请求不应改动任何字段");
+  assert.equal(faults.chat.status, 500);
+});
+
+test("delayNext：只延迟接下来 N 次请求，用完自动停止；清除故障返回 2xx", async () => {
+  await post("/__faults", { target: "embeddings", delayMs: 200, delayNext: 1 }, testHeaders);
+  let t0 = Date.now();
+  await post("/v1/embeddings", { model: "ckb-embed", input: "x" });
+  assert.ok(Date.now() - t0 >= 190, "第一次应被延迟");
+  t0 = Date.now();
+  await post("/v1/embeddings", { model: "ckb-embed", input: "x" });
+  assert.ok(Date.now() - t0 < 150, "次数用完后不应再延迟");
+  const faults = await (await fetch(`${base}/__faults`, { headers: testHeaders })).json();
+  assert.deepEqual([faults.embeddings.delayMs, faults.embeddings.delayNext], [0, 0]);
+
+  // 只给 delayMs 时延迟持续到清除，不沿用上一次的剩余次数
+  await post("/__faults", { target: "embeddings", delayMs: 100, delayNext: 5 }, testHeaders);
+  await post("/__faults", { target: "embeddings", delayMs: 100 }, testHeaders);
+  const persistent = await (await fetch(`${base}/__faults`, { headers: testHeaders })).json();
+  assert.equal(persistent.embeddings.delayNext, 0);
+  const cleared = await fetch(`${base}/__faults`, { method: "DELETE", headers: testHeaders });
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).embeddings.delayMs, 0);
+});

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 停止并移除应用栈容器（保留存储卷与 devbox）。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
-# shellcheck disable=SC2046
-ckb_app_compose rm -sf $(ckb_app_services)
+ckb_lock
+ckb_load_app_services
+ckb_app_compose rm -sf "${CKB_APP_SERVICES[@]}"

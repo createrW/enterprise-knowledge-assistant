@@ -1,30 +1,46 @@
 #!/usr/bin/env bash
-# 构建并启动应用栈（anythingllm + mock 服务），等待 AnythingLLM 健康检查通过。
+# 构建并启动应用栈（anythingllm + mock 服务），等待 AnythingLLM 健康检查通过，随即启用多用户模式。
 # 用法：env/bin/app-up [--no-build]
+# 新实例在启用多用户模式之前处于单用户无口令状态：就绪后立刻启用，缩短这个窗口；
+# 启用失败时停止 anythingllm 并以非 0 退出，不留下无口令的实例。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
+ckb_lock
 
 if [ ! -f "$CKB_ENV_DIR/app.env" ] || [ ! -f "$CKB_ENV_DIR/ckb.env" ]; then
   "$CKB_ENV_DIR/bin/app-init"
 fi
+ckb_check_app_env "$CKB_ENV_DIR/app.env"
+ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"
 
 BUILD=(--build)
-[ "${1:-}" = "--no-build" ] && BUILD=()
+case "${1:-}" in
+  "") ;;
+  --no-build) BUILD=() ;;
+  *)
+    echo "用法：env/bin/app-up [--no-build]" >&2
+    exit 2
+    ;;
+esac
 
-# 确保 devbox 也在运行（e2e 与 CLI 在 devbox 中执行）
-"$CKB_ENV_DIR/bin/dx" true
-# shellcheck disable=SC2046
-ckb_app_compose up -d ${BUILD[@]+"${BUILD[@]}"} $(ckb_app_services)
+# 确保 devbox 也在运行（e2e、播种与 CLI 在 devbox 中执行）
+"$CKB_ENV_DIR/bin/dx" true </dev/null
+ckb_load_app_services
+ckb_app_compose up -d ${BUILD[@]+"${BUILD[@]}"} "${CKB_APP_SERVICES[@]}"
 
-echo "等待 AnythingLLM 就绪（http://127.0.0.1:13001/api/ping）..."
-for _ in $(seq 1 90); do
-  if curl -fsS http://127.0.0.1:13001/api/ping >/dev/null 2>&1; then
-    echo "AnythingLLM 已就绪：http://127.0.0.1:13001"
-    exit 0
-  fi
-  sleep 2
-done
-echo "AnythingLLM 在 180 秒内未就绪，最近日志：" >&2
-ckb_app_compose logs --tail 60 anythingllm >&2
-exit 1
+echo "等待 AnythingLLM 就绪（$CKB_APP_HOST_URL/api/ping）..."
+if ! ckb_wait_app_ready 180; then
+  echo "AnythingLLM 在 180 秒内未就绪，最近日志：" >&2
+  ckb_app_compose logs --tail 60 anythingllm >&2
+  exit 1
+fi
+
+if ! "$CKB_ENV_DIR/bin/seed" --multi-user-only; then
+  echo "启用多用户模式失败：停止 anythingllm，避免留下单用户无口令的实例。最近日志：" >&2
+  ckb_app_compose logs --tail 40 anythingllm >&2 || true
+  ckb_app_compose stop anythingllm >&2 || true
+  exit 1
+fi
+echo "AnythingLLM 已就绪：$CKB_APP_HOST_URL"

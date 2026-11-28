@@ -2,23 +2,30 @@
 # 一次性生成应用栈的本地配置（已存在则不覆盖）：
 #   env/app.env  AnythingLLM 配置（随机 JWT_SECRET / SIG_KEY / SIG_SALT）
 #   env/ckb.env  本项目工具变量（mock 测试令牌、演示账号口令）
-# 随机值在 ckb 容器内生成。两个文件都已 gitignore。
+# 随机值在 ckb 容器内生成。两个文件都已 gitignore，权限 600。
+# 所有写入都先写同目录临时文件，校验通过后再改名：失败时不会留下残缺或带占位符的文件。
 set -euo pipefail
+# shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
+ckb_lock
 
-rand() { "$CKB_ENV_DIR/bin/dx" node -e 'process.stdout.write(require("crypto").randomBytes(Number(process.argv[1])).toString("hex"))' "$1"; }
+rand() { "$CKB_ENV_DIR/bin/dx" node -e 'process.stdout.write(require("crypto").randomBytes(Number(process.argv[1])).toString("hex"))' "$1" </dev/null; }
 
 # 随机值必须非空且长度为 2*字节数；独立赋值语句中命令替换失败会触发 set -e
 rand_checked() {
   local v
   v="$(rand "$1")"
-  if [ "${#v}" -ne $(( $1 * 2 )) ]; then
-    echo "随机值生成失败（期望 $(( $1 * 2 )) 个字符，实际 ${#v}）" >&2
+  if [ "${#v}" -ne $(($1 * 2)) ]; then
+    echo "随机值生成失败（期望 $(($1 * 2)) 个字符，实际 ${#v}）" >&2
     return 1
   fi
   printf '%s' "$v"
 }
+
+tmp_file=""
+cleanup_tmp() { [ -z "$tmp_file" ] || rm -f "$tmp_file"; }
+trap cleanup_tmp EXIT
 
 if [ -f "$CKB_ENV_DIR/app.env" ]; then
   echo "env/app.env 已存在，保持不变"
@@ -26,16 +33,19 @@ else
   jwt_secret="$(rand_checked 32)"
   sig_key="$(rand_checked 32)"
   sig_salt="$(rand_checked 32)"
-  # 先写同目录临时文件，成功后再 mv，避免失败时留下残缺文件
   tmp_file="$(mktemp "$CKB_ENV_DIR/.app.env.XXXXXX")"
-  trap 'rm -f "$tmp_file"' EXIT
-  sed -e "s/^JWT_SECRET=\"__GENERATE__\"/JWT_SECRET=\"$jwt_secret\"/" \
-      -e "s/^SIG_KEY=\"__GENERATE__\"/SIG_KEY=\"$sig_key\"/" \
-      -e "s/^SIG_SALT=\"__GENERATE__\"/SIG_SALT=\"$sig_salt\"/" \
-      "$CKB_ENV_DIR/app.env.example" > "$tmp_file"
   chmod 600 "$tmp_file"
+  sed -e "s/^JWT_SECRET=\"__GENERATE__\"/JWT_SECRET=\"$jwt_secret\"/" \
+    -e "s/^SIG_KEY=\"__GENERATE__\"/SIG_KEY=\"$sig_key\"/" \
+    -e "s/^SIG_SALT=\"__GENERATE__\"/SIG_SALT=\"$sig_salt\"/" \
+    "$CKB_ENV_DIR/app.env.example" >"$tmp_file"
+  # 模板格式一旦改变，sed 会静默地不替换：字面量 __GENERATE__ 就会成为 JWT 签名密钥
+  if ! ckb_check_app_env "$tmp_file"; then
+    echo "没有生成 env/app.env" >&2
+    exit 1
+  fi
   mv "$tmp_file" "$CKB_ENV_DIR/app.env"
-  trap - EXIT
+  tmp_file=""
   echo "已生成 env/app.env"
 fi
 
@@ -47,8 +57,8 @@ else
   alice_rand="$(rand_checked 8)"
   bob_rand="$(rand_checked 8)"
   tmp_file="$(mktemp "$CKB_ENV_DIR/.ckb.env.XXXXXX")"
-  trap 'rm -f "$tmp_file"' EXIT
-  cat > "$tmp_file" <<EOF
+  chmod 600 "$tmp_file"
+  cat >"$tmp_file" <<EOF
 # 本项目工具变量（不进入 AnythingLLM 容器）
 CKB_MOCK_TEST_TOKEN=$mock_token
 CKB_ADMIN_USERNAME=admin
@@ -56,18 +66,31 @@ CKB_ADMIN_PASSWORD=Adm-$admin_rand
 CKB_ALICE_PASSWORD=Alice-$alice_rand
 CKB_BOB_PASSWORD=Bob-$bob_rand
 EOF
-  chmod 600 "$tmp_file"
   mv "$tmp_file" "$CKB_ENV_DIR/ckb.env"
-  trap - EXIT
+  tmp_file=""
   echo "已生成 env/ckb.env（演示账号口令见此文件）"
 fi
 
-# 演示用户在 mock 工单系统（MCP）中的凭证；已有的 ckb.env 也补齐缺少的项
+# 演示用户在 mock 工单系统（MCP）中的凭证；已有的 ckb.env 也补齐缺少的项。
+# 追加同样先写副本再改名，中途失败时原文件保持完整。
+missing=""
 for name in ALICE BOB; do
-  key="CKB_MCP_TOKEN_$name"
-  if ! grep -q "^$key=" "$CKB_ENV_DIR/ckb.env"; then
-    token="$(rand_checked 12)"
-    echo "$key=tkt-$token" >> "$CKB_ENV_DIR/ckb.env"
-    echo "已在 env/ckb.env 中补充 $key"
-  fi
+  grep -q "^CKB_MCP_TOKEN_$name=" "$CKB_ENV_DIR/ckb.env" || missing="$missing $name"
 done
+if [ -n "$missing" ]; then
+  tmp_file="$(mktemp "$CKB_ENV_DIR/.ckb.env.XXXXXX")"
+  chmod 600 "$tmp_file"
+  cat "$CKB_ENV_DIR/ckb.env" >"$tmp_file"
+  for name in ALICE BOB; do
+    grep -q "^CKB_MCP_TOKEN_$name=" "$tmp_file" && continue
+    # 单独赋值：生成失败时 set -e 立即退出，不会写入空凭证
+    token="$(rand_checked 12)"
+    echo "CKB_MCP_TOKEN_$name=tkt-$token" >>"$tmp_file"
+  done
+  mv "$tmp_file" "$CKB_ENV_DIR/ckb.env"
+  tmp_file=""
+  echo "已在 env/ckb.env 中补充：${missing# }"
+fi
+
+ckb_check_app_env "$CKB_ENV_DIR/app.env"
+ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"

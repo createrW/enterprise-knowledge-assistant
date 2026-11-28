@@ -27,12 +27,22 @@ env/bin/down [--purge]        # 停止 ckb compose 项目；--purge 同时删除
 env/bin/vm-down [--delete]    # 停止专属 VM；--delete 彻底删除 VM
 
 env/bin/app-init              # 一次性生成 env/app.env（随机密钥）与 env/ckb.env（演示口令、mock 测试令牌）
-env/bin/app-up [--no-build]   # 构建并启动应用栈，等待 /api/ping
-env/bin/seed                  # 幂等播种演示数据（含模型白名单、MCP 服务与授权、工具凭证；演示 key 写入 env/demo-keys.env）
+env/bin/app-up [--no-build]   # 构建并启动应用栈，等待 /api/ping 后立即启用多用户模式（失败时停止 anythingllm）
+env/bin/seed [--allow-target=<主机名>]  # 幂等播种演示数据（含模型白名单、MCP 服务与授权、工具凭证；演示 key 写入 env/demo-keys.env）
+                              # 只对演示栈执行；只同步播种自己创建的账号（个人简介带 [ckb-demo-seed] 标记）的口令
 env/bin/e2e [--no-reset] [glob]  # 先 app-reset（清空、构建、启动、播种）再运行 e2e；--no-reset 直接在当前环境上运行
+                              # 整次限时 CKB_E2E_TIMEOUT_S（默认 1800 秒），单个测试默认限时 CKB_E2E_TEST_TIMEOUT_MS（300000）
 env/bin/app-down              # 停止并移除应用容器（保留数据卷）
 env/bin/app-reset             # 清空应用存储卷后重新启动并播种
 ```
+
+### 脚本互斥与写入方式
+
+- 会改动应用栈的脚本（`app-init`、`app-up`、`app-down`、`app-reset`、`seed`、`e2e`、`down`、`demo/faults.sh`、`tests/e2e/restart-recovery.sh`）通过 `_ckb_env.sh` 的 `ckb_lock` 互斥。锁文件是 `env/.ckb-env.lock`，占用者写在 `env/.ckb-env.lock.owner`。
+- 锁用内核的 `flock(2)` 实现：主机有 `flock` 命令时直接用，否则（macOS 默认）用系统自带的 perl 调用。持锁进程及其子进程全部结束时锁自动释放，不会残留。
+- 子脚本继承父脚本的锁（例如 `e2e` 调用 `app-reset`，后者再调用 `app-up` 与 `seed`），不会自己等自己。
+- 锁被占用时立即以退出码 75 失败；`CKB_LOCK_WAIT=<秒>` 表示最多排队等待这么久。`env/bin/dx` 不加锁，可以随时用来运行 jest 等命令。
+- `env/app.env`、`env/ckb.env`、`env/demo-keys.env` 与补丁文件都先写同目录的临时文件，校验通过后再改名，中途失败时原文件保持完整。
 
 devbox 镜像的定义（`env/devbox/Dockerfile`）改动之后，已有的容器不会自动更新：先执行 `env/bin/down`，再执行任意一条 `env/bin/dx` 命令，容器就会用新镜像重建；应用栈随后用 `env/bin/app-up` 启动，数据卷不受影响。
 

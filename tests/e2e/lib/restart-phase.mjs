@@ -1,8 +1,11 @@
-// 重启恢复测试的两个阶段（在 devbox 中运行，由 tests/e2e/restart-recovery.sh 调用）：
+// 重启恢复测试的三个阶段（在 devbox 中运行，由 tests/e2e/restart-recovery.sh 调用）：
 //   prepare <状态文件>：在对照工作区正常嵌入一份长文档，得到预期 chunk 数；
-//                       在目标工作区让嵌入变慢并入队同样内容的文档，等任务进入 processing
+//                       在目标工作区让嵌入变慢并入队同样内容的文档，等任务进入 processing。
+//                       中途失败时回滚已创建的资源。
 //   verify  <状态文件>：（容器已重启）清除故障，等任务完成，核对 chunk 数一致且无重复，最后清理
-import { readFileSync, writeFileSync, rmSync } from "node:fs";
+//   cleanup <状态文件>：只清理（重启或等待就绪失败、verify 没有运行时由外层脚本调用），可重复执行
+// 清理步骤彼此独立：一步失败不影响其余步骤，所有错误汇总后再报告。
+import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import {
   api,
   login,
@@ -19,8 +22,8 @@ import {
 } from "./client.mjs";
 
 const [phase, stateFile] = process.argv.slice(2);
-if (!["prepare", "verify"].includes(phase) || !stateFile) {
-  console.error("用法：restart-phase.mjs prepare|verify <状态文件>");
+if (!["prepare", "verify", "cleanup"].includes(phase) || !stateFile) {
+  console.error("用法：restart-phase.mjs prepare|verify|cleanup <状态文件>");
   process.exit(2);
 }
 
@@ -48,33 +51,101 @@ async function chunks(apiKey, slug) {
   return res.data.results.map((r) => r.text);
 }
 
-const adminToken = await login(USERS.admin);
+/** 删除接口的结果：2xx 或表示“已不存在”的状态码都算完成（上游删除不存在的工作区返回 400）。 */
+function expectGone(label, res, goneStatuses = [404]) {
+  if (res.status >= 200 && res.status < 300) return;
+  if (goneStatuses.includes(res.status)) return;
+  throw new Error(`${label}：HTTP ${res.status} ${String(res.text).slice(0, 200)}`);
+}
+
+/**
+ * 逐步清理状态中记录的资源：清除故障、删除两个工作区、吊销 key。每一步单独捕获错误，
+ * 返回错误列表（空表示全部完成）。
+ */
+async function cleanup(state) {
+  const errors = [];
+  const step = async (label, fn) => {
+    try {
+      await fn();
+    } catch (error) {
+      errors.push(`${label}：${error.message}`);
+    }
+  };
+  let token = null;
+  await step("清除 mock-a 故障", () => clearMockFaults("a"));
+  await step("管理员登录", async () => {
+    token = await login(USERS.admin);
+  });
+  if (token) {
+    for (const slug of [state.control, state.target].filter(Boolean))
+      await step(`删除工作区 ${slug}`, async () =>
+        expectGone(`删除工作区 ${slug}`, await deleteWorkspace(token, slug), [400, 404])
+      );
+    if (state.keyId)
+      await step(`吊销 key ${state.keyId}`, async () =>
+        expectGone(`吊销 key ${state.keyId}`, await adminDeleteApiKey(token, state.keyId))
+      );
+  }
+  return errors;
+}
+
+function saveState(state) {
+  writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 });
+}
+
+function reportCleanup(errors) {
+  if (!errors.length) return true;
+  console.error(`清理未完成：\n- ${errors.join("\n- ")}`);
+  return false;
+}
 
 if (phase === "prepare") {
-  await clearMockFaults("a");
-  const key = await adminGenerateApiKey(adminToken, nonce("restart"));
-  const control = await createWorkspace(adminToken, nonce("restart-control"));
-  const target = await createWorkspace(adminToken, nonce("restart-target"));
+  // 每创建一个资源就写入状态文件：即使本进程被杀，外层脚本也能据此执行 cleanup
+  const state = {};
+  try {
+    const adminToken = await login(USERS.admin);
+    await clearMockFaults("a");
+    const key = await adminGenerateApiKey(adminToken, nonce("restart"));
+    Object.assign(state, { keyId: key.id, key: key.secret });
+    saveState(state);
+    const control = await createWorkspace(adminToken, nonce("restart-control"));
+    state.control = control.slug;
+    saveState(state);
+    const target = await createWorkspace(adminToken, nonce("restart-target"));
+    state.target = target.slug;
+    saveState(state);
 
-  const controlJob = await embed(adminToken, control.slug, await createRawDocument(key.secret, "control.txt", TEXT));
-  await waitForJob(adminToken, control.slug, controlJob.id);
+    const controlJob = await embed(adminToken, control.slug, await createRawDocument(key.secret, "control.txt", TEXT));
+    await waitForJob(adminToken, control.slug, controlJob.id);
 
-  const targetDoc = await createRawDocument(key.secret, "target.txt", TEXT);
-  await mockFaults("a", { target: "embeddings", delayMs: 20_000 });
-  const job = await embed(adminToken, target.slug, targetDoc);
-  await waitForJob(adminToken, target.slug, job.id, (j) => j.status === "processing", 30_000);
-
-  writeFileSync(
-    stateFile,
-    JSON.stringify({ keyId: key.id, key: key.secret, control: control.slug, target: target.slug, jobId: job.id }),
-    { mode: 0o600 }
-  );
-  console.log(`任务 ${job.id} 正在嵌入（目标工作区 ${target.slug}），可以重启了`);
+    const targetDoc = await createRawDocument(key.secret, "target.txt", TEXT);
+    await mockFaults("a", { target: "embeddings", delayMs: 20_000 });
+    const job = await embed(adminToken, target.slug, targetDoc);
+    state.jobId = job.id;
+    saveState(state);
+    await waitForJob(adminToken, target.slug, job.id, (j) => j.status === "processing", 30_000);
+    console.log(`任务 ${job.id} 正在嵌入（目标工作区 ${target.slug}），可以重启了`);
+  } catch (error) {
+    console.error(`准备阶段失败，回滚已创建的资源：${error.message}`);
+    const cleaned = reportCleanup(await cleanup(state));
+    if (cleaned) rmSync(stateFile, { force: true });
+    process.exit(1);
+  }
+} else if (phase === "cleanup") {
+  if (!existsSync(stateFile)) {
+    console.log("没有待清理的状态");
+    process.exit(0);
+  }
+  const cleaned = reportCleanup(await cleanup(JSON.parse(readFileSync(stateFile, "utf8"))));
+  if (!cleaned) process.exit(1);
+  rmSync(stateFile, { force: true });
+  console.log("已清理重启恢复测试创建的资源");
 } else {
   const state = JSON.parse(readFileSync(stateFile, "utf8"));
   const failures = [];
   try {
     await clearMockFaults("a");
+    const adminToken = await login(USERS.admin);
     const job = await waitForJob(
       adminToken,
       state.target,
@@ -101,11 +172,12 @@ if (phase === "prepare") {
         expectedChunks: expected.length,
       })
     );
+  } catch (error) {
+    failures.push(`核对过程出错：${error.message}`);
   } finally {
-    await deleteWorkspace(adminToken, state.control);
-    await deleteWorkspace(adminToken, state.target);
-    await adminDeleteApiKey(adminToken, state.keyId);
-    rmSync(stateFile, { force: true });
+    const errors = await cleanup(state);
+    if (reportCleanup(errors)) rmSync(stateFile, { force: true });
+    else failures.push("清理未完成（状态文件已保留，可再次执行 cleanup）");
   }
   if (failures.length) {
     console.error(`重启恢复失败：\n- ${failures.join("\n- ")}`);
