@@ -92,11 +92,14 @@ function errorTextOf(result) {
  *    在会话期间可能变化（`denied`）；
  * 2. 凭证 - `per_user` server 使用调用者本人的凭证；没有凭证时
  *    调用直接失败（fail closed），且不会联系 server
- *    （`credential_missing`）；
+ *    （`credential_missing`）；凭证只经由连着它被解析时所依据
+ *    地址的 client 发出；
  * 3. 确认 - 未列入 server 的 `readOnlyTools` 的工具会改动数据：
  *    web 应用每次都询问用户（`approval_rejected`、
  *    `approval_timeout`）；开发者 API 和 CLI 无法询问，因此调用
- *    被拒绝（`approval_required`）；
+ *    被拒绝（`approval_required`）；批准之后、发送之前，1 和 2 按
+ *    此刻的状态重做一遍：审批最长要等 120 秒，这期间 server 的
+ *    地址、授权、凭证都可能变化；
  * 4. 执行调用，凭证只为本次调用注入 - MCP client 是共享的，
  *    所以凭证通过按调用的 ALS 上下文传递（`succeeded`、
  *    `failed`、`timeout`）。
@@ -198,38 +201,48 @@ async function runMcpToolCallInner({
     return { approved, ...outcome };
   };
 
-  let credential;
+  let mcp;
   let policy;
-  try {
+  let credential;
+
+  /**
+   * 发送之前的全部校验，顺序与发现路径（utils/MCP/index.js）一致：先取 client，再取配置
+   * 快照，然后授权、工具是否被停用、凭证（按这份快照的 notBefore 与 urlHash 解析）。
+   * 通过时返回 null，并把本次依据的 mcp、policy、credential 留在外层；否则返回要结束
+   * 这次调用的结果。需要审批的调用在批准之后还会再做一遍（9.1）。
+   */
+  const verify = async () => {
+    mcp = layer.mcps[serverName];
+
     // 本次调用依据的配置快照：配置文件缺失或损坏、server 已被删除时一律拒绝（tools-10）。
     try {
       policy = layer.toolPolicy(serverName);
     } catch (error) {
-      return finish({
+      return {
         status: "denied",
         error: error.message,
         reasonCode: "mcp_config_unavailable",
         text: `The tool ${label} is not available: ${error.message}`,
-      });
+      };
     }
 
     const access = await authorizeToolCall(invocation, serverName);
     if (!access.allowed)
-      return finish({
+      return {
         status: "denied",
         error: access.reason,
         reasonCode: access.code ?? null,
         text: `The tool ${label} is not available: ${access.reason}`,
-      });
+      };
 
     // 管理员在会话进行中停用了该工具：会话加载时的工具列表已经过时（tools-3）。
     if (policy.suppressedTools.includes(toolName))
-      return finish({
+      return {
         status: "denied",
         error: `The tool ${label} has been disabled by an administrator.`,
         reasonCode: "tool_disabled",
         text: `The tool ${label} has been disabled by an administrator, so it was not run.`,
-      });
+      };
 
     credential = await credentialHeadersFor(
       policy.credentialConfig,
@@ -237,8 +250,12 @@ async function runMcpToolCallInner({
       serverName,
       { notBefore: policy.credentialsResetAt, urlHash: policy.urlHash }
     );
+    // 凭证只能经由连着它被解析时所依据地址的 client 发出：审批等待期间 server 被改到别的
+    // 地址时，client 已经换成连着新地址的那个。client 没有记录地址时同样不发送。
+    if (credential.headers && mcp && mcp.ckbUrlHash !== policy.urlHash)
+      credential = { headers: null, missing: true, needsReconfirm: true };
     if (credential.missing)
-      return finish({
+      return {
         status: "credential_missing",
         error: credential.needsReconfirm
           ? `The credential for ${serverName} must be confirmed again because the server address changed.`
@@ -249,7 +266,13 @@ async function runMcpToolCallInner({
         text: credential.needsReconfirm
           ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again because the server address changed. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
           : `The tool ${label} needs the user's own credential for ${serverName}, which is not configured. Tell the user to add it in their account settings (Tool credentials) and then try again.`,
-      });
+      };
+    return null;
+  };
+
+  try {
+    const refused = await verify();
+    if (refused) return finish(refused);
 
     const readOnly = policy.readOnlyTools.includes(toolName);
     if (!readOnly) {
@@ -280,6 +303,11 @@ async function runMcpToolCallInner({
         });
       }
       approved = true;
+
+      // 审批最长要等 120 秒（9.1）：这期间 server 的地址、授权、凭证都可能变了。发送之前
+      // 按同样的顺序再校验一遍，依据的是此刻的状态，而不是调用开始时的快照。
+      const refusedAfterApproval = await verify();
+      if (refusedAfterApproval) return finish(refusedAfterApproval);
     }
   } catch (error) {
     // 校验本身出错（例如数据库错误）时，调用在发送任何内容之前失败；
@@ -292,7 +320,6 @@ async function runMcpToolCallInner({
     });
   }
 
-  const mcp = layer.mcps[serverName];
   if (!mcp) {
     const error = `MCP server ${serverName} is not currently running`;
     return finish({
