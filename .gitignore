@@ -48,3 +48,12 @@ services/mock-mcp/node_modules/
 
 # 宿主端设计插件（impeccable）的 hook 缓存，不属于项目
 .impeccable/
+
+# 多角色并行开发的共享交接目录（HANDOFF.md、历史会话导出、任务单），
+# 是跨会话的编排产物，不属于产品代码；物理位置见 docs/handoffs/00-integrate.md。
+# 不加尾部斜杠：各 codex-ckb-* worktree 里 .handoff 是指向根 worktree 的符号链接，
+# 尾部斜杠的目录专属模式匹配不到符号链接（git 按 lstat 判断类型），会导致仍可被提交。
+.handoff
+
+# 其他编排/研究脚手架的本地状态，不属于项目产物
+.omo/
