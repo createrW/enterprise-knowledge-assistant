@@ -1260,6 +1260,18 @@ const TRANSLATIONS = {
         succeeded: "已索引",
         cancelled: "已取消",
       },
+      // 失败原因分类（R2，errorKind），所有成员可见，不限管理员。
+      error_kind: {
+        missing_source: "源文件不可读",
+        embedder_config: "嵌入服务配置错误",
+        embedder_rate_limited: "嵌入服务请求过于频繁",
+        embedder_server_error: "嵌入服务暂时出错",
+        network: "网络连接问题",
+        timeout: "处理超时",
+        unknown: "未知错误",
+      },
+      failure_permanent: "{{category}}（不会重试）",
+      failure_exhausted: "{{category}}（已达最大重试次数）",
     },
     "search-placeholder": "搜索数据连接器",
     "no-connectors": "未找到数据连接器。",
