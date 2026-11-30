@@ -113,16 +113,36 @@ class MCPCompatibilityLayer extends MCPHypervisor {
       return null;
     }
 
+    // 与 tools/call 使用同一套凭证版本策略（S1）：凭证模式和地址变更时间取自同一份配置快照，
+    // 早于地址变更保存的凭证是给旧地址的，不随 tools/list 发出。
+    // client 已在上面取得，快照不会比 client 的地址更旧，所以地址变更与发现交错时，
+    // 旧凭证也不会被发往新地址；不要把 client 的获取挪到这一步之后。
+    // 配置不可用时无从判断凭证版本，与 tools/call 一样不放行。
+    let policy;
+    try {
+      policy = this.toolPolicy(name);
+    } catch (error) {
+      this.log(
+        `MCP server ${name}: ${error.message} - its tools are not loaded.`
+      );
+      return null;
+    }
+
     const identity = await resolveMCPIdentity(
       this.getForwardIdentityFields(name),
       aibitat
     );
-    // 调用者本人的凭证：server 为 per_user 且已设置凭证时使用。
-    const { headers: credentialHeaders } = await credentialHeadersFor(
-      this.getCredentialConfig(name),
-      invocation?.user_id ? Number(invocation.user_id) : null,
-      name
-    );
+    // 调用者本人的凭证：server 为 per_user 且凭证是在最近一次地址变更之后保存的才使用。
+    // 没有可用的凭证时照常发现工具（不带凭证），调用时再提示员工配置或重新确认。
+    const userId = invocation?.user_id ? Number(invocation.user_id) : null;
+    const { headers: credentialHeaders, needsReconfirm } =
+      await credentialHeadersFor(policy.credentialConfig, userId, name, {
+        notBefore: policy.credentialsResetAt,
+      });
+    if (needsReconfirm)
+      this.log(
+        `MCP server ${name}: the credential of user ${userId} was saved before the server address changed and is not sent - tools are listed without it.`
+      );
 
     let tools;
     try {
