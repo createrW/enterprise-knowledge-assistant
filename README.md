@@ -9,7 +9,7 @@
 
 [安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
 
-[![版本 v0.1.1][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.1.1][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
 
 </div>
 
@@ -347,7 +347,7 @@ flowchart TD
 
 ## 验证
 
-下面的结果来自本地运行，仓库目前没有配置 CI。表后的三条命令可以复现其中自动化的部分。
+下面的结果来自本地运行；GitHub Actions 现在会在每次推送与 Pull Request 上自动运行 lint、单元测试、补丁检查与端到端测试（见上方徽章，详情见[测试口径的 CI 一节](docs/testing.md#ci)）。表后的三条命令可以复现其中自动化的部分。
 
 | 层 | 工具 | 规模 | 证明什么 |
 |---|---|---|---|
@@ -453,7 +453,11 @@ scripts/lint-shell.sh
 - 上游 AnythingLLM 以 MIT 许可发布，许可文件原样保留在 [`upstream/anything-llm/LICENSE`](upstream/anything-llm/LICENSE)。
 - 本仓库新增的代码与文档尚未单独声明许可。在声明之前，使用、修改或再分发这部分内容，请先取得作者的同意。
 
-<!-- 徽章：文字固定的静态徽章，不读取任何动态数据 -->
+<!-- CI 徽章：读取 GitHub Actions 最近一次运行的真实状态 -->
+[badge-ci]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml/badge.svg
+[ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
+
+<!-- 其余徽章：文字固定的静态徽章，不读取任何动态数据 -->
 [badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.1-2563eb
 [badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
