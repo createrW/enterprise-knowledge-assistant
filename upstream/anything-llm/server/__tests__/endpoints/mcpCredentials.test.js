@@ -1,6 +1,7 @@
 /* eslint-env jest */
 // 员工工具凭证的会话端点（KTD10）：保存时把凭证绑定到此刻 server 配置里的地址；
-// 状态接口把不是给当前地址确认的凭证（手工改配置文件后、旧数据）标记为需要重新确认。
+// 状态接口把不是给当前地址确认的凭证（手工改配置文件后、旧数据）标记为需要重新确认，
+// 把配置此刻读不出来的服务标记为 unavailable（N3）。
 // 这些处理函数此前只有 e2e 60 间接覆盖。
 process.env.SIG_KEY = "test-signing-key-for-mcp-credential-endpoint";
 process.env.SIG_SALT = "test-signing-salt-for-mcp-credential-endpoint";
@@ -64,15 +65,22 @@ jest.mock("../../models/eventLogs", () => ({
 jest.mock("../../models/user", () => ({
   User: { where: jest.fn(async () => []) },
 }));
+const allowing = (...names) => [
+  { id: 7, slug: "rd", allowedMcpServers: JSON.stringify(names) },
+];
 const mockState = {
   user: { id: 2, role: "default" },
-  workspaces: [
-    { id: 7, slug: "rd", allowedMcpServers: JSON.stringify(["tickets"]) },
-  ],
+  workspaces: allowing("tickets"),
+  // 在工作区查询期间执行：credentialServersFor 读完配置之后有一次异步等待，
+  // 用它模拟请求处理到一半时配置文件被改动。
+  duringWorkspaceLookup: null,
 };
 jest.mock("../../models/workspace", () => ({
   Workspace: {
-    whereWithUser: jest.fn(async () => mockState.workspaces),
+    whereWithUser: jest.fn(async () => {
+      mockState.duringWorkspaceLookup?.();
+      return mockState.workspaces;
+    }),
     where: jest.fn(async () => mockState.workspaces),
   },
 }));
@@ -100,25 +108,28 @@ describe("employee tool credential endpoints", () => {
   let baseUrl;
   let consoleSpies;
 
-  const writeConfig = (url) => {
+  const writeConfig = (url, names = ["tickets"]) => {
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     fs.writeFileSync(
       configPath,
       JSON.stringify({
-        mcpServers: {
-          tickets: {
-            type: "streamable",
-            url,
-            anythingllm: {
-              autoStart: false,
-              credential: {
-                mode: "per_user",
-                header: "Authorization",
-                scheme: "Bearer",
+        mcpServers: Object.fromEntries(
+          names.map((name) => [
+            name,
+            {
+              type: "streamable",
+              url,
+              anythingllm: {
+                autoStart: false,
+                credential: {
+                  mode: "per_user",
+                  header: "Authorization",
+                  scheme: "Bearer",
+                },
               },
             },
-          },
-        },
+          ])
+        ),
       })
     );
   };
@@ -156,6 +167,8 @@ describe("employee tool credential endpoints", () => {
     );
     mockDb.rows.splice(0);
     mockState.user = { id: 2, role: "default" };
+    mockState.workspaces = allowing("tickets");
+    mockState.duringWorkspaceLookup = null;
     writeConfig(URL_A);
 
     const app = express();
@@ -203,6 +216,7 @@ describe("employee tool credential endpoints", () => {
           serverName: "tickets",
           configured: true,
           needsReconfirm: false,
+          unavailable: false,
         }),
       ],
     });
@@ -215,6 +229,7 @@ describe("employee tool credential endpoints", () => {
     expect((await statusOf()).servers[0]).toMatchObject({
       configured: true,
       needsReconfirm: true,
+      unavailable: false,
     });
 
     await api("PUT", "/mcp-credentials/tickets", {
@@ -224,6 +239,7 @@ describe("employee tool credential endpoints", () => {
     expect((await statusOf()).servers[0]).toMatchObject({
       configured: true,
       needsReconfirm: false,
+      unavailable: false,
     });
   });
 
@@ -241,6 +257,7 @@ describe("employee tool credential endpoints", () => {
     expect((await statusOf()).servers[0]).toMatchObject({
       configured: true,
       needsReconfirm: true,
+      unavailable: false,
     });
   });
 
@@ -293,5 +310,68 @@ describe("employee tool credential endpoints", () => {
       error: "No such tool service.",
     });
     expect(mockDb.rows).toEqual([]);
+  });
+
+  // 状态接口先读一遍配置列出服务，随后逐个读取 toolPolicy。两次读取之间配置被改坏、
+  // 或服务被删掉时，这个服务的调用会被 mcp_config_unavailable 拒绝，列表不能再把它显示成可用（N3）。
+  describe("when the configuration of a service goes away while the list is being built", () => {
+    const save = (serverName) =>
+      api("PUT", `/mcp-credentials/${serverName}`, {
+        credential: "alice-secret",
+      });
+
+    it.each([
+      [
+        "the file stops parsing",
+        () => fs.writeFileSync(configPath, "{not json"),
+      ],
+      [
+        "the service is removed from it",
+        () => fs.writeFileSync(configPath, JSON.stringify({ mcpServers: {} })),
+      ],
+    ])(
+      "marks the service unavailable instead of presenting it as ready: %s",
+      async (_reason, breakConfig) => {
+        await save("tickets");
+        mockState.duringWorkspaceLookup = breakConfig;
+
+        const listed = await api("GET", "/mcp-credentials");
+
+        expect(listed.status).toBe(200);
+        expect(listed.json.servers).toEqual([
+          expect.objectContaining({
+            serverName: "tickets",
+            configured: true,
+            needsReconfirm: false,
+            unavailable: true,
+          }),
+        ]);
+        expect(listed.text).not.toContain("alice-secret");
+      }
+    );
+
+    it("marks only the service whose configuration went away", async () => {
+      writeConfig(URL_A, ["tickets", "wiki"]);
+      mockState.workspaces = allowing("tickets", "wiki");
+      await save("tickets");
+      mockState.duringWorkspaceLookup = () => writeConfig(URL_A, ["tickets"]);
+
+      const listed = await api("GET", "/mcp-credentials");
+
+      expect(listed.json.servers).toEqual([
+        expect.objectContaining({
+          serverName: "tickets",
+          configured: true,
+          needsReconfirm: false,
+          unavailable: false,
+        }),
+        expect.objectContaining({
+          serverName: "wiki",
+          configured: false,
+          needsReconfirm: false,
+          unavailable: true,
+        }),
+      ]);
+    });
   });
 });
