@@ -1725,6 +1725,17 @@ const TRANSLATIONS = {
       },
       load_failed: null,
       reload: null,
+      error_kind: {
+        missing_source: null,
+        embedder_config: null,
+        embedder_rate_limited: null,
+        embedder_server_error: null,
+        network: null,
+        timeout: null,
+        unknown: null,
+      },
+      failure_permanent: null,
+      failure_exhausted: null,
     },
   },
   chat_window: {

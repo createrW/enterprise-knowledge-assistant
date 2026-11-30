@@ -1213,6 +1213,17 @@ const TRANSLATIONS = {
       },
       load_failed: null,
       reload: null,
+      error_kind: {
+        missing_source: "來源檔案無法讀取",
+        embedder_config: "嵌入服務設定錯誤",
+        embedder_rate_limited: "嵌入服務請求過於頻繁",
+        embedder_server_error: "嵌入服務暫時出錯",
+        network: "網路連線問題",
+        timeout: "處理逾時",
+        unknown: "未知錯誤",
+      },
+      failure_permanent: "{{category}}（不會重試）",
+      failure_exhausted: "{{category}}（已達最大重試次數）",
     },
   },
   chat_window: {
@@ -2220,11 +2231,12 @@ const TRANSLATIONS = {
       tool_disabled: "管理員已停用這個工具。",
       mcp_config_unavailable:
         "工具設定無法使用，暫時無法呼叫任何工具，請聯絡管理員檢查。",
-      no_workspace: null,
-      workspace_missing: null,
-      server_not_allowed: null,
-      user_inactive: null,
-      not_member: null,
+      no_workspace: "這個智能體工作階段沒有關聯的工作區。",
+      workspace_missing: "工作區已不存在。",
+      server_not_allowed:
+        "本工作區未獲准使用 {{server}}。如需使用，請聯絡管理員。",
+      user_inactive: "你的帳號已停用。",
+      not_member: "你已不是本工作區的成員。",
     },
   },
 };

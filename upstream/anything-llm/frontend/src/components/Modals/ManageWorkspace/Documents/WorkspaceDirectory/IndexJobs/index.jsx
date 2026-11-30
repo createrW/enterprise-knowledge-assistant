@@ -16,6 +16,11 @@ const VISIBLE_STATUSES = ["queued", "processing", "failed"];
 const POLL_MS = 5_000;
 // 连续失败时的轮询间隔上限（U7，frontend-7）。
 const MAX_POLL_MS = 60_000;
+// 首次失败即判定为永久、不会重试的分类（镜像 server 的
+// utils/DocumentIndexWorker/errorClassification.js 的 PERMANENT_KINDS；
+// 两边需要保持一致）。其余分类属于可重试类，failed 状态下只会在
+// attempts 达到 maxAttempts 后出现（R2）。
+const PERMANENT_ERROR_KINDS = new Set(["missing_source", "embedder_config"]);
 
 /**
  * 工作区的持久化索引任务。打开时加载，实时进度流有任何上报时刷新，
@@ -140,8 +145,28 @@ function shortReason(error = "") {
 }
 
 /**
+ * failed 任务的分类文案（R2，errorKind）：永久分类（attempts 不一定是 1，
+ * 见 errorClassification.js 的说明）不会重试；其余分类在 failed 状态下
+ * 走到这里就意味着 attempts 已达 maxAttempts，已重试耗尽。
+ * errorKind 为 null（purge 失败、未知 operation，或打断次数超限的 failed）
+ * 时返回 null，调用方据此回退到展示原始 lastError（如果有）。
+ * @returns {string|null}
+ */
+function failureReasonLabel(t, job) {
+  if (job.status !== "failed" || !job.errorKind) return null;
+  const category = t(`connectors.index.error_kind.${job.errorKind}`);
+  if (PERMANENT_ERROR_KINDS.has(job.errorKind))
+    return t("connectors.index.failure_permanent", { category });
+  if (Number.isFinite(job.maxAttempts) && job.attempts >= job.maxAttempts)
+    return t("connectors.index.failure_exhausted", { category });
+  return category;
+}
+
+/**
  * 单个任务的状态：文字标签（不只依靠颜色）、带键盘可操作详情开关的失败原因，
- * 以及失败任务的重试按钮。
+ * 以及失败任务的重试按钮。普通成员看不到 lastError（仅管理员可见），
+ * 但 errorKind/attempts/maxAttempts 对所有成员可见（R2），所以分类文案
+ * 与原始错误文本分别判断是否展示，成员也能看到分类，即使看不到原文。
  */
 export function IndexJobStatus({
   job,
@@ -156,6 +181,8 @@ export function IndexJobStatus({
   const detailsId = useId();
   const failed = job.status === "failed";
   const busy = ["queued", "processing"].includes(job.status);
+  const reason = failureReasonLabel(t, job);
+  const hasDetail = failed && (reason || job.lastError);
 
   const retry = async (e) => {
     e.stopPropagation();
@@ -194,15 +221,15 @@ export function IndexJobStatus({
         />
         {prefix ? `${prefix}${jobStatusLabel(t, job)}` : jobStatusLabel(t, job)}
       </span>
-      {failed && job.lastError && inlineReason && (
+      {failed && inlineReason && (reason || job.lastError) && (
         <span
           className="truncate max-w-[150px] text-[11px] text-red-300 light:text-red-700"
-          title={job.lastError}
+          title={reason || job.lastError}
         >
-          {shortReason(job.lastError)}
+          {reason || shortReason(job.lastError)}
         </span>
       )}
-      {failed && job.lastError && (
+      {hasDetail && (
         <button
           type="button"
           className="text-[11px] underline text-theme-text-secondary hover:text-theme-text-primary whitespace-nowrap"
@@ -233,7 +260,10 @@ export function IndexJobStatus({
           role="note"
           className="absolute right-4 mt-14 z-20 max-w-[420px] whitespace-normal break-words rounded-lg border border-white/20 bg-theme-bg-secondary light:bg-white p-2 text-[11px] text-theme-text-primary shadow-lg"
         >
-          {job.lastError}
+          {/* 分类文案所有成员可见；原始错误文本仅管理员可见（job.lastError
+              只在服务端 includeErrors 为真时才会出现在响应里）。 */}
+          {reason && <span className="block font-medium">{reason}</span>}
+          {job.lastError && <span className="block">{job.lastError}</span>}
         </span>
       )}
     </span>

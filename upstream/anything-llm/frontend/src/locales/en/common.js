@@ -1622,6 +1622,18 @@ const TRANSLATIONS = {
         succeeded: "Indexed",
         cancelled: "Cancelled",
       },
+      // Failure reason categories (R2, errorKind), visible to all members, not admin-only.
+      error_kind: {
+        missing_source: "The source file could not be read",
+        embedder_config: "Embedding service configuration error",
+        embedder_rate_limited: "Embedding service rate limit",
+        embedder_server_error: "Embedding service error",
+        network: "Network issue",
+        timeout: "Processing timed out",
+        unknown: "Unknown error",
+      },
+      failure_permanent: "{{category}} (will not be retried)",
+      failure_exhausted: "{{category}} (retry attempts exhausted)",
     },
     "search-placeholder": "Search data connectors",
     "no-connectors": "No data connectors found.",
