@@ -117,40 +117,35 @@ async function authorizeToolCall(invocation, serverName) {
 
 /**
  * 携带调用者本人凭证的 header，用于 `per_user` server。
- * @param {{header: string, scheme: string|null}|null} credentialConfig - 来自 MCPHypervisor.getCredentialConfig
+ * @param {{header: string, scheme: string|null}|null} credentialConfig - 来自 MCPHypervisor.toolPolicy
  * @param {number|null} userId
  * @param {string} serverName
- * @returns {Promise<{headers: Record<string, string>|null, missing: boolean}>}
- *   server 不需要凭证时 headers 为 null；需要凭证但用户尚未配置时 missing 为 true
- *   （此时不得发送该调用）。
+ * @param {{urlHash: string|null, notBefore: Date|null}} binding - 将要发出请求的地址指纹，
+ *   与 server 地址变更的时间；两项必须显式传入（见 UserMcpCredential.resolveForUse）
+ * @returns {Promise<{headers: Record<string, string>|null, missing: boolean, needsReconfirm?: boolean}>}
+ *   server 不需要凭证时 headers 为 null；需要凭证但用户尚未配置，或凭证不是给这个地址确认的时
+ *   missing 为 true（此时不得发送该调用），后一种情况 needsReconfirm 为 true。
  */
 async function credentialHeadersFor(
   credentialConfig,
   userId,
   serverName,
-  { notBefore = null } = {}
+  { urlHash, notBefore } = {}
 ) {
   if (!credentialConfig) return { headers: null, missing: false };
   if (!userId) return { headers: null, missing: true };
   const { UserMcpCredential } = require("../../models/userMcpCredential");
-  const secret = await UserMcpCredential.secretFor(userId, serverName, {
-    notBefore,
-  });
-  if (!secret) {
-    // server 地址变更后，旧凭证不再发送；区分“没配置”与“需要重新确认”（U6）。
-    const [status] = notBefore
-      ? await UserMcpCredential.statusFor(
-          userId,
-          [serverName],
-          new Map([[serverName, notBefore]])
-        )
-      : [null];
+  const { state, secret } = await UserMcpCredential.resolveForUse(
+    userId,
+    serverName,
+    { urlHash, notBefore }
+  );
+  if (state !== "valid")
     return {
       headers: null,
       missing: true,
-      needsReconfirm: !!status?.needsReconfirm,
+      needsReconfirm: state === "needs_reconfirm",
     };
-  }
   const value = credentialConfig.scheme
     ? `${credentialConfig.scheme} ${secret}`
     : secret;

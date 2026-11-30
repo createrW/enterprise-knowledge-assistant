@@ -4,22 +4,32 @@ const { EncryptionManager } = require("../utils/EncryptionManager");
 const MAX_CREDENTIAL_LENGTH = 4096;
 // 凭证会放进 HTTP 请求头：只允许可见 ASCII（0x21-0x7E），不含空白与控制字符（U6，tools-7）。
 const VISIBLE_ASCII = /^[\x21-\x7e]+$/;
+// server 地址的指纹：SHA-256 的小写十六进制（utils/MCP 的 serverUrlHashOf）。
+const URL_HASH = /^[0-9a-f]{64}$/;
+
+/** 凭证是否是给 `urlHash` 这个地址确认的。两边都是 null（旧数据、拿不到地址）不算对上。 */
+function isBoundTo(row, urlHash) {
+  return typeof urlHash === "string" && row.serverUrlHash === urlHash;
+}
 
 /**
  * 用户自己在 `per_user` 凭证模式下对某个 MCP server 的凭证
- * （KTD10）。加密存储；以明文读回的唯一途径是
- * `secretFor`，用于把该用户的工具调用发给该 server 时。
+ * （KTD10）。加密存储，并绑定到确认它时 server 的地址：只有发往那个地址的请求才会带上它。
+ * 以明文读回的途径只有两个：`resolveForUse`，用于把该用户的工具调用发给该 server；
+ * `secretFor` 只做解密，供备份核对等维护用途，不得用来发送。
  * 其余方法只报告是否已配置凭证，绝不返回其值。
  */
 const UserMcpCredential = {
   /**
-   * 保存（或替换）用户对某个 server 的凭证。
+   * 保存（或替换）用户对某个 server 的凭证，并把它绑定到 `serverUrlHash` 所代表的地址。
+   * 重新保存即重新确认：保存时间与地址指纹一起更新。
    * @param {number} userId
    * @param {string} serverName
    * @param {string} credential
+   * @param {{serverUrlHash: string|null}} binding - 确认凭证时 server 地址的指纹
    * @returns {Promise<{ok: boolean, error: string|null}>}
    */
-  set: async function (userId, serverName, credential) {
+  set: async function (userId, serverName, credential, { serverUrlHash } = {}) {
     if (typeof credential !== "string" || !credential.trim())
       return { ok: false, error: "A credential is required." };
     if (credential.length > MAX_CREDENTIAL_LENGTH)
@@ -30,6 +40,12 @@ const UserMcpCredential = {
         ok: false,
         error:
           "The credential may only contain visible ASCII characters, without spaces, line breaks or full-width characters.",
+      };
+    if (typeof serverUrlHash !== "string" || !URL_HASH.test(serverUrlHash))
+      return {
+        ok: false,
+        error:
+          "The address of the tool service is unknown, so the credential was not saved.",
       };
     const encrypted = new EncryptionManager().encrypt(credential.trim());
     if (!encrypted)
@@ -46,8 +62,13 @@ const UserMcpCredential = {
           userId: Number(userId),
           serverName: String(serverName),
           credential: encrypted,
+          serverUrlHash,
         },
-        update: { credential: encrypted, lastUpdatedAt: new Date() },
+        update: {
+          credential: encrypted,
+          serverUrlHash,
+          lastUpdatedAt: new Date(),
+        },
       });
       return { ok: true, error: null };
     } catch (error) {
@@ -78,7 +99,47 @@ const UserMcpCredential = {
   },
 
   /**
-   * 明文凭证，用于注入该用户自己的工具调用。
+   * 发给 server 的凭证，发现与调用共用这一个判断：
+   * - valid：可以发送，附带明文；
+   * - needs_reconfirm：有凭证，但不是给 `urlHash` 这个地址确认的（旧数据没有地址、地址对不上），
+   *   或者早于 `notBefore`（server 地址变更的时间）；
+   * - missing：没有配置，或无法解密。
+   * 两个选项必须显式传入，缺省会抛出：`urlHash` 为 null 表示当前拿不到地址（按对不上处理），
+   * `notBefore` 为 null 表示没有重置时间。这样不会因为漏传参数而悄悄跳过检查。
+   * @param {number} userId
+   * @param {string} serverName
+   * @param {{urlHash: string|null, notBefore: Date|null}} options
+   * @returns {Promise<{state: "valid", secret: string} | {state: "needs_reconfirm"} | {state: "missing"}>}
+   */
+  resolveForUse: async function (
+    userId,
+    serverName,
+    { urlHash, notBefore } = {}
+  ) {
+    if (urlHash === undefined || notBefore === undefined)
+      throw new TypeError(
+        "resolveForUse needs urlHash and notBefore (null when unknown)"
+      );
+    if (!userId || !serverName) return { state: "missing" };
+    const row = await prisma.user_mcp_credentials.findUnique({
+      where: {
+        userId_serverName: {
+          userId: Number(userId),
+          serverName: String(serverName),
+        },
+      },
+    });
+    if (!row) return { state: "missing" };
+    const afterReset = !notBefore || new Date(row.lastUpdatedAt) >= notBefore;
+    if (!isBoundTo(row, urlHash) || !afterReset)
+      return { state: "needs_reconfirm" };
+    const secret = new EncryptionManager().decrypt(row.credential);
+    return secret ? { state: "valid", secret } : { state: "missing" };
+  },
+
+  /**
+   * 解密后的明文凭证，不检查地址，只供备份核对等维护用途；
+   * 发给 server 的凭证一律走 `resolveForUse`。
    * @returns {Promise<string|null>} 未配置或无法解密时为 null
    */
   secretFor: async function (userId, serverName, { notBefore = null } = {}) {
@@ -103,27 +164,41 @@ const UserMcpCredential = {
    * @param {string[]} serverNames
    * @param {Map<string, Date>} [resetAtByServer] - server 地址变更的时间；
    *   早于它保存的凭证标记为需要重新确认
+   * @param {Map<string, string|null>} [urlHashByServer] - server 当前地址的指纹；
+   *   不是给这个地址确认的凭证（包括旧数据）标记为需要重新确认。没有某个 server 的条目
+   *   （拿不到当前地址）时不比较
    * @returns {Promise<{serverName: string, configured: boolean, needsReconfirm: boolean, updatedAt: Date|null}[]>}
    */
   statusFor: async function (
     userId,
     serverNames = [],
-    resetAtByServer = new Map()
+    resetAtByServer = new Map(),
+    urlHashByServer = new Map()
   ) {
     const rows = await prisma.user_mcp_credentials.findMany({
       where: { userId: Number(userId), serverName: { in: serverNames } },
-      select: { serverName: true, lastUpdatedAt: true },
+      select: { serverName: true, lastUpdatedAt: true, serverUrlHash: true },
     });
     const byServer = new Map(rows.map((row) => [row.serverName, row]));
     return serverNames.map((serverName) => {
       const row = byServer.get(serverName);
+      if (!row)
+        return {
+          serverName,
+          configured: false,
+          needsReconfirm: false,
+          updatedAt: null,
+        };
       const resetAt = resetAtByServer.get(serverName);
+      const staleByTime = !!resetAt && new Date(row.lastUpdatedAt) < resetAt;
+      const otherAddress =
+        urlHashByServer.has(serverName) &&
+        !isBoundTo(row, urlHashByServer.get(serverName));
       return {
         serverName,
-        configured: !!row,
-        needsReconfirm:
-          !!row && !!resetAt && new Date(row.lastUpdatedAt) < resetAt,
-        updatedAt: row?.lastUpdatedAt ?? null,
+        configured: true,
+        needsReconfirm: staleByTime || otherAddress,
+        updatedAt: row.lastUpdatedAt,
       };
     });
   },

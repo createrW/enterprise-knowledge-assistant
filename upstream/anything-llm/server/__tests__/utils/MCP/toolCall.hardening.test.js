@@ -27,6 +27,7 @@ const { ToolCallLog } = require("../../../models/toolCallLog");
 
 const POLICY = {
   credentialConfig: null,
+  urlHash: "a".repeat(64),
   readOnlyTools: ["ticket_lookup"],
   suppressedTools: [],
   timeoutMs: 5_000,
@@ -133,7 +134,7 @@ describe("credentials after the server address changed (tools-14)", () => {
       expect.objectContaining({ mode: "per_user" }),
       2,
       "tickets",
-      { notBefore: resetAt }
+      { notBefore: resetAt, urlHash: POLICY.urlHash }
     );
     expect(outcome).toMatchObject({
       status: "credential_missing",

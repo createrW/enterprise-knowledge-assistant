@@ -37,9 +37,13 @@ const mockState = {
 jest.mock("../../../models/toolCallLog", () => ({
   ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
 }));
+// 地址绑定与版本策略由 credentialVersion.test.js 覆盖：这里凭证总是有效。
 jest.mock("../../../models/userMcpCredential", () => ({
   UserMcpCredential: {
-    secretFor: jest.fn(async (userId) => mockSecrets.get(Number(userId)) ?? null),
+    resolveForUse: jest.fn(async (userId) => {
+      const secret = mockSecrets.get(Number(userId));
+      return secret ? { state: "valid", secret } : { state: "missing" };
+    }),
   },
 }));
 jest.mock("../../../models/user", () => ({

@@ -1,6 +1,7 @@
 const { safeJsonParse } = require("../../http");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const {
   StdioClientTransport,
@@ -57,6 +58,24 @@ function credentialConfigOf(server = {}) {
 }
 
 /**
+ * server 地址的指纹（SHA-256 小写十六进制）。员工凭证绑定到它被确认时所对应的地址，
+ * 库里只存这个指纹：地址的查询串里可能带令牌，不能入库。
+ * 规范化交给 `new URL`（协议与主机名大小写、默认端口），丢弃 #fragment，查询串保留。
+ * @param {object} server - 来自 MCP 配置文件的 server 定义
+ * @returns {string|null} 没有可用地址（stdio、地址无法解析）时为 null
+ */
+function serverUrlHashOf(server) {
+  if (typeof server?.url !== "string") return null;
+  try {
+    const url = new URL(server.url);
+    url.hash = "";
+    return crypto.createHash("sha256").update(url.href).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @class MCPHypervisor
  * @description A class that manages MCP servers found in the storage/plugins/anythingllm_mcp_servers.json file.
  * This class is responsible for booting, stopping, and reloading MCP servers - it is the user responsibility for the MCP server definitions
@@ -73,6 +92,7 @@ function credentialConfigOf(server = {}) {
  */
 class MCPHypervisor {
   static _instance;
+  static serverUrlHashOf = serverUrlHashOf;
   /**
    * The path to the JSON file containing the MCP server definitions.
    * @type {string}
@@ -80,8 +100,9 @@ class MCPHypervisor {
   mcpServerJSONPath;
 
   /**
-   * The MCP servers currently running.
-   * @type { { [key: string]: Client & {transport: {_process: import('child_process').ChildProcess}, aibitatToolIds: string[]} } }
+   * The MCP servers currently running. `ckbUrlHash` is the fingerprint of the
+   * address each client was started with (null for servers without a url).
+   * @type { { [key: string]: Client & {transport: {_process: import('child_process').ChildProcess}, aibitatToolIds: string[], ckbUrlHash: string|null} } }
    */
   mcps = {};
   /**
@@ -221,7 +242,7 @@ class MCPHypervisor {
   }
 
   /**
-   * 一次工具调用所依据的 server 配置快照（U6）：凭证模式、只读工具、
+   * 一次工具调用所依据的 server 配置快照（U6）：凭证模式、地址指纹、只读工具、
    * 已停用的工具、超时与凭证重置时间。配置不可用或该 server 已不在配置中时抛出
    * McpConfigUnavailableError，调用方记为 denied。
    * @param {string} serverName
@@ -243,6 +264,7 @@ class MCPHypervisor {
     const resetAt = Date.parse(options.credentialsResetAt ?? "");
     return {
       credentialConfig: credentialConfigOf(config.server),
+      urlHash: serverUrlHashOf(config.server),
       readOnlyTools: list(options.readOnlyTools),
       suppressedTools: list(options.suppressedTools),
       timeoutMs:
@@ -727,6 +749,8 @@ class MCPHypervisor {
     this.#validateServerDefinitionByType(name, server, serverType);
     this.log(`Attempting to start MCP server: ${name}`);
     const mcp = new Client({ name: name, version: "1.0.0" });
+    // 凭证只发往它被确认时所对应的地址：记下这个 client 实际连接的地址，发送凭证前以它为准。
+    mcp.ckbUrlHash = serverUrlHashOf(server);
     const transport = await this.#setupServerTransport(server, serverType);
 
     // Add connection event listeners

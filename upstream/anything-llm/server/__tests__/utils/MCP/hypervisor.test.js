@@ -211,3 +211,49 @@ describe("MCP transport logging (tools-1)", () => {
     }
   });
 });
+
+describe("server address fingerprint", () => {
+  const hashOf = (url) => MCPHypervisor.serverUrlHashOf({ url });
+
+  it("is 64 lowercase hex characters", () => {
+    expect(hashOf("http://tickets.internal/mcp")).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it.each([
+    [
+      "protocol and host case, and the default port",
+      "HTTP://Tickets.Internal:80/mcp",
+      "http://tickets.internal/mcp",
+    ],
+    [
+      "a missing trailing slash on the bare origin",
+      "http://tickets.internal",
+      "http://tickets.internal/",
+    ],
+    [
+      "a fragment, which is never sent",
+      "http://tickets.internal/mcp#section",
+      "http://tickets.internal/mcp",
+    ],
+  ])("ignores %s", (_label, a, b) => {
+    expect(hashOf(a)).toBe(hashOf(b));
+  });
+
+  it.each([
+    ["the host", "http://other.internal/mcp"],
+    ["the port", "http://tickets.internal:8090/mcp"],
+    ["the protocol", "https://tickets.internal/mcp"],
+    ["the path", "http://tickets.internal/mcp2"],
+    ["a trailing slash on a path", "http://tickets.internal/mcp/"],
+    ["the query string", "http://tickets.internal/mcp?tenant=a"],
+  ])("tells %s apart", (_label, other) => {
+    expect(hashOf(other)).not.toBe(hashOf("http://tickets.internal/mcp"));
+  });
+
+  it("is null when there is no usable address", () => {
+    expect(MCPHypervisor.serverUrlHashOf({ command: "node" })).toBeNull();
+    expect(MCPHypervisor.serverUrlHashOf({ url: 42 })).toBeNull();
+    expect(MCPHypervisor.serverUrlHashOf({ url: "not a url" })).toBeNull();
+    expect(MCPHypervisor.serverUrlHashOf(undefined)).toBeNull();
+  });
+});
