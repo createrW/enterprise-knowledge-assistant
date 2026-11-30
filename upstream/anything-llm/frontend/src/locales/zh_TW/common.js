@@ -2178,7 +2178,7 @@ const TRANSLATIONS = {
     },
     card: {
       credential_needs_reconfirm:
-        "{{server}} 的位址已變更，請重新儲存你的憑證以確認，然後重試。",
+        "請重新儲存你的 {{server}} 憑證以確認，然後重試。",
       view_logs: "查看呼叫紀錄",
       connection_lost: "呼叫進行中連線中斷，結果未知，請查看呼叫紀錄。",
       tool: null,
