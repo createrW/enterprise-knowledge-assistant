@@ -4,14 +4,21 @@
 - **Worktree**：`/Users/zy/Project/kaifa_1127/company_know_base-wt/codex-ckb-eval`
 - **分支**：`codex/ckb-eval`
 - **基线 commit**：`63b1f80`（`feat(security): 密钥启动校验、限流、跨域收紧与文档访问审计（U13）`）
-- **实现提交**：无。本次未提交，改动全部在工作区（未获得提交授权，任务也未要求提交）
-- **受测工作区状态**：以下验证均针对当前未提交的工作区状态进行（`git diff --stat` 见下）；没有独立的"受测提交"
+- **实现提交**：`fc64b58b1e03cee7fe5f406af52bd5c667836731`（`feat(eval): 新增两部门中文评测集与可复现评测框架，mock 自测 56 题全部通过（U21）`，父提交即基线 `63b1f80`）
+- **受测工作区状态**：下文"实际验证：命令与退出码"一节中的全部检查（含 mock 自测、单元测试、语法与脱敏抽查）均在提交 `fc64b58` 之前、针对当时的工作区状态执行；提交时未再变更 `eval/**` 内容，仅追加了 `.gitignore` 的 `__pycache__` 忽略规则（非功能性），因此 `fc64b58` 所含代码与已验证状态逐字节一致
 
 ## 任务依据与一个流程缺口
 
 按角色说明，先读取 `.handoff/HANDOFF.md` 获取任务单。**该文件在本 worktree、其余三个角色 worktree（`codex-ckb-platform`/`codex-ckb-reliability`/`codex-ckb-security`）与主 worktree（`company_know_base`）中均不存在**，只有共享的 `.handoff/claude-export.txt`（历史证据，经核实是另一个项目早期 MVP 阶段的会话记录，止于 U13/U14 交接，与本次四角色分工无关）。这是一个流程缺口：编排方预期存在的任务单文件未落地。
 
 由于用户消息本身已给出完整、无歧义的任务描述（角色、范围边界、覆盖维度、指标、授权边界），且仓库内 `docs/plans/2026-11-27-002-feat-production-readiness-plan.md` 的 KTD21、R13–R15、U21/U22 章节与该描述高度吻合、可作为设计蓝图，本次按"用户直接指令 + 该计划文档"作为任务依据继续执行，未就 HANDOFF.md 缺失停下等待。**建议编排方后续补齐 `.handoff/HANDOFF.md`，并告知其余三个角色：共享的 Colima/Docker 栈当前存在占用风险（见下）。**
+
+## 待裁决事项（E-1 等）
+
+以下两项已知悬而未决，本次**未**替 lead 做决定，保持现状等待裁决：
+
+- **E-1：检索判定口径**——二选一：(a) 接受当前"读 `/v1` chat 的 `sources`"方案，`vector-search` 端点保持不动；(b) 仍要求 `vector-search` 响应补齐 `docId`/`page`/`chunkStart`/`chunkEnd` 四字段（主计划 U21 原方案），这需要改动共享端点文件 `upstream/anything-llm/server/endpoints/api/workspace/index.js`，跨出 `eval/` 范围、进入共享后端面。**当前实现已按 (a) 落地**（已提交 `fc64b58`）；若裁决选 (b)，需要另行授权跨边界改动，并会使当前 `eval/lib/documents.mjs`/`judge.mjs` 中基于 `sources` 的判定逻辑部分改为基于 `vector-search` 响应，属于追加工作，非推倒重来。
+- **`env/bin/eval` 薄封装**：是否需要新增该脚本（置于共享 `env/bin/`，跨出 `eval/` 范围）取决于 E-1 之后的入口约定裁决；若 lead 认可 `eval/selftest/run.sh` 本身作为入口即可，则无需新增。本次未新增 `env/bin/eval`，当前入口就是 `eval/selftest/run.sh`（mock 自测）与直接调用 `eval/lib/runner.mjs`（real 模式，见 `eval/README.md`）。
 
 ## 范围与影响
 
