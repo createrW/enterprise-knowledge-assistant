@@ -151,8 +151,36 @@ env/bin/e2e --no-reset
 - 若需要撤销本次归并，`git -C codex-ckb-integrate reset --hard 63b1f80` 即可完全回到基线，不影响任何其他 worktree。
 - 两个新迁移都是纯增量加列（`serverUrlHash`、`errorKind`），单独回滚任一个只需 `DROP COLUMN`（SQLite 原生不支持，需要重建表；更简单的回滚路径是整体恢复到基线前的备份，见各自迁移作者报告里的回滚章节），本次验证环境（`ckb_app_storage` 卷）已在第 2.4 节末尾重置为干净状态，不留存问题数据。
 
-## 6. 结论
+## 6. CI 复验（独立于本地 Colima 的 Linux 栈，追加）
 
-四个候选在 `schema.prisma`、`.gitignore` 两处共享契约上的"共同占用"已通过实际三方合并验证为**文本不冲突**（不同 model、不同行区间）；D1 迁移改名、全部 49 个迁移的部署顺序与漂移检查、全量 jest（147/149，2 项确认基线既有）、主 e2e（146/146）均已验证通过。三个辅助脚本的环境时序噪音已排查清楚归因，不构成回归。
+候选 `a24b034` 推到全新远端分支 `ci/integration-a24b034` 触发一次真实 GitHub Actions 运行，专门交叉验证第 2.4 节在 `ckb-integrate` 这台 VM 上失败的三个脚本。
 
-**本角色不自行标记本轮集成为"通过"**，候选 SHA `d6981377f63ca3a91af78f6062b9b1abf61e68ca` 连同本报告交由 review 窗口做最终裁定。
+**Run**：[`46361747685`](https://github.com/createrW/enterprise-knowledge-assistant/actions/runs/46361747685)，`conclusion: failure`，`2026-11-30T05:45:47Z`–`06:00:13Z`（约 14.5 分钟）。
+
+| 作业 | 结论 | 说明 |
+|---|---|---|
+| lint | ✓ 通过（3m23s） | — |
+| changes | ✓ 通过（4s） | 全新分支、`before` 为空提交，判定 `e2e=true`，按预期不受 doc-only 规则影响 |
+| unit | ✗ 失败（3m9s） | `2 failed, 5 skipped, 3379 passed, 3386 total`；失败套件仍是 `mcpServers.test.js`、`effectiveModel.test.js`，与本地 arm64/Colima 环境下逐字一致，**在完全独立的 ubuntu-latest/amd64 跑出同样两个失败，进一步确认这两项与本次合并无关、确属基线既有** |
+| patches | ✗ 失败（2m5s） | **失败原因与预期不同，如实记录**：不是 unit 的那两个 jest 失败，而是 `patches/all.patch 与当前源码树不一致`——这是预期之中的待办，不是新缺陷：本轮 4 个角色的改动合并后，`all.patch` 需要重新导出，而这一步按 HANDOFF.md 的约定由我在全部角色合入后统一执行，此前尚未做，所以这里会红。退出码之前，`patches/0001-user-scoped-api-keys.patch` 的冻结哈希校验先一步通过 |
+| e2e | ✗ 失败（14m16s） | 见下 |
+
+### e2e 作业内三个脚本
+
+- **主 e2e 套件**：`tests 146, pass 146, fail 0`，与本地一致。
+- **`restart-recovery.sh`：通过**（"重启恢复通过：任务在重启后完成，chunk 数与对照一致且无重复"；"collector 被杀后容器已由重启策略拉起并重新就绪"）。关键证据：`{"jobStatus":"succeeded","attempts":2,"interruptions":1,"chunks":3,"expectedChunks":3}`——`interruptions:1` 证明确实被打断过一次，`jobStatus:succeeded` 证明重启后完成且 chunk 数与预期一致。**逐字的 "Requeued 1 job(s) interrupted by a restart." 这行本身不会出现在 Actions 控制台**：测试脚本只在判定失败时才把 `docker logs` 的内容回显到 stdout（见脚本第 70–75、86–89 行），通过时只打印上面那行中文摘要，这是脚本设计使然，不是我省略了证据。
+- **`lease-conflict.sh`：通过，"租约冲突测试：全部通过"**，包括本地失败的全部三项：`✔ 重新就绪（44s）`、`✔ 新进程的实例 ID 与崩溃前不同`、`✔ 日志记下接管了过期的租约（原持有者 420e68f2-3eab-4db2-adcd-557d32eaa9ce）`、`✔ 等待了旧租约的剩余时间（44s ≥ 30）`。本地那次是 `0s`／ID 未变／未接管，这里是 `44s`／ID 确实不同／确实接管——**直接证明本地 `ckb-integrate` VM 的失败是该 VM 自身的时序特征，不是候选代码的问题**，与第 2.4 节"源码零改动"的判断相互印证。
+- **`backup-restore.sh`：场景 1、2、3、4 全部通过**，包括本地卡在退出码 4 的两处：场景 1 `✔ 恢复退出码 0（实际 0）`、`✔ 恢复后的校验全部通过`；场景 3 同样 `✔ 恢复退出码 0`。场景 1 的"文档、聊天、工具调用记录都在"这里是 `（0 个问题）`，对应本地那次空白的"（ 个问题）"——这里的 `0` 正是预期值，印证本地那次的空白是同一类窗口期造成的内部请求失败，不是数据真的有问题。
+  - **场景 5 暴露一个新的、真实的（非环境噪音）发现**：脚本打印 `最近一次迁移不是 instance_leases（20261129200000_mcp_credential_url_binding），需要更新本测试`，随即以退出码 1 结束，没有走到任何 ✔/✖ 判定。这是 `backup-restore.sh` 里"验证有待执行迁移时启动会先做迁移前快照"这一测试场景的前置检查：它硬编码了一个期望的"最新迁移名"（`instance_leases`，即旧基线 `63b1f80` 当时的最新迁移）用来反推"存在尚未应用的迁移"，而本候选的最新迁移已经是 `20261129200000_mcp_credential_url_binding`（security 的 S0 + D1 改名）。这**不是环境时序噪音，也不是断言被放宽或跳过**——是测试夹具里的硬编码migration 名字因为本轮合入新迁移而过期，性质上和"新增字段后要同步更新依赖该字段的测试"一样，是预期内需要跟进的小修，不属于本次任务范围（指令里"不改候选代码"），如实记录，留给 review 窗口决定由谁、何时更新这个夹具。
+
+**结论**：第 2.4 节里三个脚本本地失败的全部六个具体断言（重启恢复的 Requeued 检查、租约的 ID/接管/等待时长三项、备份恢复场景 1 与 3 的退出码），在独立于本地 Colima 的 ubuntu-latest 真实 CI 栈上**全部通过**，与此前"源码零改动、判断为本地 VM 时序特征"的结论完全吻合，没有发现任何由本次合并引入的回归。额外发现 `backup-restore.sh` 场景 5 的硬编码迁移名因新迁移而过期，已如实记录，未做任何修改。
+
+分支 `ci/integration-a24b034` 按要求保留，未删除。
+
+## 7. 结论
+
+四个候选在 `schema.prisma`、`.gitignore` 两处共享契约上的"共同占用"已通过实际三方合并验证为**文本不冲突**（不同 model、不同行区间）；D1 迁移改名、全部 49 个迁移的部署顺序与漂移检查、全量 jest（147/149，2 项确认基线既有）、主 e2e（146/146）均已验证通过。三个辅助脚本在本地 `ckb-integrate` VM 上的时序噪音，已在独立的 GitHub Actions ubuntu-latest 栈上逐项复验通过（第 6 节），确认不构成回归。
+
+未关闭事项（均非本次范围，留给 review 窗口分配）：`patches/all.patch` 需要重新导出（预期中的收尾步骤，尚未执行）；`backup-restore.sh` 场景 5 的硬编码迁移名因新迁移而过期，需要小幅更新测试夹具。
+
+**本角色不自行标记本轮集成为"通过"**，候选 SHA `a24b034facff000b2944670f61028946bdfb6cd1`（含完整证据链与本次 CI 复验记录）连同本报告交由 review 窗口做最终裁定。远端分支 `ci/integration-a24b034` 保留作为本次 CI 运行的可追溯证据。
