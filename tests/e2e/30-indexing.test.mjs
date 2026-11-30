@@ -136,12 +136,23 @@ test("AE6：嵌入故障 failNext=2 时第 3 次尝试成功；failNext=5 时失
   assert.equal(retried.status, "succeeded");
 });
 
+test("索引错误分类（R1）：嵌入服务返回配置类错误（401）时首次失败即永久失败，不消耗重试预算", async () => {
+  await withMockFaults("a", { target: "embeddings", failNext: 1, status: 401 }, async () => {
+    const [job] = await enqueue([await newDocument(nonce("IDX-401").toUpperCase())]);
+    const failed = await waitForJob(adminToken, workspace.slug, job.id, isStatus("succeeded", "failed"), 60_000);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.attempts, 1, "配置错误首次尝试就该永久失败，不应重试");
+    assert.equal(failed.errorKind, "embedder_config");
+  });
+});
+
 test("源文件缺失不重试；成员能看到任务但看不到错误详情，非成员返回 404，重试仅限管理员", async () => {
   const [job] = await enqueue([`custom-documents/${nonce("missing")}.json`]);
   const failed = await waitForJob(adminToken, workspace.slug, job.id);
   assert.equal(failed.status, "failed");
   assert.equal(failed.attempts, 1, "不可重试的失败只尝试一次");
   assert.equal(failed.lastError, "Failed to load file data");
+  assert.equal(failed.errorKind, "missing_source");
 
   const aliceToken = await login(USERS.alice);
   const memberView = await api("GET", `/workspace/${workspace.slug}/index-jobs`, { token: aliceToken });

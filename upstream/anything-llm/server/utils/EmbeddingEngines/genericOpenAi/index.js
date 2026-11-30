@@ -142,19 +142,27 @@ class GenericOpenAiEmbedder {
           })
           .then((result) => resolve({ data: result?.data, error: null }))
           .catch((e) => {
-            e.type =
-              e?.response?.data?.error?.code ||
-              e?.response?.status ||
-              "failed_to_embed";
-            e.message = e?.response?.data?.error?.message || e.message;
+            // openai@4.x 异常直接带 `status`（HTTP 状态码）与 `error`（API 返回的
+            // 解析后错误体），不是旧版 axios 风格的 `e.response.data.error`——
+            // 那条路径在这个 SDK 版本下恒为 undefined，原来的写法因此一直落到
+            // "failed_to_embed" 这个兜底值，从未反映过真实状态码。
+            e.type = e?.error?.code || e?.status || "failed_to_embed";
+            e.message = e?.error?.message || e.message;
             resolve({ data: [], error: e });
           });
       });
 
       // If any errors were returned from OpenAI abort the entire sequence because the embeddings
       // will be incomplete.
-      if (error)
-        throw new Error(`GenericOpenAI Failed to embed: ${error.message}`);
+      if (error) {
+        const embedError = new Error(
+          `GenericOpenAI Failed to embed: ${error.message}`
+        );
+        // HTTP 状态码透传给上层（models/documents.js），用于区分瞬时错误
+        // （429、5xx、网络层失败）与永久的配置错误（400/401/404 等）。
+        embedError.status = error.status;
+        throw embedError;
+      }
       allResults.push(...(data || []));
       reportEmbeddingProgress(allResults.length, textChunks.length);
       if (this.apiRequestDelay) await this.runDelay();

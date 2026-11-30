@@ -613,7 +613,11 @@ class LanceDb extends VectorDatabase {
       this.logger("addDocumentToNamespace", e.message);
       if (e instanceof EmbeddingStoppedError)
         return { vectorized: false, error: e.message, cancelled: true };
-      return { vectorized: false, error: e.message };
+      // errorStatus 透传嵌入器异常上的 HTTP 状态码（新增字段，其余调用方
+      // 解构 {vectorized, error} 时会照常忽略它）：models/documents.js 据此
+      // 分类瞬时与永久失败，不这样做的话状态码会在这里被 e.message 拍扁成
+      // 纯文本，分类函数就拿不到任何可用信号。
+      return { vectorized: false, error: e.message, errorStatus: e.status };
     }
   }
 

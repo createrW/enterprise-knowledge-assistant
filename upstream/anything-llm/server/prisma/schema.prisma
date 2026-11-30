@@ -370,6 +370,7 @@ model document_index_jobs {
   interruptions   Int        @default(0) // 被重启打断的次数，超过上限即失败
   nextRunAt       DateTime   @default(now())
   lastError       String?
+  errorKind       String? // 最近一次失败的分类：见 utils/DocumentIndexWorker/errorClassification.js 的 ErrorKind
   lockedAt        DateTime?
   cancelRequested Boolean    @default(false)
   createdBy       Int?

@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { DocumentIndexJob } = require("../../models/documentIndexJob");
+const { ErrorKind } = require("./errorClassification");
 
 function positiveIntFromEnv(name, fallback) {
   const value = Number(process.env[name]);
@@ -208,7 +209,7 @@ class DocumentIndexWorker {
             await DocumentIndexJob.markAttemptFailed(
               job,
               error?.message || "Unknown error",
-              { retryable: true }
+              { retryable: true, errorKind: ErrorKind.unknown }
             );
           } catch (markError) {
             // 状态都写不进去：留待下一轮认领前统一回收。
@@ -271,8 +272,7 @@ class DocumentIndexWorker {
 
   /** runJob 的一次尝试；返回结果标签。 */
   async #attempt(job) {
-    const { Workspace } = require("../../models/workspace");
-    const workspace = await Workspace.get({ id: job.workspaceId });
+    const workspace = await this.#loadWorkspace(job.workspaceId);
     if (!workspace) {
       await DocumentIndexJob.markCancelled(
         job.id,
@@ -304,8 +304,15 @@ class DocumentIndexWorker {
         error instanceof AttemptTimeoutError
           ? error.message
           : error?.message || "Unknown error";
+      // 超时与其他意外异常都保持现有的"一律可重试"语义（见类顶部"绝不让
+      // 单个任务停止循环"），errorKind 只是给 failed 状态补一个可读的分类标签。
+      const errorKind =
+        error instanceof AttemptTimeoutError
+          ? ErrorKind.timeout
+          : ErrorKind.unknown;
       const status = await DocumentIndexJob.markAttemptFailed(job, message, {
         retryable: true,
+        errorKind,
       });
       progress(status === "queued" ? "doc_retrying" : "doc_failed", {
         error: message,
@@ -320,6 +327,22 @@ class DocumentIndexWorker {
       clearTimeout(timer);
       await this.#emitIdleIfDone(workspace);
     }
+  }
+
+  /**
+   * 工作区是否仍然存在，直接查 Prisma，不经过 Workspace.get()。Workspace.get() 把任何
+   * 查询异常（包括瞬时的数据库错误，例如连接中断或 SQLITE_BUSY）都吞成 null，与“工作区
+   * 确实已被删除”无法区分；#attempt 一旦把这种异常当成 null，就会调用 markCancelled
+   * 把任务永久取消，而不是像其他瞬时错误一样向上抛出、交给 runJob/#loop 的兜底按可重试
+   * 的失败处理（见类顶部“绝不让单个任务停止循环”）。这里只需要 worker 用到的列，
+   * 顺带省掉 Workspace.get() 预加载的 documents 关联。
+   * @param {number} workspaceId
+   * @returns {Promise<{id: number, slug: string}|null>} 工作区不存在时为 null；
+   *   查询本身失败时异常向上抛出，不在此处吞掉
+   */
+  #loadWorkspace(workspaceId) {
+    const prisma = require("../prisma");
+    return prisma.workspaces.findUnique({ where: { id: workspaceId } });
   }
 
   async #execute(job, workspace, signal) {
@@ -426,7 +449,7 @@ class DocumentIndexWorker {
     const status = await DocumentIndexJob.markAttemptFailed(
       job,
       outcome?.error,
-      { retryable: !!outcome?.retryable }
+      { retryable: !!outcome?.retryable, errorKind: outcome?.errorKind ?? null }
     );
     progress(status === "queued" ? "doc_retrying" : "doc_failed", {
       error: outcome?.error,

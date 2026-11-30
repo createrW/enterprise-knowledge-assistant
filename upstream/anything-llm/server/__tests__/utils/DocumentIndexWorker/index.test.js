@@ -4,7 +4,7 @@
 // 不可重试的失败、尝试超时、运行中取消和重启恢复。
 
 jest.mock("../../../utils/prisma", () => {
-  const mockDb = { jobs: [], docs: [], nextId: 1 };
+  const mockDb = { jobs: [], docs: [], workspaces: [{ id: 7, slug: "rd" }], nextId: 1 };
   const matchValue = (actual, expected) => {
     if (
       expected &&
@@ -107,14 +107,20 @@ jest.mock("../../../utils/prisma", () => {
           mockDb.docs.filter((r) => matches(r, where)).length
       ),
     },
+    // 真实的 Workspace.get() 会把任何查询异常都吞成 null；这里直接模拟
+    // #loadWorkspace 实际调用的 Prisma 方法，让测试能在 Prisma 边界注入
+    // "查询本身失败" 与 "行确实不存在" 这两种不同语义（R1）。
+    workspaces: {
+      findUnique: jest.fn(async ({ where }) => {
+        const row = mockDb.workspaces.find((r) => r.id === where.id);
+        return row ? { ...row } : null;
+      }),
+    },
   };
   client.$transaction = jest.fn(async (fn) => fn(client));
   client.$executeRawUnsafe = jest.fn(async () => 0);
   return client;
 });
-jest.mock("../../../models/workspace", () => ({
-  Workspace: { get: jest.fn(async () => ({ id: 7, slug: "rd" })) },
-}));
 jest.mock("../../../models/documents", () => ({
   Document: {
     embedDocument: jest.fn(),
@@ -139,6 +145,9 @@ const { Document } = require("../../../models/documents");
 const { emitProgress } = require("../../../utils/EmbeddingWorkerManager");
 const { DocumentIndexJob } = require("../../../models/documentIndexJob");
 const { DocumentIndexWorker } = require("../../../utils/DocumentIndexWorker");
+const {
+  ErrorKind,
+} = require("../../../utils/DocumentIndexWorker/errorClassification");
 
 /** 使所有排队任务立即到期，无需等待即可驱动重试。 */
 function makeDue() {
@@ -176,6 +185,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   prisma.__db.jobs = [];
   prisma.__db.docs = [];
+  prisma.__db.workspaces = [{ id: 7, slug: "rd" }];
   prisma.__db.nextId = 1;
   worker = new DocumentIndexWorker({
     pollIntervalMs: 10,
@@ -271,6 +281,23 @@ it("fails the job and keeps the last error once maxAttempts is reached", async (
   });
 });
 
+it("fails immediately on a permanent embedder error, without spending the retry budget (R1: index error classification)", async () => {
+  Document.embedDocument.mockResolvedValue({
+    document: null,
+    error: "GenericOpenAI Failed to embed: invalid api key",
+    retryable: false,
+    errorKind: ErrorKind.embedderConfig,
+  });
+  await enqueue();
+  const job = await runNext(worker);
+  expect(job).toMatchObject({
+    status: "failed",
+    attempts: 1,
+    errorKind: ErrorKind.embedderConfig,
+  });
+  expect(Document.embedDocument).toHaveBeenCalledTimes(1);
+});
+
 it("removes what an embed wrote once it fails for good", async () => {
   Document.embedDocument.mockResolvedValue({
     document: null,
@@ -296,7 +323,11 @@ it("removes what an attempt wrote when its last try times out", async () => {
   const queued = await enqueue();
   prisma.__db.jobs[0].attempts = 2; // 这次领取是最后一次尝试
   const job = await runNext(worker);
-  expect(job).toMatchObject({ status: "failed", attempts: 3 });
+  expect(job).toMatchObject({
+    status: "failed",
+    attempts: 3,
+    errorKind: ErrorKind.timeout,
+  });
   // 尝试之前一次，彻底超时之后一次。
   expect(Document.removeVectors).toHaveBeenCalledTimes(2);
   expect(Document.removeVectors).toHaveBeenLastCalledWith(
@@ -306,8 +337,7 @@ it("removes what an attempt wrote when its last try times out", async () => {
 });
 
 it("keeps processing the queue when a job throws unexpectedly", async () => {
-  const { Workspace } = require("../../../models/workspace");
-  Workspace.get.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  prisma.workspaces.findUnique.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
   await enqueue("first.json");
   await enqueue("second.json");
   const byPath = (docpath) =>
@@ -329,12 +359,12 @@ it("keeps processing the queue when a job throws unexpectedly", async () => {
   expect(byPath("first.json")).toMatchObject({
     status: "queued",
     lastError: "SQLITE_BUSY",
+    errorKind: ErrorKind.unknown,
   });
 });
 
 it("recovers a job stuck in processing when even the fallback requeue fails", async () => {
-  const { Workspace } = require("../../../models/workspace");
-  Workspace.get.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  prisma.workspaces.findUnique.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
   const spy = jest
     .spyOn(DocumentIndexJob, "markAttemptFailed")
     .mockRejectedValueOnce(new Error("SQLITE_BUSY"));
@@ -350,6 +380,35 @@ it("recovers a job stuck in processing when even the fallback requeue fails", as
     spy.mockRestore();
   }
   expect(prisma.__db.jobs[0].status).toBe("succeeded");
+});
+
+it("does not cancel the job when the workspace lookup itself fails transiently (R1)", async () => {
+  // 注入点是 #loadWorkspace 实际调用的 Prisma 方法，而不是 mock 掉整个
+  // Workspace 模型：真实的 Workspace.get() 会把这种异常吞成 null，和
+  // "工作区真的不存在" 无法区分，会被 #attempt 误判为删除并调用
+  // markCancelled——这正是 R1 要修的问题，不能只在依赖桩层面验证。
+  prisma.workspaces.findUnique.mockRejectedValueOnce(new Error("SQLITE_BUSY"));
+  await enqueue();
+  makeDue();
+  const job = await DocumentIndexJob.claimNext();
+  await expect(worker.runJob(job)).rejects.toThrow("SQLITE_BUSY");
+  // 异常原样向上抛出，没有被当成"工作区不存在"而静默转成 cancelled；
+  // 任务留在 processing，交给 runJob 的调用方（#loop，见上面两个用例）
+  // 按可重试的瞬时失败处理，不会被永久取消。
+  expect(prisma.__db.jobs.find((j) => j.id === job.id)).toMatchObject({
+    status: "processing",
+  });
+});
+
+it("cancels the job once the workspace genuinely no longer exists", async () => {
+  await enqueue();
+  prisma.__db.workspaces = []; // 真正的行不存在（例如工作区已删除），不是查询异常
+  const job = await runNext(worker);
+  expect(job).toMatchObject({
+    status: "cancelled",
+    lastError: "Workspace no longer exists.",
+  });
+  expect(Document.embedDocument).not.toHaveBeenCalled();
 });
 
 it("does not wipe an already recorded document when finishing the job failed once", async () => {
