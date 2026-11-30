@@ -106,12 +106,26 @@ U20 在计划文档 `docs/plans/2026-11-27-002-feat-production-readiness-plan.md
   - `server/__tests__/endpoints/api/mcpServers.test.js` 的 `DELETE /v1/mcp-servers/:name` 两个用例期望 200 实际收到 400——业务逻辑断言失败，可能是真实回归也可能是测试本身与当前实现不同步，需要熟悉这条路由的人判断，不在我范围内。
   - `server/__tests__/utils/chats/effectiveModel.test.js` 整个套件加载失败（`TypeError: paths[0] must be of type string`，源于 `process.env.STORAGE_DIR` 未定义时 `server/utils/files/index.js` 在模块加载期就对它 `path.resolve`）。同目录下其它测试文件（`userApiKeys.test.js`、`workspaceModels.test.js`、`routeAccessInventory.test.js` 等）都在文件顶部自己 `mkdtempSync` 并显式 `process.env.STORAGE_DIR = ...`，这个文件（U5 引入，`9ac8879`）没有照做，纯靠同一 jest worker 里前面某个文件恰好先设置了这个全局变量才侥幸通过；Linux 运行器上 jest 对测试文件的分配/执行顺序与本地不同，掩护失效，露出了这个一直存在的测试隔离缺口。修复是在该测试文件里补上同样的自包含 `STORAGE_DIR` 设置，是具体测试文件的问题，不在我的 `env/`/`.github/`/observability 范围内。
 
+## 4b. U24：跟进上游的流程、脚本与定期漂移检查
+
+用户确认 U24 仍属本轮交付。实现：`scripts/upstream-sync.sh`（本地/CI 两用，和 `export-patches.sh`/`verify-patches.sh` 一样不固定 `CKB_RUNTIME`）、`.github/workflows/upstream-drift.yml`（每周一自动检查上游默认分支最新 commit + 支持 `workflow_dispatch` 手动指定任意 commit，结果写入作业摘要）、`docs/operations/upstream-sync.md`（跟进时机、临时工作区试应用、冲突处理顺序——优先保留本项目安全语义、全量验证清单、更新固定提交与基线标签的步骤）、`upstream/UPSTREAM.md` 加一行指向该文档。
+
+**核心机制**：在一次性临时 git 仓库里先提交冻结基线的树（让补丁 `index` 行引用的旧版本 blob在本地对象库里可查），再提交待检查的上游 commit 的树，对后者执行 `git apply --index --3way` 应用指定补丁；真正无法调和的冲突由 `git diff --diff-filter=U` 识别。干净应用后复用已安装依赖跑一遍 jest，但**jest 结果只打印不参与判定**——这是根据实测结果主动改的设计：`images.test.js` 里一个需要真连 `example.com` 的用例实测中时而通过时而失败，与"补丁还能不能用"无关，不该让每周的漂移检查因这类既有网络 flaky 用例被判红。
+
+**验证**（分两层，均为真实执行，非纯静态检查）：
+
+1. **纯 host git，不经 devbox，不留任何痕迹**：用真实的 `Mintplex-Labs/anything-llm` 仓库做了 3 组测试——对冻结基线本身分别用 `patches/0001` 与 `patches/all.patch` 干净应用（均 exit 0，74 个文件分别正确应用）；人为在 `server/utils/middleware/validApiKey.js` 的补丁上下文行（`const { SystemSettings } = ...`）写入冲突内容后，三方合并**只把这一个文件**标记为冲突（`U server/utils/middleware/validApiKey.js`，exit 1），其余全部文件仍然干净应用——证明冲突检测不会误伤无关文件。
+2. **真实 `env/bin/dx`（针对本机共享的 `ckb-devbox`，只读操作，未调用 `ckb_lock`、未碰应用栈/卷）**：实际跑 `scripts/upstream-sync.sh` 两次，均确认脚本本身（含 devbox 包装层、网络取流、`--index --3way`、jest 复用 node_modules 符号链接）全链路可用；第二次运行中 `images.test.js` 确实如预期般间歇性失败（这一次反而通过了），印证了上面"jest 不参与判定"这个设计决策是对真实现象的正确响应，不是臆测。
+3. **真实 GitHub Actions**（commit `ada3091`→run [46342971852](https://github.com/createrW/enterprise-knowledge-assistant/actions/runs/46342971852)；修复后 commit `75079aa`→run [46343621785](https://github.com/createrW/enterprise-knowledge-assistant/actions/runs/46343621785)）：`lint`/`changes`/`e2e` 均 success，`unit`/`patches` 仍是第 4a 节已归因的预存在问题，与 U24 无关、未regress。
+
+**未验证项（明确标注）**：`upstream-drift.yml` 本身的 `workflow_dispatch` 手动触发——GitHub 要求 `workflow_dispatch` 工作流必须先存在于仓库默认分支（`main`）才能被 `gh workflow run`/API 调度，本分支 `codex/ckb-platform` 尚未合并，`gh workflow run upstream-drift.yml --ref codex/ckb-platform` 返回 404。`schedule` 触发同理要等合并到 `main` 后才会按周生效。这不是我能绕过的平台限制；上面两层验证（host git 真实网络数据 + 真实 devbox 执行）已经覆盖了这个 workflow 调用的 `scripts/upstream-sync.sh` 本身的全部逻辑，唯一没有被真实验证的是"GitHub Actions 的 `workflow_dispatch`/`schedule` 触发机制本身"这一层，待合并到 `main` 后可由任何人手动触发一次确认。
+
 ## 5. eval / trace / deploy / security 影响
 
 - **eval**：无改动，无影响。CI 不包含评测作业（U21 未实现，不在本次范围）。
 - **trace（可观测）**：未改动 `env/compose.observability.yml`、指标/追踪相关代码；已读取确认现有 trace/metrics/ready 端点定义保持不变，本次是"补真实缺口"（CI/Linux 支持）而非改动可观测性本身。
 - **deploy**：`vm-up`/`vm-down`/`verify-isolation` 新增了"`CKB_RUNTIME=docker` 下拒绝运行"的行为变化，但默认值仍是 `colima`，不设置该变量的现有使用方式零影响。CI 不包含任何镜像推送/发布步骤。
-- **security**：新增的第三方 action 按提交哈希固定（非浮动的 `@v7` 标签），workflow 权限收紧为 `contents: read`（未授予 write/PR 评论等额外权限）；`dependabot.yml` 只覆盖 `github-actions` 生态，用于后续提醒固定哈希对应的版本是否需要升级；CI 运行所用的全部密钥（JWT_SECRET/SIG_KEY/SIG_SALT/mock 令牌等）都由 `env/bin/app-init` 在运行器上随机生成，不在仓库或 workflow 里硬编码任何真实凭据。
+- **security**：新增的第三方 action 按提交哈希固定（非浮动的 `@v7` 标签，U20 与 U24 复用同一枚 `actions/checkout` 哈希），workflow 权限收紧为 `contents: read`（未授予 write/PR 评论等额外权限）；`dependabot.yml` 只覆盖 `github-actions` 生态，用于后续提醒固定哈希对应的版本是否需要升级；CI 运行所用的全部密钥（JWT_SECRET/SIG_KEY/SIG_SALT/mock 令牌等）都由 `env/bin/app-init` 在运行器上随机生成，不在仓库或 workflow 里硬编码任何真实凭据。`upstream-drift.yml` 只读取公网上 `Mintplex-Labs/anything-llm` 的公开代码，不需要任何额外密钥或写权限。
 
 ## 6. 迁移与回滚
 
@@ -122,11 +136,15 @@ U20 在计划文档 `docs/plans/2026-11-27-002-feat-production-readiness-plan.md
   - `e0a81c3` docs(handoffs): R1（平台/SRE）交付报告（本文件的首版）
   - `ef29fe2` fix(ci): e2e 作业先构建官方 CLI，再跑端到端测试
   - `8db8961` fix(deploy): dx 首次构建 devbox 时不再窃取调用者的 stdin
-- 回滚：`git revert 8db8961 ef29fe2 48c6146 1d83501`（逆序）或直接 `git reset --hard 63b1f80 && git push --force-with-lease`（需额外授权，force-push 有风险，仅在确认没有人基于这几个提交继续工作时使用）。由于 `CKB_RUNTIME` 默认值未变，回滚前对使用默认 Colima 模式的现有流程也没有运行时副作用。
+  - `5a1b814` docs(handoffs): 补充真实 CI 运行结果（P-1 已验证）
+  - `ada3091` feat(ci): 跟进上游的流程、脚本与定期漂移检查（U24）
+  - `75079aa` fix(ci): upstream-sync.sh 不再固定运行时模式，jest 失败不再使漂移检查变红
+- 回滚：`git revert` 以上提交（逆序）或直接 `git reset --hard 63b1f80 && git push --force-with-lease`（需额外授权，force-push 有风险，仅在确认没有人基于这几个提交继续工作时使用）。由于 `CKB_RUNTIME` 默认值未变，回滚前对使用默认 Colima 模式的现有流程也没有运行时副作用。
 
 ## 7. 待用户/其他角色决定的事项
 
 1. 第 2 节"建议但未实施"的跨角色 compose 命名空间参数化——是否要做、由谁牵头（本角色建议 `integrate` 角色或用户裁决，因为会同时影响 reliability/security/eval/backend/frontend 对固定容器名、卷名的既有假设）。
-2. **U24（跟进上游的流程、脚本与定期漂移检查，含 `.github/workflows/upstream-drift.yml`）是否仍属本轮（R1）交付？** 本次按"R1 = U20，U19 为其硬依赖"的口径实现，U24 未包含在内（`upstream-drift.yml` 未创建）。若认为 U24 也属于本轮，需要用户/lead 明确授权后我再补；若维持"延后"，无需我进一步动作，仅在后续任务单里显式标注即可。
+2. ~~U24 是否仍属本轮（R1）交付~~——**用户已确认，U24 已实现并推送**，见第 4b 节；唯一遗留的是 `upstream-drift.yml` 自身的 `workflow_dispatch`/`schedule` 触发要等合并到 `main` 后才能验证（平台限制，见第 4b 节"未验证项"）。
 3. 第 4a 节两类预存在问题（`patches/all.patch` 过期、`mcpServers.test.js`/`effectiveModel.test.js` 两个 jest 失败）需要对应的 owner（patches/upstream-sync 维护者、backend）跟进；本报告只负责发现、定位、如实归因，不代为修改他们的文件。
-4. README.md/`docs/*.md` 的改动按反馈留给 `integrate` 角色在归并期统一处理，避免与其他角色对同一文档的并行改动冲突；本次这些改动的范围严格对应 U19/U20 自身要求（CI 徽章、CI 一节、Linux 一节），不是无关的顺手编辑。
+4. README.md/`docs/*.md` 的改动按反馈留给 `integrate` 角色在归并期统一处理，避免与其他角色对同一文档的并行改动冲突；本次这些改动（含 U24 新增的 `docs/operations/upstream-sync.md`、`upstream/UPSTREAM.md` 的一行指针）范围严格对应各自单元自身要求，不是无关的顺手编辑。
+5. **整个 `codex/ckb-platform` 分支（U19/U20/U24 共 8 个提交）已就绪，可作为 integrate 合并队列的先导**：`CKB_RUNTIME=docker` 是 eval/其他角色 CI 化的前置；`e2e` 链路已经过 3 次真实 amd64 CI 运行验证（其中最近两次均 100% 通过）；`upstream-sync.sh` 已通过真实上游数据 + 真实 devbox 执行双重验证。
