@@ -35,6 +35,7 @@ model api_keys {
 
 // 用户为 `anythingllm.credential.mode` 为 "per_user" 的 MCP 服务器配置的自有凭证。
 // 使用 EncryptionManager 加密；任何 API 都不会返回它。
+// 凭证只会发往它被确认时所对应的地址：serverUrlHash 是该地址的指纹，使用时与实际连接的地址比对。
 model user_mcp_credentials {
   id            Int      @id @default(autoincrement())
   userId        Int
@@ -42,6 +43,7 @@ model user_mcp_credentials {
   credential    String
   createdAt     DateTime @default(now())
   lastUpdatedAt DateTime @default(now())
+  serverUrlHash String? // 确认凭证时 server 地址的 SHA-256（十六进制）；NULL 是旧数据，需要重新确认
   user          users    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, serverName])
