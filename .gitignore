@@ -75,3 +75,8 @@ eval/datasets/v1/__pycache__/
 # 开发宿主的 AI 编码助手配置，不属于产品代码；主 worktree 里这两项此前未被忽略，存在误提交风险
 .agents/
 AGENTS.md
+
+# spec-first 与 Claude Code 的项目配置，属于开发宿主的工具链，不是产品代码。
+# 上面 spec-first 托管块里已有 .claude/tasks/ 与 .claude/worktrees/ 两条更窄的规则，
+# 这里整目录忽略；本地保留，不再入库。历史提交中仍可取出旧副本，见 README 工程方法一节。
+.claude/
