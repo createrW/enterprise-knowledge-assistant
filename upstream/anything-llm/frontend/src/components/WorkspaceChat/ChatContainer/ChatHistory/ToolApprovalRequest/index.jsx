@@ -12,6 +12,7 @@ import { PROMPT_INPUT_ID } from "../../PromptInput";
 import AgentSkillWhitelist from "@/models/agentSkillWhitelist";
 import { useTranslation } from "react-i18next";
 import useTimeoutProgress from "@/hooks/useTimeoutProgress";
+import useInFlightGuard from "@/hooks/useInFlightGuard";
 import paths from "@/utils/paths";
 
 export default function ToolApprovalRequest({
@@ -40,7 +41,11 @@ export default function ToolApprovalRequest({
   const titleId = useId();
   const descriptionId = useId();
   const rejectRef = useRef(null);
-  const settled = !!ack || timedOut || connectionLost || sendState !== "idle";
+  // 同步生效的在途守卫：挡住同一时刻的重复点击（U7，frontend-10）；
+  // React 状态要等下一次渲染才更新，光靠下面的 settled 挡不住同一时刻的第二次触发。
+  const [responding, respond] = useInFlightGuard();
+  const settled =
+    !!ack || timedOut || connectionLost || sendState !== "idle" || responding;
 
   // 卡片出现时聚焦“拒绝”，避免正在输入的用户误点
   // 批准；处理完成后再把焦点交回聊天输入框。
@@ -73,27 +78,29 @@ export default function ToolApprovalRequest({
   }
 
   function handleResponse(isApproved) {
-    if (settled) return;
-    if (!websocket || websocket.readyState !== WebSocket.OPEN) {
-      setSendState("failed");
-      return;
-    }
-    try {
-      websocket.send(
-        JSON.stringify({
-          type: "toolApprovalResponse",
-          requestId,
-          approved: isApproved,
-        })
-      );
-    } catch {
-      setSendState("failed");
-      return;
-    }
-    wantsAlwaysAllow.current = isApproved && alwaysAllow;
-    setSendState("sent");
-    returnFocus();
-    onResponse?.(isApproved);
+    respond(async () => {
+      if (settled) return;
+      if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+        setSendState("failed");
+        return;
+      }
+      try {
+        websocket.send(
+          JSON.stringify({
+            type: "toolApprovalResponse",
+            requestId,
+            approved: isApproved,
+          })
+        );
+      } catch {
+        setSendState("failed");
+        return;
+      }
+      wantsAlwaysAllow.current = isApproved && alwaysAllow;
+      setSendState("sent");
+      returnFocus();
+      onResponse?.(isApproved);
+    });
   }
 
   // 卡片上显示的结果：有回执以回执为准，其次是本地超时。
