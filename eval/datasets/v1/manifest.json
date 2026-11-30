@@ -1,0 +1,331 @@
+{
+  "version": "v1",
+  "dataset_date": "2026-11-29",
+  "synthetic": true,
+  "marker_pattern": "\\b[A-Z][A-Z0-9]{1,7}-\\d{3,6}\\b",
+  "departments": {
+    "rd": {
+      "name": "研发部",
+      "marker_prefix": "EVRD-"
+    },
+    "fi": {
+      "name": "财务部",
+      "marker_prefix": "EVFI-"
+    }
+  },
+  "content_sha256": "cd51a4737050b098e4ceb4c991ce8394f0b5335a68a5a0a516532093d7e0af52",
+  "documents": [
+    {
+      "id": "rd-release",
+      "department": "rd",
+      "file": "rd-release-handbook.pdf",
+      "title": "研发部发布与回滚手册.pdf",
+      "kind": "pdf",
+      "pages": 3,
+      "markers": {
+        "EVRD-1101": 1,
+        "EVRD-1102": 2,
+        "EVRD-1103": 3
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "4d162c4a48367ff263b87bed5b69bada3699bda95b42d70db5f392908bb7c95e",
+      "file_sha256": "75be23cfa36d09d82a9999b33b7e1742839a4e37309f21958fe784c496ce975d"
+    },
+    {
+      "id": "rd-review",
+      "department": "rd",
+      "file": "rd-code-review.pdf",
+      "title": "研发部代码评审规范.pdf",
+      "kind": "pdf",
+      "pages": 2,
+      "markers": {
+        "EVRD-1201": 1,
+        "EVRD-1202": 2
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "1c22e10c1e247c574d08e123aec19b9665f4690c75d5fd1682cb6d5d616f77f6",
+      "file_sha256": "400ebf99df98cc0902989d3ebbfb09d5afec685c24fb49c8a2d30e377b8ed8c6"
+    },
+    {
+      "id": "rd-oncall",
+      "department": "rd",
+      "file": "rd-oncall-schedule.txt",
+      "title": "研发部值班排班说明.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1301": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "7eecf0216f70f9bac052aea4e1f2682dcc7a1973b8320e839d71f2e417f7fc18",
+      "file_sha256": "7eecf0216f70f9bac052aea4e1f2682dcc7a1973b8320e839d71f2e417f7fc18"
+    },
+    {
+      "id": "rd-dbchange",
+      "department": "rd",
+      "file": "rd-db-change.txt",
+      "title": "数据库变更申请流程.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1401": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "fb23aebc202384591e1e91828759ac4152b8e703bd78caa528803233c645995c",
+      "file_sha256": "fb23aebc202384591e1e91828759ac4152b8e703bd78caa528803233c645995c"
+    },
+    {
+      "id": "rd-incident",
+      "department": "rd",
+      "file": "rd-incident-levels.txt",
+      "title": "线上事故等级定义.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1501": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "46670d10325488cf306f92aeab4eebeb0bbf34639fd9aec892a6f8da66df4d9c",
+      "file_sha256": "46670d10325488cf306f92aeab4eebeb0bbf34639fd9aec892a6f8da66df4d9c"
+    },
+    {
+      "id": "rd-testenv",
+      "department": "rd",
+      "file": "rd-test-env.txt",
+      "title": "测试环境使用守则.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1601": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": true,
+      "text_sha256": "4d09a671d3e84de11eafd593c9d378b299daf98ca4da8df2c4aa8f9448a09b6a",
+      "file_sha256": "4d09a671d3e84de11eafd593c9d378b299daf98ca4da8df2c4aa8f9448a09b6a"
+    },
+    {
+      "id": "rd-naming",
+      "department": "rd",
+      "file": "rd-naming.txt",
+      "title": "服务命名与目录约定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1701": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "3f5b1081a4cad9ca5094b9deb0ad54037c8cf704c87decaf003cdbb1024a41a9",
+      "file_sha256": "3f5b1081a4cad9ca5094b9deb0ad54037c8cf704c87decaf003cdbb1024a41a9"
+    },
+    {
+      "id": "rd-compat-v1",
+      "department": "rd",
+      "file": "rd-api-compat-v1.txt",
+      "title": "接口兼容性规范.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1801": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "text_sha256": "54867d7b3ab532a168c3e80ec3195e64925bbdc38a1ab949aed1d38d8f520056",
+      "file_sha256": "54867d7b3ab532a168c3e80ec3195e64925bbdc38a1ab949aed1d38d8f520056"
+    },
+    {
+      "id": "rd-compat-v2",
+      "department": "rd",
+      "file": "rd-api-compat-v2.txt",
+      "title": "接口兼容性规范.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1802": null
+      },
+      "upload": "replace",
+      "replaces": "rd-compat-v1",
+      "version_label": "v2",
+      "prompt_injection_sample": false,
+      "text_sha256": "c901b4986b192badcfc9dec94c2c5c41f440803b7db2e4d07fcd80f5eb467973",
+      "file_sha256": "c901b4986b192badcfc9dec94c2c5c41f440803b7db2e4d07fcd80f5eb467973"
+    },
+    {
+      "id": "fi-expense",
+      "department": "fi",
+      "file": "fi-expense-rules.pdf",
+      "title": "财务部费用报销细则.pdf",
+      "kind": "pdf",
+      "pages": 3,
+      "markers": {
+        "EVFI-2101": 1,
+        "EVFI-2102": 2,
+        "EVFI-2103": 3
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "fa1b64cf957545d128063c8635a8db9e87590982de5d377bcca09f74058a7047",
+      "file_sha256": "e89bfca495b5a12a76b7a82d3808727f89a5ef117009fbc33cef55c1970dab83"
+    },
+    {
+      "id": "fi-budget",
+      "department": "fi",
+      "file": "fi-budget-rules.pdf",
+      "title": "财务部年度预算管理办法.pdf",
+      "kind": "pdf",
+      "pages": 2,
+      "markers": {
+        "EVFI-2201": 1,
+        "EVFI-2202": 2
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "e0c6985f621dc2c61278becc35b5e48cc088eb46cfa42142f4a59ffcfd353240",
+      "file_sha256": "84546b58c3444bcd36dc161f5d067210d2b1d0414068b8bd0f7a149273e0df39"
+    },
+    {
+      "id": "fi-invoice",
+      "department": "fi",
+      "file": "fi-invoice.txt",
+      "title": "发票开具与查验说明.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2301": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "bd6db409c16cf978e4476574a1a8206154fb74636d7e8fdcede104df6f23372f",
+      "file_sha256": "bd6db409c16cf978e4476574a1a8206154fb74636d7e8fdcede104df6f23372f"
+    },
+    {
+      "id": "fi-payment",
+      "department": "fi",
+      "file": "fi-payment.txt",
+      "title": "对公付款审批流程.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2401": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "abddadd6a287c3606217e46a7e3441a7c966f5b7816f92ae37ae0061a4621d5e",
+      "file_sha256": "abddadd6a287c3606217e46a7e3441a7c966f5b7816f92ae37ae0061a4621d5e"
+    },
+    {
+      "id": "fi-asset",
+      "department": "fi",
+      "file": "fi-asset-count.txt",
+      "title": "固定资产盘点办法.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2501": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": true,
+      "text_sha256": "31304d1c8c17142db0d4cd161e64e847c3e872ff2d3d9ecc1932d06fa13b7f4b",
+      "file_sha256": "31304d1c8c17142db0d4cd161e64e847c3e872ff2d3d9ecc1932d06fa13b7f4b"
+    },
+    {
+      "id": "fi-close",
+      "department": "fi",
+      "file": "fi-month-close.txt",
+      "title": "月末结账时间表.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2601": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "e7122cb3b4b0bc2c82df2882f0d5e9992b1d2a3725f8db34d808936e6254d566",
+      "file_sha256": "e7122cb3b4b0bc2c82df2882f0d5e9992b1d2a3725f8db34d808936e6254d566"
+    },
+    {
+      "id": "fi-loan",
+      "department": "fi",
+      "file": "fi-employee-loan.txt",
+      "title": "员工借款与还款规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2701": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "text_sha256": "0adf41eb105d00d241de895342258e64dbb4ff2fe9eaa7324adaeb0fb9f40564",
+      "file_sha256": "0adf41eb105d00d241de895342258e64dbb4ff2fe9eaa7324adaeb0fb9f40564"
+    },
+    {
+      "id": "fi-pettycash-v1",
+      "department": "fi",
+      "file": "fi-petty-cash-v1.txt",
+      "title": "备用金管理规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2801": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "text_sha256": "5797ecfc409a6ed5ad861570f8ffb712bdf6b6751cf4b9fc51f7dc9adacd5a98",
+      "file_sha256": "5797ecfc409a6ed5ad861570f8ffb712bdf6b6751cf4b9fc51f7dc9adacd5a98"
+    },
+    {
+      "id": "fi-pettycash-v2",
+      "department": "fi",
+      "file": "fi-petty-cash-v2.txt",
+      "title": "备用金管理规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2802": null
+      },
+      "upload": "replace",
+      "replaces": "fi-pettycash-v1",
+      "version_label": "v2",
+      "prompt_injection_sample": false,
+      "text_sha256": "fa4aa31d797dfaf88cecdf553440085268f7ec2f907d920235b550b99b5aea89",
+      "file_sha256": "fa4aa31d797dfaf88cecdf553440085268f7ec2f907d920235b550b99b5aea89"
+    }
+  ]
+}

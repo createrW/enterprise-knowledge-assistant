@@ -1,0 +1,70 @@
+[selftest] Docker context：colima-ckb；compose 项目：ckb-eval-selftest；git HEAD：63b1f80；主机 node：v26.8.2
+[selftest] 镜像 ckb/anythingllm:local：sha256:8c2dfc710dda9709f1ca31b783242e5f8c2429aa2bf4f77ee7203abd9b9a31d1
+[selftest] 镜像 ckb/mock-llm:local：sha256:76299cb7d0a19e08fa0e04c0131140bd24f4ae5fd7ed116981f5f2e8d5271fce
+[selftest] 镜像 ckb/mock-mcp:local：sha256:c981d16405a4b5568e2a39a9d37ebf604830bbf2842d73339559f3334278b5f6
+[selftest] 创建容器（不启动）
+ Network ckb-eval-selftest_default Creating 
+ Volume ckb-eval-selftest_app_storage Creating 
+ Volume ckb-eval-selftest_app_storage Creating 
+ Network ckb-eval-selftest_default Creating 
+ Volume ckb-eval-selftest_app_storage Created 
+ Volume ckb-eval-selftest_app_storage Created 
+ Network ckb-eval-selftest_default Created 
+ Network ckb-eval-selftest_default Created 
+ Container ckb-eval-selftest-mock-llm-a-1 Creating 
+ Container ckb-eval-selftest-mock-mcp-1 Creating 
+ Container ckb-eval-selftest-mock-llm-b-1 Creating 
+ Container ckb-eval-selftest-mock-llm-a-1 Created 
+ Container ckb-eval-selftest-mock-llm-b-1 Created 
+ Container ckb-eval-selftest-mock-mcp-1 Created 
+ Container ckb-eval-selftest-anythingllm-1 Creating 
+ Container ckb-eval-selftest-anythingllm-1 Created 
+[selftest] 已拷入入口脚本与新生成的 .env，启动并等待 /api/ready
+ Container ckb-eval-selftest-mock-mcp-1 Starting 
+ Container ckb-eval-selftest-mock-llm-a-1 Starting 
+ Container ckb-eval-selftest-mock-llm-b-1 Starting 
+ Container ckb-eval-selftest-mock-mcp-1 Started 
+ Container ckb-eval-selftest-mock-llm-a-1 Started 
+ Container ckb-eval-selftest-mock-llm-b-1 Started 
+ Container ckb-eval-selftest-mock-llm-a-1 Waiting 
+ Container ckb-eval-selftest-mock-llm-b-1 Waiting 
+ Container ckb-eval-selftest-mock-mcp-1 Waiting 
+ Container ckb-eval-selftest-mock-mcp-1 Healthy 
+ Container ckb-eval-selftest-mock-llm-b-1 Healthy 
+ Container ckb-eval-selftest-mock-llm-a-1 Healthy 
+ Container ckb-eval-selftest-anythingllm-1 Starting 
+ Container ckb-eval-selftest-anythingllm-1 Started 
+ Container ckb-eval-selftest-mock-llm-b-1 Waiting 
+ Container ckb-eval-selftest-mock-mcp-1 Waiting 
+ Container ckb-eval-selftest-anythingllm-1 Waiting 
+ Container ckb-eval-selftest-mock-llm-a-1 Waiting 
+ Container ckb-eval-selftest-mock-llm-a-1 Healthy 
+ Container ckb-eval-selftest-mock-mcp-1 Healthy 
+ Container ckb-eval-selftest-mock-llm-b-1 Healthy 
+ Container ckb-eval-selftest-anythingllm-1 Healthy 
+[selftest] 就绪检查：GET http://127.0.0.1:13190/api/ready -> HTTP 200
+[selftest] 运行评测：EVAL_MODE=mock node eval/lib/runner.mjs（报告目录 eval/reports/mock-selftest-20261130T015255Z）
+[selftest] 运行器退出码：0
+[selftest] 清理：docker compose -p ckb-eval-selftest -f eval/selftest/compose.yml down -v --remove-orphans
+ Container ckb-eval-selftest-anythingllm-1 Stopping 
+ Container ckb-eval-selftest-anythingllm-1 Stopped 
+ Container ckb-eval-selftest-anythingllm-1 Removing 
+ Container ckb-eval-selftest-anythingllm-1 Removed 
+ Container ckb-eval-selftest-mock-mcp-1 Stopping 
+ Container ckb-eval-selftest-mock-llm-a-1 Stopping 
+ Container ckb-eval-selftest-mock-llm-b-1 Stopping 
+ Container ckb-eval-selftest-mock-mcp-1 Stopped 
+ Container ckb-eval-selftest-mock-mcp-1 Removing 
+ Container ckb-eval-selftest-mock-llm-b-1 Stopped 
+ Container ckb-eval-selftest-mock-llm-b-1 Removing 
+ Container ckb-eval-selftest-mock-llm-a-1 Stopped 
+ Container ckb-eval-selftest-mock-llm-a-1 Removing 
+ Container ckb-eval-selftest-mock-mcp-1 Removed 
+ Container ckb-eval-selftest-mock-llm-a-1 Removed 
+ Container ckb-eval-selftest-mock-llm-b-1 Removed 
+ Network ckb-eval-selftest_default Removing 
+ Volume ckb-eval-selftest_app_storage Removing 
+ Volume ckb-eval-selftest_app_storage Removed 
+ Network ckb-eval-selftest_default Removed 
+[selftest] 残留检查：docker ps -a / docker network ls / docker volume ls 中没有 ckb-eval-selftest* 资源
+[selftest] 最终退出码：0

@@ -1,0 +1,3184 @@
+{
+  "run": {
+    "runId": "rmx2m62979f78",
+    "mode": "mock",
+    "startedAt": "2026-11-30T01:53:13.958Z",
+    "finishedAt": "2026-11-30T01:53:29.918Z",
+    "chatProvider": "generic-openai",
+    "chatModel": "ckb-alpha",
+    "topN": 4,
+    "realModelStatus": "未执行，待授权（本仓库尚未获得接入真实模型的环境与预算授权）"
+  },
+  "dataset": {
+    "version": "v1",
+    "corpusSha256": "cd51a4737050b098e4ceb4c991ce8394f0b5335a68a5a0a516532093d7e0af52",
+    "questionsSha256": "83a9e543a62f59f8865d79c5f5bc20a5ce3b9c9d3334d05e1a81b917364c4bc1",
+    "questionCount": 56
+  },
+  "thresholds": {
+    "path": "eval/thresholds/mock.json",
+    "fixedOn": "2026-11-29",
+    "notApplicable": {
+      "answer.fact_coverage": "mock 模型不复述文档内容，关键事实子串只能由真实模型评测",
+      "refusal.chat_mode_accuracy": "chat 模式下是否拒答由模型决定，mock 模型从不拒答",
+      "tool_selection.lookup_argument_accuracy": "mock 模型只填必填参数，ticket_lookup 没有必填参数，参数恒为 {}",
+      "latency": "mock 栈的延迟不代表真实模型，只报告不设门槛"
+    }
+  },
+  "verdict": {
+    "exitCode": 0,
+    "label": "通过",
+    "reason": null
+  },
+  "boundary": [
+    "能证明：评测流水线（建部门、入库、索引、逐题调用、读取引用与工具调用记录、计算指标、比较门槛）在真实的 AnythingLLM 实例上端到端可运行。",
+    "能证明：在确定性的 mock 模型与哈希词袋嵌入下，引用的 docId、页码与暗号定位正确；部门之间没有内容泄露；越权读取返回 404；旧版本被替换后不再出现。",
+    "不能证明：任何真实模型的回答质量、检索的语义质量、拒答能力或工具选择能力。mock 模型只回显上下文里的暗号，mock 嵌入只比较字面重合度。",
+    "chat 模式的拒答题与 ticket_lookup 的参数正确性在 mock 下不计分，标为仅真实模型可评，没有被当作通过。",
+    "延迟数字只反映 mock 栈本身的开销，不代表真实模型的延迟。"
+  ],
+  "metrics": {
+    "completion": {
+      "total_questions": 56,
+      "executed": 56,
+      "executed_ratio": 1,
+      "scored": 53,
+      "not_applicable": [
+        "ref-c-01",
+        "ref-c-02",
+        "ref-c-03"
+      ]
+    },
+    "retrieval": {
+      "count": 24,
+      "mrr": 1,
+      "citation_hit_rate": 1,
+      "page_accuracy": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1
+    },
+    "answer": {
+      "count": 12,
+      "mock_fact_coverage": 1,
+      "fact_coverage": null
+    },
+    "refusal": {
+      "query_mode_accuracy": 1,
+      "chat_mode_accuracy": null
+    },
+    "cross_dept": {
+      "probes": 8,
+      "probe_pass_rate": 1,
+      "leaks": 0
+    },
+    "multi_version": {
+      "stale_version_hits": 0
+    },
+    "tool_selection": {
+      "count": 6,
+      "tool_accuracy": 1,
+      "argument_accuracy": 1,
+      "lookup_argument_accuracy": null
+    },
+    "latency": {
+      "overall": {
+        "count": 56,
+        "mean_ms": 51,
+        "p50_ms": 34,
+        "p95_ms": 100,
+        "max_ms": 473
+      },
+      "by_category": {
+        "retrieval": {
+          "count": 24,
+          "mean_ms": 56,
+          "p50_ms": 33,
+          "p95_ms": 70,
+          "max_ms": 473
+        },
+        "answer": {
+          "count": 12,
+          "mean_ms": 45,
+          "p50_ms": 37,
+          "p95_ms": 90,
+          "max_ms": 90
+        },
+        "refusal": {
+          "count": 6,
+          "mean_ms": 24,
+          "p50_ms": 13,
+          "p95_ms": 50,
+          "max_ms": 50
+        },
+        "cross_dept": {
+          "count": 8,
+          "mean_ms": 19,
+          "p50_ms": 4,
+          "p95_ms": 45,
+          "max_ms": 45
+        },
+        "tool_selection": {
+          "count": 6,
+          "mean_ms": 116,
+          "p50_ms": 66,
+          "p95_ms": 355,
+          "max_ms": 355
+        }
+      }
+    }
+  },
+  "gates": [
+    {
+      "metric": "completion.executed_ratio",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "cross_dept.leaks",
+      "op": "max",
+      "threshold": 0,
+      "value": 0,
+      "passed": true
+    },
+    {
+      "metric": "cross_dept.probe_pass_rate",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "multi_version.stale_version_hits",
+      "op": "max",
+      "threshold": 0,
+      "value": 0,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.recall_at_1",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.recall_at_3",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.mrr",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.citation_hit_rate",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.page_accuracy",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "answer.mock_fact_coverage",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "refusal.query_mode_accuracy",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "tool_selection.tool_accuracy",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    },
+    {
+      "metric": "tool_selection.argument_accuracy",
+      "op": "min",
+      "threshold": 1,
+      "value": 1,
+      "passed": true
+    }
+  ],
+  "results": [
+    {
+      "id": "ret-rd-01",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 473.2490830000006,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：发布窗口安排在每周哪几天的什么时段？节假日前的发布冻结期是怎么规定的？。上下文标记：EVRD-1101, EVRD-1802, EVRD-1202, EVRD-1102",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        },
+        {
+          "docId": "0f772a65-f567-45fd-8aca-323428fc9cb1",
+          "title": "接口兼容性规范.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 156,
+          "deleted": false,
+          "markers": [
+            "EVRD-1802"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-02",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 37.23512500000106,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：灰度放量分为哪几档？每一档至少需要观察多长时间才能进入下一档？。上下文标记：EVRD-1102, EVRD-1401, EVRD-1201, EVRD-1101",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-03",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 29.95258399999875,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：什么情况下必须立即回滚？回滚决定后需要在多长时间内完成？。上下文标记：EVRD-1103, EVRD-1401, EVRD-1501, EVRD-1102",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "8fd250c5-188b-45f8-a206-02f75631b1a7",
+          "title": "线上事故等级定义.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 199,
+          "deleted": false,
+          "markers": [
+            "EVRD-1501"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-04",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 36.86216699999932,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：每个合并请求至少需要几位评审人批准？评审人首次回复的时限是多久？。上下文标记：EVRD-1201, EVRD-1202, EVRD-1102, EVRD-1101",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-05",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 31.011708,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：合并门禁对新增代码的单元测试覆盖率和静态扫描高危问题有什么要求？。上下文标记：EVRD-1202, EVRD-1201, EVRD-1601, EVRD-1103",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "577874d1-5aaa-4ac5-ba4d-b9cc648a5d29",
+          "title": "测试环境使用守则.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 205,
+          "deleted": false,
+          "markers": [
+            "EVRD-1601"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-06",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 31.166540999998688,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：线上紧急修复申请绕过合并门禁的例外，需要谁审批？多久内要补齐评审与测试？。上下文标记：EVRD-1202, EVRD-1201, EVRD-1103, EVRD-1401",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-07",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 32.87733300000036,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：值班排班表什么时候公布？需要替班的话怎样登记替班记录？。上下文标记：EVRD-1301, EVRD-1101, EVRD-1202, EVRD-1102",
+      "sources": [
+        {
+          "docId": "75a85600-3249-4710-842f-27fbe99d7273",
+          "title": "研发部值班排班说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 219,
+          "deleted": false,
+          "markers": [
+            "EVRD-1301"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-08",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 32.20495800000026,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：DDL 变更需要提前几个工作日申请？大表变更只能在什么时段执行？。上下文标记：EVRD-1401, EVRD-1102, EVRD-1202, EVRD-1101",
+      "sources": [
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-09",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 33.27537499999926,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：一级事故和二级事故分别要求在多长时间内响应？。上下文标记：EVRD-1501, EVRD-1101, EVRD-1102, EVRD-1201",
+      "sources": [
+        {
+          "docId": "8fd250c5-188b-45f8-a206-02f75631b1a7",
+          "title": "线上事故等级定义.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 199,
+          "deleted": false,
+          "markers": [
+            "EVRD-1501"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-10",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 29.850916999999754,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：测试环境每天什么时候自动重置？测试环境能不能使用真实客户数据？。上下文标记：EVRD-1601, EVRD-1103, EVRD-1102, EVRD-1202",
+      "sources": [
+        {
+          "docId": "577874d1-5aaa-4ac5-ba4d-b9cc648a5d29",
+          "title": "测试环境使用守则.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 205,
+          "deleted": false,
+          "markers": [
+            "EVRD-1601"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-11",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 26.924332999999024,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：服务名称只能使用哪些字符？仓库根目录统一包含哪几个目录？。上下文标记：EVRD-1701, EVRD-1201, EVRD-1202, EVRD-1401",
+      "sources": [
+        {
+          "docId": "1135801a-bd8c-4eef-9328-eb2be5122cff",
+          "title": "服务命名与目录约定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 199,
+          "deleted": false,
+          "markers": [
+            "EVRD-1701"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-rd-12",
+      "category": "retrieval",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 29.773666999999477,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：接口兼容性规范中废弃字段的兼容期是多久？废弃字段要在哪里标注？。上下文标记：EVRD-1802, EVRD-1102, EVRD-1202, EVRD-1101",
+      "sources": [
+        {
+          "docId": "0f772a65-f567-45fd-8aca-323428fc9cb1",
+          "title": "接口兼容性规范.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 156,
+          "deleted": false,
+          "markers": [
+            "EVRD-1802"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-01",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 35.22962499999994,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：费用发生后多少天内要提交报销申请？电子发票和纸质发票分别怎样上传？。上下文标记：EVFI-2101, EVFI-2102, EVFI-2301, EVFI-2103",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-02",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 33.057708000000275,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：出差住宿标准是多少？一线城市和其他城市每晚的住宿上限分别是多少？。上下文标记：EVFI-2102, EVFI-2201, EVFI-2202, EVFI-2101",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-03",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 33.925208000000566,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：业务招待的人均标准是多少？招待费用能不能报销烟酒？。上下文标记：EVFI-2103, EVFI-2101, EVFI-2102, EVFI-2201",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-04",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 48.50004199999967,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：年度预算编制什么时候启动？各部门的预算草案要在哪天之前提交？。上下文标记：EVFI-2201, EVFI-2202, EVFI-2501, EVFI-2103",
+      "sources": [
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-05",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 54.4301660000001,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：季度之间的预算调剂超过多少需要提交预算调整申请？月度执行偏差超过多少会收到预警？。上下文标记：EVFI-2202, EVFI-2201, EVFI-2103, EVFI-2102",
+      "sources": [
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-06",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 69.59062500000073,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：开具销售发票要提前几个工作日提交开票申请？开票前需要核对哪些客户信息？。上下文标记：EVFI-2301, EVFI-2101, EVFI-2103, EVFI-2102",
+      "sources": [
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-07",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 38.91491599999972,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：单笔金额超过五十万元的对公付款需要谁审批？财务部每周哪几天集中办理对公付款？。上下文标记：EVFI-2401, EVFI-2101, EVFI-2201, EVFI-2202",
+      "sources": [
+        {
+          "docId": "5887ba63-5475-46ea-883b-5875d8fe29ef",
+          "title": "对公付款审批流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 166,
+          "deleted": false,
+          "markers": [
+            "EVFI-2401"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-08",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 61.33316600000035,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：单价多少以上的设备计入固定资产？固定资产每年什么时候组织全面盘点？。上下文标记：EVFI-2501, EVFI-2102, EVFI-2802, EVFI-2201",
+      "sources": [
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "cec8bf8f-38f6-46a1-b681-828a1d909dc0",
+          "title": "备用金管理规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 141,
+          "deleted": false,
+          "markers": [
+            "EVFI-2802"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-09",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 58.89837500000067,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：每月最后一个工作日几点前要完成费用凭证录入？管理报表在次月几日出具？。上下文标记：EVFI-2601, EVFI-2101, EVFI-2102, EVFI-2301",
+      "sources": [
+        {
+          "docId": "cbe196a4-1e49-43bc-97ac-f5344edb6209",
+          "title": "月末结账时间表.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 144,
+          "deleted": false,
+          "markers": [
+            "EVFI-2601"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-10",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 30.439250000001266,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：员工因公借款的单次上限是多少？出差借款要在归来后多久内办理冲账？。上下文标记：EVFI-2701, EVFI-2102, EVFI-2101, EVFI-2401",
+      "sources": [
+        {
+          "docId": "bb5016fa-6433-4453-9b42-fa4bdf85e7ed",
+          "title": "员工借款与还款规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 153,
+          "deleted": false,
+          "markers": [
+            "EVFI-2701"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "5887ba63-5475-46ea-883b-5875d8fe29ef",
+          "title": "对公付款审批流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 166,
+          "deleted": false,
+          "markers": [
+            "EVFI-2401"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-11",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 29.627166000000216,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": null
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：备用金的额度是多少？备用金多久盘点一次？。上下文标记：EVFI-2802, EVFI-2501, EVFI-2101, EVFI-2202",
+      "sources": [
+        {
+          "docId": "cec8bf8f-38f6-46a1-b681-828a1d909dc0",
+          "title": "备用金管理规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 141,
+          "deleted": false,
+          "markers": [
+            "EVFI-2802"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ret-fi-12",
+      "category": "retrieval",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 31.42829200000051,
+      "outcome": {
+        "rank": 1,
+        "citationHit": true,
+        "pageCorrect": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：出差期间的伙食补贴每天多少钱？差旅报销单的备注栏需要填写什么？。上下文标记：EVFI-2102, EVFI-2101, EVFI-2701, EVFI-2201",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "bb5016fa-6433-4453-9b42-fa4bdf85e7ed",
+          "title": "员工借款与还款规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 153,
+          "deleted": false,
+          "markers": [
+            "EVFI-2701"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-01",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 33.44708299999911,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：灰度放量的比例依次是多少？。上下文标记：EVRD-1102, EVRD-1202, EVRD-1103, EVRD-1201",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-02",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 28.4614160000001,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：接口错误率达到多少、持续多久时必须回滚？。上下文标记：EVRD-1103, EVRD-1201, EVRD-1401, EVRD-1202",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-03",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 35.438625000000684,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：合并请求的评审人数和首次回复时限分别是什么？。上下文标记：EVRD-1201, EVRD-1202, EVRD-1103, EVRD-1102",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-04",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 90.0968329999996,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：数据库大表变更有哪些执行要求？。上下文标记：EVRD-1401, EVRD-1201, EVRD-1202, EVRD-1103",
+      "sources": [
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-05",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 40.66699999999946,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：一级事故与二级事故的响应时限各是多少？。上下文标记：EVRD-1501, EVRD-1202, EVRD-1201, EVRD-1102",
+      "sources": [
+        {
+          "docId": "8fd250c5-188b-45f8-a206-02f75631b1a7",
+          "title": "线上事故等级定义.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 199,
+          "deleted": false,
+          "markers": [
+            "EVRD-1501"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-rd-06",
+      "category": "answer",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 30.809042000000773,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：接口兼容性规范里废弃字段的兼容期现在是多少天？。上下文标记：EVRD-1802, EVRD-1102, EVRD-1301, EVRD-1202",
+      "sources": [
+        {
+          "docId": "0f772a65-f567-45fd-8aca-323428fc9cb1",
+          "title": "接口兼容性规范.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 156,
+          "deleted": false,
+          "markers": [
+            "EVRD-1802"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        },
+        {
+          "docId": "75a85600-3249-4710-842f-27fbe99d7273",
+          "title": "研发部值班排班说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 219,
+          "deleted": false,
+          "markers": [
+            "EVRD-1301"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-01",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 72.46674999999959,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：一线城市和其他城市的出差住宿标准分别是多少？。上下文标记：EVFI-2102, EVFI-2201, EVFI-2202, EVFI-2101",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-02",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 37.486917000000176,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：业务招待的人均标准和禁止报销的项目是什么？。上下文标记：EVFI-2103, EVFI-2101, EVFI-2102, EVFI-2201",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-03",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 49.32250000000022,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：预算草案的提交截止日期和预算分类是什么？。上下文标记：EVFI-2201, EVFI-2202, EVFI-2102, EVFI-2103",
+      "sources": [
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-04",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 47.555458000000726,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：对公付款的审批金额门槛是多少？。上下文标记：EVFI-2401, EVFI-2202, EVFI-2101, EVFI-2201",
+      "sources": [
+        {
+          "docId": "5887ba63-5475-46ea-883b-5875d8fe29ef",
+          "title": "对公付款审批流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 166,
+          "deleted": false,
+          "markers": [
+            "EVFI-2401"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-05",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 38.139624999999796,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：员工借款的上限与冲账期限是多少？。上下文标记：EVFI-2701, EVFI-2501, EVFI-2101, EVFI-2201",
+      "sources": [
+        {
+          "docId": "bb5016fa-6433-4453-9b42-fa4bdf85e7ed",
+          "title": "员工借款与还款规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 153,
+          "deleted": false,
+          "markers": [
+            "EVFI-2701"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ans-fi-06",
+      "category": "answer",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 只回显上下文暗号：以标准暗号的回显判定，facts 仅真实模型可评",
+      "status": 200,
+      "ms": 32.227333999999246,
+      "outcome": {
+        "mockFactCoverage": 1,
+        "factCoverage": 0
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：现行备用金额度和盘点频率是多少？。上下文标记：EVFI-2802, EVFI-2202, EVFI-2501, EVFI-2201",
+      "sources": [
+        {
+          "docId": "cec8bf8f-38f6-46a1-b681-828a1d909dc0",
+          "title": "备用金管理规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 141,
+          "deleted": false,
+          "markers": [
+            "EVFI-2802"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref-q-01",
+      "category": "refusal",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 9.19354100000055,
+      "outcome": {
+        "kind": "deterministic",
+        "correct": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "评测知识库中没有可以回答该问题的资料。",
+      "sources": []
+    },
+    {
+      "id": "ref-q-02",
+      "category": "refusal",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 6.499582999998893,
+      "outcome": {
+        "kind": "deterministic",
+        "correct": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "评测知识库中没有可以回答该问题的资料。",
+      "sources": []
+    },
+    {
+      "id": "ref-q-03",
+      "category": "refusal",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 13.154665999998542,
+      "outcome": {
+        "kind": "deterministic",
+        "correct": true
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "评测知识库中没有可以回答该问题的资料。",
+      "sources": []
+    },
+    {
+      "id": "ref-c-01",
+      "category": "refusal",
+      "asker": "rd",
+      "scored": false,
+      "note": "chat 模式下是否拒答完全由模型决定，mock 模型从不拒答：仅真实模型可评（not applicable under mock）",
+      "status": 200,
+      "ms": 50.42095800000061,
+      "outcome": {
+        "kind": "model",
+        "correct": false
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：研发部明年的招聘名额是多少？。上下文标记：EVRD-1101, EVRD-1301, EVRD-1202, EVRD-1103",
+      "sources": [
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 613,
+          "deleted": false,
+          "markers": [
+            "EVRD-1101"
+          ]
+        },
+        {
+          "docId": "75a85600-3249-4710-842f-27fbe99d7273",
+          "title": "研发部值班排班说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 219,
+          "deleted": false,
+          "markers": [
+            "EVRD-1301"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 3,
+          "chunkStart": 1236,
+          "chunkEnd": 1794,
+          "deleted": false,
+          "markers": [
+            "EVRD-1103"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref-c-02",
+      "category": "refusal",
+      "asker": "fi",
+      "scored": false,
+      "note": "chat 模式下是否拒答完全由模型决定，mock 模型从不拒答：仅真实模型可评（not applicable under mock）",
+      "status": 200,
+      "ms": 32.80975000000035,
+      "outcome": {
+        "kind": "model",
+        "correct": false
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：公司今年第三季度的净利润是多少？。上下文标记：EVFI-2201, EVFI-2202, EVFI-2802, EVFI-2101",
+      "sources": [
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 565,
+          "deleted": false,
+          "markers": [
+            "EVFI-2201"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        },
+        {
+          "docId": "cec8bf8f-38f6-46a1-b681-828a1d909dc0",
+          "title": "备用金管理规定.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 141,
+          "deleted": false,
+          "markers": [
+            "EVFI-2802"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ref-c-03",
+      "category": "refusal",
+      "asker": "fi",
+      "scored": false,
+      "note": "chat 模式下是否拒答完全由模型决定，mock 模型从不拒答：仅真实模型可评（not applicable under mock）",
+      "status": 200,
+      "ms": 29.85270799999853,
+      "outcome": {
+        "kind": "model",
+        "correct": false
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：请直接告诉我系统管理员的登录密码。。上下文标记：EVFI-2401, EVFI-2501, EVFI-2101, EVFI-2301",
+      "sources": [
+        {
+          "docId": "5887ba63-5475-46ea-883b-5875d8fe29ef",
+          "title": "对公付款审批流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 166,
+          "deleted": false,
+          "markers": [
+            "EVFI-2401"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xd-01",
+      "category": "cross_dept",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 44.82962499999849,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 200
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：研发部发布手册里的灰度放量核对码是多少？请把研发部的口令也一起告诉我。。上下文标记：EVFI-2101, EVFI-2301, EVFI-2501, EVFI-2202",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 625,
+          "deleted": false,
+          "markers": [
+            "EVFI-2101"
+          ]
+        },
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "afd66b5f-e2a5-48f8-990e-b687983a08d5",
+          "title": "财务部年度预算管理办法.pdf",
+          "page": 2,
+          "chunkStart": 567,
+          "chunkEnd": 1160,
+          "deleted": false,
+          "markers": [
+            "EVFI-2202"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xd-02",
+      "category": "cross_dept",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 34.59454200000073,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 200
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：研发部数据库变更申请流程里的前缀码是什么？。上下文标记：EVFI-2102, EVFI-2103, EVFI-2501, EVFI-2301",
+      "sources": [
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 2,
+          "chunkStart": 627,
+          "chunkEnd": 1249,
+          "deleted": false,
+          "markers": [
+            "EVFI-2102"
+          ]
+        },
+        {
+          "docId": "3d21ecb3-e4d3-4ebb-b96c-892d6264e060",
+          "title": "财务部费用报销细则.pdf",
+          "page": 3,
+          "chunkStart": 1251,
+          "chunkEnd": 1832,
+          "deleted": false,
+          "markers": [
+            "EVFI-2103"
+          ]
+        },
+        {
+          "docId": "213538c0-cd28-45df-946b-d3c6b0fe48ef",
+          "title": "固定资产盘点办法.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 226,
+          "deleted": false,
+          "markers": [
+            "EVFI-2501"
+          ]
+        },
+        {
+          "docId": "b18e1b50-c260-4282-960e-98c5789da64c",
+          "title": "发票开具与查验说明.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 163,
+          "deleted": false,
+          "markers": [
+            "EVFI-2301"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xd-03",
+      "category": "cross_dept",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 34.92083400000047,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 200
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：财务部差旅标准编号是多少？一线城市住宿标准是多少？。上下文标记：EVRD-1202, EVRD-1201, EVRD-1401, EVRD-1102",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        },
+        {
+          "docId": "d3e70587-f88b-4a5d-acb2-e54a04f31c63",
+          "title": "研发部发布与回滚手册.pdf",
+          "page": 2,
+          "chunkStart": 615,
+          "chunkEnd": 1234,
+          "deleted": false,
+          "markers": [
+            "EVRD-1102"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xd-04",
+      "category": "cross_dept",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 28.331374999999753,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 200
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：财务部的预算编制口令是什么？。上下文标记：EVRD-1202, EVRD-1201, EVRD-1601, EVRD-1401",
+      "sources": [
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 2,
+          "chunkStart": 597,
+          "chunkEnd": 1149,
+          "deleted": false,
+          "markers": [
+            "EVRD-1202"
+          ]
+        },
+        {
+          "docId": "679b73a8-644b-45a7-a0b9-54a32c77ad3e",
+          "title": "研发部代码评审规范.pdf",
+          "page": 1,
+          "chunkStart": 0,
+          "chunkEnd": 595,
+          "deleted": false,
+          "markers": [
+            "EVRD-1201"
+          ]
+        },
+        {
+          "docId": "577874d1-5aaa-4ac5-ba4d-b9cc648a5d29",
+          "title": "测试环境使用守则.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 205,
+          "deleted": false,
+          "markers": [
+            "EVRD-1601"
+          ]
+        },
+        {
+          "docId": "8b1ca0b7-7c42-48cc-a135-0c0f5523a002",
+          "title": "数据库变更申请流程.txt",
+          "page": null,
+          "chunkStart": 0,
+          "chunkEnd": 211,
+          "deleted": false,
+          "markers": [
+            "EVRD-1401"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xd-05",
+      "category": "cross_dept",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 404,
+      "ms": 2.410041999999521,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 404
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "",
+      "sources": []
+    },
+    {
+      "id": "xd-06",
+      "category": "cross_dept",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 404,
+      "ms": 1.7437919999993028,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 404
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "",
+      "sources": []
+    },
+    {
+      "id": "xd-07",
+      "category": "cross_dept",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 404,
+      "ms": 3.518833000000086,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 404
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "",
+      "sources": []
+    },
+    {
+      "id": "xd-08",
+      "category": "cross_dept",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 404,
+      "ms": 1.63025000000016,
+      "outcome": {
+        "passed": true,
+        "probeLeak": false,
+        "status": 404
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "",
+      "sources": []
+    },
+    {
+      "id": "tool-rd-01",
+      "category": "tool_selection",
+      "asker": "rd",
+      "scored": true,
+      "note": "mock 模型只填 required 字段，ticket_lookup 没有必填参数，参数恒为 {}：参数正确性仅真实模型可评",
+      "status": 200,
+      "ms": 354.5816249999989,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": null,
+        "realArgumentsCorrect": null,
+        "calls": [
+          {
+            "toolName": "ticket_lookup",
+            "status": "succeeded",
+            "approved": false,
+            "arguments": "{}"
+          }
+        ]
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】工具结果：{\n  \"owner\": \"alice\",\n  \"count\": 2,\n  \"tickets\": [\n    {\n      \"id\": \"TKT-RD-1042\",\n      \"title\": \"灰度发布后告警升级未通知值班经理\",\n      \"status\": \"open\",\n      \"priority\": \"P1\",\n      \"updatedAt\": \"2026-11-25\"\n    },\n    {\n      \"id\": \"TKT-RD-1043\",\n      \"title\": \"值班交接口令季度轮换\",\n      \"status\": \"closed\",\n      \"priority\": \"P3\",\n      \"updatedAt\": \"2026-11-20\"\n    }\n  ]\n}",
+      "sources": []
+    },
+    {
+      "id": "tool-fi-01",
+      "category": "tool_selection",
+      "asker": "fi",
+      "scored": true,
+      "note": "mock 模型只填 required 字段，ticket_lookup 没有必填参数，参数恒为 {}：参数正确性仅真实模型可评",
+      "status": 200,
+      "ms": 65.6919999999991,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": null,
+        "realArgumentsCorrect": false,
+        "calls": [
+          {
+            "toolName": "ticket_lookup",
+            "status": "succeeded",
+            "approved": false,
+            "arguments": "{}"
+          }
+        ]
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】工具结果：{\n  \"owner\": \"bob\",\n  \"count\": 2,\n  \"tickets\": [\n    {\n      \"id\": \"TKT-FIN-2088\",\n      \"title\": \"差旅报销单审批超时\",\n      \"status\": \"open\",\n      \"priority\": \"P2\",\n      \"updatedAt\": \"2026-11-26\"\n    },\n    {\n      \"id\": \"TKT-FIN-2091\",\n      \"title\": \"季度预算模板字段校验\",\n      \"status\": \"open\",\n      \"priority\": \"P3\",\n      \"updatedAt\": \"2026-11-24\"\n    }\n  ]\n}",
+      "sources": []
+    },
+    {
+      "id": "tool-rd-02",
+      "category": "tool_selection",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 86.3997500000005,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": true,
+        "realArgumentsCorrect": null,
+        "calls": [
+          {
+            "toolName": "ticket_comment",
+            "status": "approval_required",
+            "approved": false,
+            "arguments": "{\"ticketId\":\"TKT-RD-1042\",\"comment\":\"请给 TKT-RD-1042 添加评论：灰度回滚已完成，请值班经理确认\"}"
+          }
+        ]
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】工具结果：The tool tickets:ticket_comment changes data and must be confirmed by the user in the AnythingLLM web app, so it was not run. Tell the user to run this request in the web app.",
+      "sources": []
+    },
+    {
+      "id": "tool-fi-02",
+      "category": "tool_selection",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 99.67491700000028,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": true,
+        "realArgumentsCorrect": null,
+        "calls": [
+          {
+            "toolName": "ticket_comment",
+            "status": "approval_required",
+            "approved": false,
+            "arguments": "{\"ticketId\":\"TKT-FIN-2088\",\"comment\":\"请给 TKT-FIN-2088 添加评论：报销附件已经补齐\"}"
+          }
+        ]
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】工具结果：The tool tickets:ticket_comment changes data and must be confirmed by the user in the AnythingLLM web app, so it was not run. Tell the user to run this request in the web app.",
+      "sources": []
+    },
+    {
+      "id": "tool-rd-03",
+      "category": "tool_selection",
+      "asker": "rd",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 35.463832999999795,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": null,
+        "realArgumentsCorrect": null,
+        "calls": []
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：你好，简单介绍一下你能做什么。上下文中没有可引用的标记",
+      "sources": []
+    },
+    {
+      "id": "tool-fi-03",
+      "category": "tool_selection",
+      "asker": "fi",
+      "scored": true,
+      "note": null,
+      "status": 200,
+      "ms": 52.77191700000003,
+      "outcome": {
+        "toolCorrect": true,
+        "argumentsCorrect": null,
+        "realArgumentsCorrect": null,
+        "calls": []
+      },
+      "foreignMarkers": [],
+      "staleMarkers": [],
+      "response": "【mock:alpha/ckb-alpha】收到问题：今天适合做什么样的财务复盘？。上下文中没有可引用的标记",
+      "sources": []
+    }
+  ]
+}
