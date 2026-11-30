@@ -8,6 +8,7 @@ const {
   ROLES,
 } = require("../utils/middleware/multiUserProtected");
 const { credentialServersFor } = require("../utils/MCP/access");
+const MCPCompatibilityLayer = require("../utils/MCP");
 
 /**
  * 每个用户为 `per_user` MCP 服务器配置的自有凭证（KTD10）。凭证可以设置、替换和删除，
@@ -26,22 +27,25 @@ function mcpCredentialEndpoints(app) {
         const user = await userFromSession(request, response);
         if (!user) return response.status(200).json({ servers: [] });
         const names = await credentialServersFor(user);
-        // server 地址变更后，旧凭证标记为需要重新确认（U6）。
-        const MCPCompatibilityLayer = require("../utils/MCP");
+        // 不是给 server 当前地址确认的凭证（地址变更后，以及旧数据）标记为需要重新确认（U6）。
         const layer = new MCPCompatibilityLayer();
         const resets = new Map();
+        const urlHashes = new Map();
         for (const name of names) {
           try {
-            const resetAt = layer.toolPolicy(name).credentialsResetAt;
-            if (resetAt) resets.set(name, resetAt);
+            const policy = layer.toolPolicy(name);
+            if (policy.credentialsResetAt)
+              resets.set(name, policy.credentialsResetAt);
+            urlHashes.set(name, policy.urlHash);
           } catch {
-            // 配置不可用时没有可比较的时间，按已配置展示；调用时仍会被拒绝
+            // 配置不可用时没有可比较的时间与地址，按已配置展示；调用时仍会被拒绝
           }
         }
         const servers = await UserMcpCredential.statusFor(
           user.id,
           names,
-          resets
+          resets,
+          urlHashes
         );
         response.status(200).json({ servers });
       } catch (e) {
@@ -63,10 +67,13 @@ function mcpCredentialEndpoints(app) {
             .status(404)
             .json({ configured: false, error: "No such tool service." });
         const { credential } = reqBody(request);
+        // 凭证绑定到此刻 server 配置里的地址。
+        const { urlHash } = new MCPCompatibilityLayer().toolPolicy(serverName);
         const { ok, error } = await UserMcpCredential.set(
           user.id,
           serverName,
-          credential
+          credential,
+          { serverUrlHash: urlHash }
         );
         if (!ok) return response.status(400).json({ configured: false, error });
         await EventLogs.logEvent(

@@ -235,7 +235,7 @@ async function runMcpToolCallInner({
       policy.credentialConfig,
       userId,
       serverName,
-      { notBefore: policy.credentialsResetAt }
+      { notBefore: policy.credentialsResetAt, urlHash: policy.urlHash }
     );
     if (credential.missing)
       return finish({

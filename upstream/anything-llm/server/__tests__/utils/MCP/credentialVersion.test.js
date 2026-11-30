@@ -1,7 +1,7 @@
 /* eslint-env jest */
-// S1：MCP server 的地址变更之后，员工此前保存的凭证是给旧地址的，需要重新确认。
-// 发现（tools/list）与执行（tools/call）按同一套凭证版本策略处理：早于地址变更时间保存的凭证
-// 既不随 tools/list 也不随 tools/call 发给新地址，员工重新保存之后恢复。
+// S1：员工的工具凭证绑定到确认它时 MCP server 的地址。发现（tools/list）与执行（tools/call）
+// 按同一套规则处理：不是给当前地址确认的凭证（地址变更之前保存的、手工改配置文件后的、
+// 没有地址的旧数据）既不随 tools/list 也不随 tools/call 发出，员工重新保存之后恢复。
 //
 // 这里不 mock 版本判断本身：进程内的 streamable MCP server（旧地址 A、新地址 B）、真实的共享
 // MCP client、真实的 UserMcpCredential（内存版 prisma）和真实的 saveServer 一起运行。
@@ -262,15 +262,6 @@ const callsOf = (server) =>
 const rowOf = (userId) =>
   mockDb.rows.find((r) => r.userId === userId && r.serverName === "tickets");
 
-/** agedMs：把保存时间改到过去，表示"早在地址变更之前就保存了"。 */
-async function saveCredential(userId, secret, { agedMs = 0 } = {}) {
-  expect(await UserMcpCredential.set(userId, "tickets", secret)).toEqual({
-    ok: true,
-    error: null,
-  });
-  if (agedMs) rowOf(userId).lastUpdatedAt = new Date(Date.now() - agedMs);
-}
-
 describe("MCP credentials after the server address changed (S1)", () => {
   const MINUTE = 60_000;
   let storageDir;
@@ -286,6 +277,27 @@ describe("MCP credentials after the server address changed (S1)", () => {
     expect(
       await layer.saveServer("tickets", serverConfig(url), { create: false })
     ).toMatchObject({ success: true, running: true });
+
+  const editAddress = (url) =>
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({ mcpServers: { tickets: serverConfig(url) } })
+    );
+
+  /**
+   * 与真实端点一样，凭证绑定到保存时配置里的地址（serverUrlHash 可以显式指定）。
+   * agedMs：把保存时间改到过去，表示"早在地址变更之前就保存了"。
+   */
+  async function saveCredential(
+    userId,
+    secret,
+    { agedMs = 0, serverUrlHash = layer.toolPolicy("tickets").urlHash } = {}
+  ) {
+    expect(
+      await UserMcpCredential.set(userId, "tickets", secret, { serverUrlHash })
+    ).toEqual({ ok: true, error: null });
+    if (agedMs) rowOf(userId).lastUpdatedAt = new Date(Date.now() - agedMs);
+  }
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -484,7 +496,7 @@ describe("MCP credentials after the server address changed (S1)", () => {
     const opened = deferred();
     mockDb.gate = { entered: entered.resolve, opened: opened.promise };
 
-    // 发现已经取得旧地址的 client 和配置快照，停在读取凭证处。
+    // 发现已经取得旧地址的 client，停在读取凭证处。
     const pending = loadTools(layer, ALICE);
     await entered.promise;
     await moveServer(newAddress.url);
@@ -539,5 +551,101 @@ describe("MCP credentials after the server address changed (S1)", () => {
     expect(await whoami(fns)).toBe(
       `caller=${fingerprint("Bearer alice-old-secret")}`
     );
+  });
+
+  it("catches an address changed by hand-editing the config file and reloading, which stamps no reset time", async () => {
+    await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+    const before = await loadTools(layer, ALICE);
+    expect(await whoami(before)).toBe(
+      `caller=${fingerprint("Bearer alice-old-secret")}`
+    );
+
+    // 运维手工改配置文件再点"刷新"：不经过 saveServer，不会盖章。
+    editAddress(newAddress.url);
+    await layer.reloadMCPServers();
+    expect(layer.toolPolicy("tickets").credentialsResetAt).toBeNull();
+
+    const fns = await loadTools(layer, ALICE);
+    expect(fns).not.toBeNull();
+    expect(listsOf(newAddress)).toEqual([
+      { userId: String(ALICE), auth: null },
+    ]);
+    expect(await whoami(fns)).toMatch(/must be confirmed again/);
+    expect(callsOf(newAddress)).toEqual([]);
+    expect(JSON.stringify(newAddress.received)).not.toContain(
+      "alice-old-secret"
+    );
+
+    // 凭证是给原来的地址确认的：改回去之后无需重新确认。
+    editAddress(oldAddress.url);
+    await layer.reloadMCPServers();
+    oldAddress.received.splice(0);
+    const restored = await loadTools(layer, ALICE);
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: "Bearer alice-old-secret" },
+    ]);
+    expect(await whoami(restored)).toBe(
+      `caller=${fingerprint("Bearer alice-old-secret")}`
+    );
+  });
+
+  it("asks once for data saved before address binding existed, and recovers when it is saved again", async () => {
+    await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+    rowOf(ALICE).serverUrlHash = null; // 迁移前写入的行没有地址
+    const fns = await loadTools(layer, ALICE);
+
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: null },
+    ]);
+    expect(await whoami(fns)).toMatch(/must be confirmed again/);
+    expect(callsOf(oldAddress)).toEqual([]);
+
+    await saveCredential(ALICE, "alice-old-secret");
+    oldAddress.received.splice(0);
+    const again = await loadTools(layer, ALICE);
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: "Bearer alice-old-secret" },
+    ]);
+    expect(await whoami(again)).toBe(
+      `caller=${fingerprint("Bearer alice-old-secret")}`
+    );
+  });
+
+  it("sends no credential through a client that did not record its address", async () => {
+    await saveCredential(ALICE, "alice-old-secret");
+    expect(layer.mcps.tickets.ckbUrlHash).toBe(
+      MCPHypervisor.serverUrlHashOf({ url: oldAddress.url })
+    );
+    layer.mcps.tickets.ckbUrlHash = undefined;
+
+    expect(await loadTools(layer, ALICE)).not.toBeNull();
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: null },
+    ]);
+  });
+
+  it("an explicit reset time still invalidates credentials at an unchanged address", async () => {
+    await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+    const reset = await layer.saveServer(
+      "tickets",
+      serverConfig(oldAddress.url, {
+        credentialsResetAt: new Date().toISOString(),
+      }),
+      { create: false }
+    );
+    expect(reset).toMatchObject({ success: true, running: true });
+
+    const fns = await loadTools(layer, ALICE);
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: null },
+    ]);
+    expect(await whoami(fns)).toMatch(/must be confirmed again/);
+
+    await saveCredential(ALICE, "alice-old-secret");
+    oldAddress.received.splice(0);
+    expect(await loadTools(layer, ALICE)).not.toBeNull();
+    expect(listsOf(oldAddress)).toEqual([
+      { userId: String(ALICE), auth: "Bearer alice-old-secret" },
+    ]);
   });
 });
