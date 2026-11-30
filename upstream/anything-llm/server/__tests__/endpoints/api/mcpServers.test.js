@@ -33,6 +33,57 @@ jest.mock("../../../models/apiKeys", () => ({
     touchLastUsed: jest.fn(),
   },
 }));
+// deleteServer() 在真正删除前会先删该 server 保存的员工凭证
+// （models/userMcpCredential.js 的 removeForServer，U6/tools-14），这里不桩掉
+// models/userMcpCredential，走真实的 prisma.user_mcp_credentials.deleteMany。
+// 干净环境里没有已迁移的 SQLite 库，这张表不存在：第一次用到这个懒加载的 mock
+// 时，对真实 schema 跑一次 prisma migrate deploy 到临时库，之后都连这个临时库
+// （与 __tests__/utils/boot/instanceLease.test.js、
+// __tests__/utils/prisma/sqliteBusyRetry.test.js 已经在用的手法一致）。
+jest.mock("../../../utils/prisma", () => {
+  const fs = require("fs");
+  const os = require("os");
+  const path = require("path");
+  const { spawnSync } = require("child_process");
+  const SERVER_DIR = path.resolve(__dirname, "../../..");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-servers-test-db-"));
+  fs.cpSync(path.join(SERVER_DIR, "prisma"), path.join(dir, "prisma"), {
+    recursive: true,
+  });
+  const schema = path.join(dir, "prisma", "schema.prisma");
+  fs.writeFileSync(
+    schema,
+    fs
+      .readFileSync(schema, "utf8")
+      .replace(
+        "file:../storage/anythingllm.db",
+        `file:${path.join(dir, "test.db")}`
+      )
+  );
+  const migrate = spawnSync(
+    process.execPath,
+    [
+      require.resolve("prisma/build/index.js"),
+      "migrate",
+      "deploy",
+      "--schema",
+      schema,
+    ],
+    { cwd: SERVER_DIR, encoding: "utf8", timeout: 60_000 }
+  );
+  if (migrate.status !== 0)
+    throw new Error(`migrate deploy failed: ${migrate.stderr}`);
+  const { PrismaClient } = require("@prisma/client");
+  const {
+    installSqliteBusyRetry,
+  } = require("../../../utils/prisma/sqliteBusyRetry");
+  const client = new PrismaClient({
+    datasources: { db: { url: `file:${path.join(dir, "test.db")}` } },
+  });
+  installSqliteBusyRetry(client);
+  client.__testDbDir = dir;
+  return client;
+});
 
 const MCPHypervisor = require("../../../utils/MCP/hypervisor");
 const MCPCompatibilityLayer = require("../../../utils/MCP");
@@ -90,6 +141,12 @@ describe("Developer API /v1/mcp-servers", () => {
   let storageDir;
   let apiServer;
   let baseUrl;
+
+  afterAll(async () => {
+    const prisma = require("../../../utils/prisma");
+    await prisma.$disconnect();
+    fs.rmSync(prisma.__testDbDir, { recursive: true, force: true });
+  });
 
   const configPath = () =>
     path.join(storageDir, "plugins", "anythingllm_mcp_servers.json");
