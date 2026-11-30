@@ -387,9 +387,7 @@ describe("MCP credentials after the server address changed (S1)", () => {
     await moveServer(newAddress.url);
     const text = await whoami(fns);
 
-    expect(text).toMatch(
-      /must be confirmed again because the server address changed/
-    );
+    expect(text).toMatch(/must be confirmed again/);
     expect(callsOf(newAddress)).toEqual([]);
     expect(callsOf(oldAddress)).toEqual([]);
     expect(ToolCallLog.record).toHaveBeenLastCalledWith(
@@ -706,9 +704,7 @@ describe("MCP credentials after the server address changed (S1)", () => {
       expect(JSON.stringify(newAddress.received)).not.toContain(
         "alice-old-secret"
       );
-      expect(text).toMatch(
-        /must be confirmed again because the server address changed/
-      );
+      expect(text).toMatch(/must be confirmed again/);
       expect(aibitat.requestToolApproval).toHaveBeenCalledTimes(1);
       expect(ToolCallLog.record).toHaveBeenLastCalledWith(
         expect.objectContaining({

@@ -258,13 +258,13 @@ async function runMcpToolCallInner({
       return {
         status: "credential_missing",
         error: credential.needsReconfirm
-          ? `The credential for ${serverName} must be confirmed again because the server address changed.`
+          ? `The credential for ${serverName} must be confirmed again.`
           : `No credential for ${serverName} is configured.`,
         reasonCode: credential.needsReconfirm
           ? "credential_needs_reconfirm"
           : null,
         text: credential.needsReconfirm
-          ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again because the server address changed. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
+          ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
           : `The tool ${label} needs the user's own credential for ${serverName}, which is not configured. Tell the user to add it in their account settings (Tool credentials) and then try again.`,
       };
     return null;

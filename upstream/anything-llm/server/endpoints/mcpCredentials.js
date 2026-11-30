@@ -18,7 +18,9 @@ function mcpCredentialEndpoints(app) {
   if (!app) return;
 
   // 用户可以为其持有凭证的服务器（在用户某个工作区中被允许的 per_user 服务器），
-  // 以及是否已配置凭证。
+  // 以及是否已配置凭证。unavailable 为 true 表示这个服务的 MCP 配置此刻不可用、它的调用会被
+  // 拒绝：此时 configured 与 needsReconfirm 只描述已保存的凭证（后者无从比较，为 false），
+  // 界面不应把它显示为可用。
   app.get(
     "/mcp-credentials",
     [validatedRequest, flexUserRoleValid([ROLES.all])],
@@ -31,6 +33,7 @@ function mcpCredentialEndpoints(app) {
         const layer = new MCPCompatibilityLayer();
         const resets = new Map();
         const urlHashes = new Map();
+        const unavailable = new Set();
         for (const name of names) {
           try {
             const policy = layer.toolPolicy(name);
@@ -38,15 +41,20 @@ function mcpCredentialEndpoints(app) {
               resets.set(name, policy.credentialsResetAt);
             urlHashes.set(name, policy.urlHash);
           } catch {
-            // 配置不可用时没有可比较的时间与地址，按已配置展示；调用时仍会被拒绝
+            // 与调用路径一致：toolPolicy 抛出，这个服务的调用就会被 mcp_config_unavailable 拒绝。
+            unavailable.add(name);
           }
         }
-        const servers = await UserMcpCredential.statusFor(
+        const statuses = await UserMcpCredential.statusFor(
           user.id,
           names,
           resets,
           urlHashes
         );
+        const servers = statuses.map((status) => ({
+          ...status,
+          unavailable: unavailable.has(status.serverName),
+        }));
         response.status(200).json({ servers });
       } catch (e) {
         console.error(e.message, e);
