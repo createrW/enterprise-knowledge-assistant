@@ -48,3 +48,10 @@ services/mock-mcp/node_modules/
 
 # 宿主端设计插件（impeccable）的 hook 缓存，不属于项目
 .impeccable/
+
+# 评测 mock 自测每次现生成的密钥与 .env（eval/selftest/run.sh 生成，结束时删除）
+eval/selftest/.generated/
+
+# 评测语料生成脚本在宿主机直接执行（如 python3 -m py_compile）时产生的字节码缓存；
+# 正式生成流程在 ckb/devbox:node24 一次性容器内运行，不会在工作区留下这个目录
+eval/datasets/v1/__pycache__/

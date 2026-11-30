@@ -1,0 +1,96 @@
+# 评测 mock 自测的一次性应用栈（由 eval/selftest/run.sh 驱动，用完即 down -v）。
+# 独立的 compose 项目 ckb-eval-selftest：容器、网络、卷都带这个前缀，与共享的 ckb 项目（ckb-net、ckb_*）互不相干。
+# 只复用已构建好的镜像，不构建；不做 bind mount（Colima VM 不一定挂载本 worktree）：入口脚本与 .env 由 run.sh
+# 在容器创建后、启动前用 docker cp 拷入。服务定义参照 env/compose.app.yml（只读参考）。
+# 只有 anythingllm 向主机发布一个端口，绑定 127.0.0.1，避开共享栈的 13000-13009。
+name: ckb-eval-selftest
+
+services:
+  anythingllm:
+    image: ckb/anythingllm:local
+    user: "501:501"
+    entrypoint: ["/bin/bash", "/app/ckb/entrypoint.sh"]
+    init: true
+    stop_grace_period: 45s
+    mem_limit: 2g
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      STORAGE_DIR: /app/server/storage
+      LOG_FORMAT: json
+      METRICS_PORT: "9464"
+      METRICS_TOKEN: ${EVAL_METRICS_TOKEN:?由 eval/selftest/run.sh 生成}
+      TRUST_PROXY: "1"
+      CORS_ALLOWED_ORIGINS: ""
+    volumes:
+      - app_storage:/app/server/storage
+    ports:
+      - "127.0.0.1:${EVAL_SELFTEST_PORT:-13190}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/ready').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+      start_period: 60s
+    depends_on:
+      mock-llm-a:
+        condition: service_healthy
+      mock-llm-b:
+        condition: service_healthy
+      mock-mcp:
+        condition: service_healthy
+
+  mock-llm-a:
+    image: ckb/mock-llm:local
+    environment:
+      MOCK_INSTANCE: alpha
+      MOCK_MODELS: ckb-alpha
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${EVAL_MOCK_TEST_TOKEN:?由 eval/selftest/run.sh 生成}
+    init: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck: &mock-llm-health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  mock-llm-b:
+    image: ckb/mock-llm:local
+    environment:
+      MOCK_INSTANCE: beta
+      MOCK_MODELS: ckb-beta
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${EVAL_MOCK_TEST_TOKEN:?由 eval/selftest/run.sh 生成}
+    init: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck: *mock-llm-health
+
+  mock-mcp:
+    image: ckb/mock-mcp:local
+    environment:
+      MOCK_TEST_TOKEN: ${EVAL_MOCK_TEST_TOKEN:?由 eval/selftest/run.sh 生成}
+      # 评测员工的工单凭证：研发部员工对应 mock 数据中的 alice，财务部员工对应 bob
+      MOCK_MCP_CREDENTIALS: '{"${EVAL_MCP_TOKEN_RD:?由 eval/selftest/run.sh 生成}":"alice","${EVAL_MCP_TOKEN_FI:?由 eval/selftest/run.sh 生成}":"bob"}'
+      MOCK_MCP_ENABLE_WRITE: "1"
+    init: true
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  app_storage:

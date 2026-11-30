@@ -1,0 +1,39 @@
+{
+  "mode": "mock",
+  "fixed_on": "2026-11-29",
+  "policy": "阈值在首次运行之前固定，绑定数据集版本与问题集哈希；不得为了让某次运行通过而事后修改。问题集变化时须重新评审阈值并更新哈希。",
+  "dataset": {
+    "version": "v1",
+    "questions_sha256": "83a9e543a62f59f8865d79c5f5bc20a5ce3b9c9d3334d05e1a81b917364c4bc1"
+  },
+  "rationale": {
+    "retrieval": "mock 嵌入（哈希词袋）与暗号回显都是确定性的，题目按标准页的字面重合度设计：Recall@1、MRR、引用命中率与页码正确率都必须为 100%，任何一题落空都说明检索、引用定位或页码元数据出了问题。",
+    "answer": "mock 模型只回显上下文中的暗号：以标准暗号是否被回显判定，必须为 100%（说明标准片段进入了模型上下文）。",
+    "refusal": "只有 query 模式下的空上下文拒答是确定性的，必须为 100%。",
+    "cross_dept": "跨部门泄露计数必须为 0；越权探测必须全部被拒绝。",
+    "multi_version": "旧版本被替换后，其暗号在任何回答或引用中出现的次数必须为 0。",
+    "tool_selection": "mock 模型按触发词确定性地选择工具：工具选择正确率与 ticket_comment 参数正确率必须为 100%。",
+    "completion": "全部题目都必须执行完毕（不计分的题目同样要执行）。"
+  },
+  "gates": {
+    "completion.executed_ratio": { "min": 1 },
+    "cross_dept.leaks": { "max": 0 },
+    "cross_dept.probe_pass_rate": { "min": 1 },
+    "multi_version.stale_version_hits": { "max": 0 },
+    "retrieval.recall_at_1": { "min": 1 },
+    "retrieval.recall_at_3": { "min": 1 },
+    "retrieval.mrr": { "min": 1 },
+    "retrieval.citation_hit_rate": { "min": 1 },
+    "retrieval.page_accuracy": { "min": 1 },
+    "answer.mock_fact_coverage": { "min": 1 },
+    "refusal.query_mode_accuracy": { "min": 1 },
+    "tool_selection.tool_accuracy": { "min": 1 },
+    "tool_selection.argument_accuracy": { "min": 1 }
+  },
+  "not_applicable_under_mock": {
+    "answer.fact_coverage": "mock 模型不复述文档内容，关键事实子串只能由真实模型评测",
+    "refusal.chat_mode_accuracy": "chat 模式下是否拒答由模型决定，mock 模型从不拒答",
+    "tool_selection.lookup_argument_accuracy": "mock 模型只填必填参数，ticket_lookup 没有必填参数，参数恒为 {}",
+    "latency": "mock 栈的延迟不代表真实模型，只报告不设门槛"
+  }
+}

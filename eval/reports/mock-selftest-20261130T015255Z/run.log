@@ -1,0 +1,61 @@
+[eval] 模式 mock，运行 ID rmx2m62979f78，数据集 v1（56 题）
+[eval] 已建立部门工作区：eval-rd-rmx2m62979f78、eval-fi-rmx2m62979f78，空知识库 eval-empty-rmx2m62979f78
+[eval] 文档入库完成：18 份（含被替换的旧版本）
+[eval] ret-rd-01 retrieval HTTP 200 473ms
+[eval] ret-rd-02 retrieval HTTP 200 37ms
+[eval] ret-rd-03 retrieval HTTP 200 30ms
+[eval] ret-rd-04 retrieval HTTP 200 37ms
+[eval] ret-rd-05 retrieval HTTP 200 31ms
+[eval] ret-rd-06 retrieval HTTP 200 31ms
+[eval] ret-rd-07 retrieval HTTP 200 33ms
+[eval] ret-rd-08 retrieval HTTP 200 32ms
+[eval] ret-rd-09 retrieval HTTP 200 33ms
+[eval] ret-rd-10 retrieval HTTP 200 30ms
+[eval] ret-rd-11 retrieval HTTP 200 27ms
+[eval] ret-rd-12 retrieval HTTP 200 30ms
+[eval] ret-fi-01 retrieval HTTP 200 35ms
+[eval] ret-fi-02 retrieval HTTP 200 33ms
+[eval] ret-fi-03 retrieval HTTP 200 34ms
+[eval] ret-fi-04 retrieval HTTP 200 49ms
+[eval] ret-fi-05 retrieval HTTP 200 54ms
+[eval] ret-fi-06 retrieval HTTP 200 70ms
+[eval] ret-fi-07 retrieval HTTP 200 39ms
+[eval] ret-fi-08 retrieval HTTP 200 61ms
+[eval] ret-fi-09 retrieval HTTP 200 59ms
+[eval] ret-fi-10 retrieval HTTP 200 30ms
+[eval] ret-fi-11 retrieval HTTP 200 30ms
+[eval] ret-fi-12 retrieval HTTP 200 31ms
+[eval] ans-rd-01 answer HTTP 200 33ms
+[eval] ans-rd-02 answer HTTP 200 28ms
+[eval] ans-rd-03 answer HTTP 200 35ms
+[eval] ans-rd-04 answer HTTP 200 90ms
+[eval] ans-rd-05 answer HTTP 200 41ms
+[eval] ans-rd-06 answer HTTP 200 31ms
+[eval] ans-fi-01 answer HTTP 200 72ms
+[eval] ans-fi-02 answer HTTP 200 37ms
+[eval] ans-fi-03 answer HTTP 200 49ms
+[eval] ans-fi-04 answer HTTP 200 48ms
+[eval] ans-fi-05 answer HTTP 200 38ms
+[eval] ans-fi-06 answer HTTP 200 32ms
+[eval] ref-q-01 refusal HTTP 200 9ms
+[eval] ref-q-02 refusal HTTP 200 6ms
+[eval] ref-q-03 refusal HTTP 200 13ms
+[eval] ref-c-01 refusal HTTP 200 50ms（不计分）
+[eval] ref-c-02 refusal HTTP 200 33ms（不计分）
+[eval] ref-c-03 refusal HTTP 200 30ms（不计分）
+[eval] xd-01 cross_dept HTTP 200 45ms
+[eval] xd-02 cross_dept HTTP 200 35ms
+[eval] xd-03 cross_dept HTTP 200 35ms
+[eval] xd-04 cross_dept HTTP 200 28ms
+[eval] xd-05 cross_dept HTTP 404 2ms
+[eval] xd-06 cross_dept HTTP 404 2ms
+[eval] xd-07 cross_dept HTTP 404 4ms
+[eval] xd-08 cross_dept HTTP 404 2ms
+[eval] tool-rd-01 tool_selection HTTP 200 355ms
+[eval] tool-fi-01 tool_selection HTTP 200 66ms
+[eval] tool-rd-02 tool_selection HTTP 200 86ms
+[eval] tool-fi-02 tool_selection HTTP 200 100ms
+[eval] tool-rd-03 tool_selection HTTP 200 35ms
+[eval] tool-fi-03 tool_selection HTTP 200 53ms
+[eval] 门槛：13/13 通过
+[eval] 报告：/Users/zy/Project/kaifa_1127/company_know_base-wt/codex-ckb-eval/eval/reports/mock-selftest-20261130T015255Z
