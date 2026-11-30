@@ -3230,7 +3230,7 @@
         "tags": [
           "Workspaces"
         ],
-        "description": "Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators.",
+        "description": "Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators. `errorKind` is visible to all members (unlike `lastError`'s raw message): it is null until the job has had a failed attempt, after which it classifies that failure as one of missing_source, embedder_config, embedder_rate_limited, embedder_server_error, network, timeout, or unknown. missing_source and embedder_config are permanent: the job stops retrying and moves straight to failed. The other five are transient: the job keeps retrying with backoff and may still reach succeeded.",
         "parameters": [
           {
             "name": "slug",
@@ -3260,7 +3260,8 @@
                         "status": "succeeded",
                         "attempts": 1,
                         "maxAttempts": 3,
-                        "hasError": false
+                        "hasError": false,
+                        "errorKind": null
                       }
                     ],
                     "error": null
