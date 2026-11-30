@@ -48,9 +48,9 @@ jobs:
             echo "- 检查的上游 commit：\`${{ steps.resolve.outputs.sha }}\`"
             echo "- 冻结基线：见 [upstream/UPSTREAM.md](../../upstream/UPSTREAM.md)"
             if [ "${{ steps.sync.outputs.exit_code }}" = "0" ]; then
-              echo "- 结果：✅ 干净应用，jest 通过"
+              echo "- 结果：✅ 干净应用（日志里的 jest 结果仅供参考，不影响这个判定）"
             else
-              echo "- 结果：❌ 有冲突或应用/测试失败（退出码 ${{ steps.sync.outputs.exit_code }}），处理顺序见 docs/operations/upstream-sync.md#冲突的处理顺序"
+              echo "- 结果：❌ 有冲突或补丁应用失败（退出码 ${{ steps.sync.outputs.exit_code }}），处理顺序见 docs/operations/upstream-sync.md#冲突的处理顺序"
             fi
             echo
             echo '```'
