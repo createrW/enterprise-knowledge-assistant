@@ -15,8 +15,12 @@ if [ -z "$("${COMPOSE[@]}" ps -q --status running devbox 2>/dev/null)" ]; then
   "${COMPOSE[@]}" up -d --build devbox >&2
   # 新建的命名卷默认属于 root：把 node_modules 卷的挂载根交给 dev 用户（只改挂载点本身，不递归）
   # shellcheck disable=SC2016 # 单引号内的 $d 由容器内的 sh 展开
+  # </dev/null：这条命令不需要输入，必须显式关掉继承自调用者的 stdin——否则当调用者把
+  # heredoc 接到 dx 自己身上时（例如 cli/build.sh），这条中间命令会把 heredoc 的内容读走，
+  # 轮到下面真正该用它的最终 exec 时 stdin 已经空了（只在 devbox 首次构建时触发，本地长期
+  # 运行的 devbox 不会复现，CI 的每个 job 都是全新环境，首次调用 dx 必然触发）。
   "${COMPOSE[@]}" exec -T -u root devbox sh -c \
-    'for d in /workspace/upstream/anything-llm/node_modules /workspace/upstream/anything-llm/server/node_modules /workspace/upstream/anything-llm/collector/node_modules /workspace/upstream/anything-llm/frontend/node_modules /workspace/services/mock-mcp/node_modules; do [ -d "$d" ] && chown dev:dev "$d"; done' >&2
+    'for d in /workspace/upstream/anything-llm/node_modules /workspace/upstream/anything-llm/server/node_modules /workspace/upstream/anything-llm/collector/node_modules /workspace/upstream/anything-llm/frontend/node_modules /workspace/services/mock-mcp/node_modules; do [ -d "$d" ] && chown dev:dev "$d"; done' >&2 </dev/null
 fi
 
 WD=/workspace

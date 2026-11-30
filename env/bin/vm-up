@@ -3,6 +3,10 @@
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+if [ "$CKB_RUNTIME" != colima ]; then
+  echo "env/bin/vm-up 只在 CKB_RUNTIME=colima（默认）下使用；CKB_RUNTIME=docker 模式不需要这一步" >&2
+  exit 2
+fi
 colima start --profile "$CKB_COLIMA_PROFILE" --activate=false \
   --cpus "${CKB_VM_CPUS:-4}" --memory "${CKB_VM_MEMORY:-5}" --disk "${CKB_VM_DISK:-60}" \
   --vm-type vz --mount-type virtiofs --mount "$CKB_REPO_DIR:w" --runtime docker

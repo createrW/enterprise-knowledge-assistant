@@ -2,6 +2,8 @@
 
 `upstream/anything-llm/` 是 AnythingLLM 在固定 commit 上的原样导入，本项目的所有修改都直接在这棵树上进行。相对上游的全部改动由 `scripts/export-patches.sh` 导出到 `patches/`。
 
+本项目不随上游自动更新。何时检查上游是否已与本项目的改动冲突、如何在临时工作区试应用、冲突的处理顺序、以及如何最终升级下表中的固定 commit，见 [docs/operations/upstream-sync.md](../docs/operations/upstream-sync.md)；自动化检查见 `.github/workflows/upstream-drift.yml`。
+
 | 项 | 值 |
 |---|---|
 | 仓库 | https://github.com/Mintplex-Labs/anything-llm |

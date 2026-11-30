@@ -1,0 +1,63 @@
+name: Upstream Drift Check
+
+on:
+  schedule:
+    - cron: "0 3 * * 1" # 每周一 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      upstream_commit:
+        description: 要检查的上游 commit（留空则使用上游默认分支的最新提交）
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+    env:
+      CKB_RUNTIME: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 解析待检查的上游 commit
+        id: resolve
+        run: |
+          sha="${{ github.event.inputs.upstream_commit }}"
+          if [ -z "$sha" ]; then
+            sha="$(git ls-remote https://github.com/Mintplex-Labs/anything-llm.git HEAD | cut -f1)"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: 运行漂移检查
+        id: sync
+        run: |
+          set +e
+          scripts/upstream-sync.sh "${{ steps.resolve.outputs.sha }}" > /tmp/upstream-sync.log 2>&1
+          code=$?
+          set -e
+          cat /tmp/upstream-sync.log
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: 写入作业摘要
+        if: always()
+        run: |
+          {
+            echo "### 上游漂移检查"
+            echo
+            echo "- 检查的上游 commit：\`${{ steps.resolve.outputs.sha }}\`"
+            echo "- 冻结基线：见 [upstream/UPSTREAM.md](../../upstream/UPSTREAM.md)"
+            if [ "${{ steps.sync.outputs.exit_code }}" = "0" ]; then
+              echo "- 结果：✅ 干净应用（日志里的 jest 结果仅供参考，不影响这个判定）"
+            else
+              echo "- 结果：❌ 有冲突或补丁应用失败（退出码 ${{ steps.sync.outputs.exit_code }}），处理顺序见 docs/operations/upstream-sync.md#冲突的处理顺序"
+            fi
+            echo
+            echo '```'
+            cat /tmp/upstream-sync.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 按检查结果设置作业状态
+        if: steps.sync.outputs.exit_code != '0'
+        run: exit 1

@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CKB_RUNTIME: docker
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      e2e: ${{ steps.filter.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ]; then
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$base" HEAD | grep -vqE '^(docs/|README\.md$|README\.en\.md$|CHANGELOG\.md$|\.github/[^/]*\.md$)'; then
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "e2e=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 安装上游依赖
+        run: |
+          env/bin/dx bash -lc '
+          set -euo pipefail
+          cd upstream/anything-llm
+          yarn install --frozen-lockfile
+          (cd server && yarn install --frozen-lockfile)
+          (cd collector && PUPPETEER_SKIP_DOWNLOAD=true SHARP_IGNORE_GLOBAL_LIBVIPS=true yarn install --frozen-lockfile)
+          (cd frontend && yarn install --frozen-lockfile)
+          ' < /dev/null
+      - name: eslint（server、collector、frontend）
+        run: env/bin/dx bash -lc 'cd upstream/anything-llm && yarn lint:ci' < /dev/null
+      - name: 翻译校验
+        run: env/bin/dx bash -lc 'cd upstream/anything-llm && yarn translations:verify' < /dev/null
+      - name: shell 脚本检查
+        run: scripts/lint-shell.sh
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/ci/unit.sh
+
+  patches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 安装上游依赖（补丁验证内部重跑 jest 需要）
+        run: |
+          env/bin/dx bash -lc '
+          set -euo pipefail
+          cd upstream/anything-llm
+          yarn install --frozen-lockfile
+          (cd server && yarn install --frozen-lockfile)
+          (cd collector && PUPPETEER_SKIP_DOWNLOAD=true SHARP_IGNORE_GLOBAL_LIBVIPS=true yarn install --frozen-lockfile)
+          (cd frontend && yarn install --frozen-lockfile)
+          ' < /dev/null
+      - run: scripts/ci/patches.sh
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 端到端测试（含重启恢复、租约冲突、恢复演练）
+        run: scripts/ci/e2e.sh
+      - name: 失败时上传应用日志与现场
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-logs
+          path: |
+            .research/_work/e2e-app.log
+            .research/_work/backup-restore/
+            .research/_work/restart-recovery-state.json
+          if-no-files-found: ignore
+          retention-days: 7

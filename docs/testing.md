@@ -20,6 +20,19 @@
 
 运行命令见 [docs/startup.md](startup.md#测试)；AE 与权限矩阵各行对应的测试和结果见 [validation/acceptance-report.md](validation/acceptance-report.md)。
 
+## CI
+
+GitHub Actions（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）在每次推送与 Pull Request 上自动运行，全部作业都在 Linux（`ubuntu-latest`）上用 `CKB_RUNTIME=docker`（见[启动说明的 Linux 一节](startup.md#linux-与-ci)），不依赖 Colima：
+
+| 作业 | 内容 | 对应上表 |
+|---|---|---|
+| lint | server、collector、frontend 的 eslint、翻译校验、shell 脚本检查（`scripts/lint-shell.sh`） | — |
+| unit（`scripts/ci/unit.sh`） | 上游与本项目新增的 jest | L1 |
+| patches（`scripts/ci/patches.sh`） | 冻结补丁的哈希不变、`all.patch` 与源码树一致、在纯净上游副本上应用并跑 jest | 补丁验证 |
+| e2e（`scripts/ci/e2e.sh`） | 构建镜像、启动应用栈、播种、端到端测试，加重启恢复、租约冲突、恢复演练 | L2 |
+
+只改动文档（`docs/`、`README.md`、`CHANGELOG.md`、`.github/` 下的 Markdown）时不触发 `e2e` 作业，其余作业仍然运行；无法判断改动范围时（例如首次推送的新分支）按运行 `e2e` 处理。`e2e` 失败时把应用日志与端到端测试现场作为 workflow 产物上传，保留 7 天。第三方 action 按提交哈希固定，`dependabot.yml` 只负责提醒更新这些哈希对应的版本。
+
 ## 为什么用 mock 模型
 
 mock 模型（`services/mock-llm`）是确定性的：
