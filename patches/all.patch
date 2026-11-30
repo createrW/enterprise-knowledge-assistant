@@ -1414,7 +1414,7 @@ index c55af3f..7e8b015 100644
                btnText: t("settings.scheduled-jobs"),
                href: paths.settings.scheduledJobs(),
 diff --git a/frontend/src/components/UserMenu/AccountModal/index.jsx b/frontend/src/components/UserMenu/AccountModal/index.jsx
-index b1d6f66..c3b83c0 100644
+index b1d6f66..b22bd5c 100644
 --- a/frontend/src/components/UserMenu/AccountModal/index.jsx
 +++ b/frontend/src/components/UserMenu/AccountModal/index.jsx
 @@ -12,13 +12,20 @@ import Modal, {
@@ -1468,7 +1468,7 @@ index b1d6f66..c3b83c0 100644
          </ModalBody>
          <ModalFooter>
            <ModalSecondaryButton type="button" onClick={hideModal}>
-@@ -184,6 +204,352 @@ export default function AccountModal({ user, hideModal }) {
+@@ -184,6 +204,358 @@ export default function AccountModal({ user, hideModal }) {
    );
  }
  
@@ -1720,98 +1720,104 @@ index b1d6f66..c3b83c0 100644
 +      )}
 +      {servers?.length > 0 && (
 +        <ul className="flex flex-col divide-y divide-zinc-800 light:divide-slate-200 border border-zinc-800 light:border-slate-300 rounded-lg">
-+          {servers.map(({ serverName, configured, needsReconfirm }) => (
-+            <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
-+              <div className="flex items-center justify-between gap-x-4 text-xs">
-+                <div className="flex items-center gap-x-2 min-w-0">
-+                  <span className="text-zinc-100 light:text-slate-900 truncate">
-+                    {serverName}
-+                  </span>
-+                  <span
-+                    className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
-+                      configured && !needsReconfirm
-+                        ? "bg-green-500/20 text-green-300 light:text-green-700"
-+                        : "bg-amber-500/20 text-amber-300 light:text-amber-700"
-+                    }`}
-+                  >
-+                    {needsReconfirm
-+                      ? t("tool_credentials.needs_reconfirm")
-+                      : configured
-+                        ? t("tool_credentials.configured")
-+                        : t("tool_credentials.not_configured")}
-+                  </span>
++          {servers.map(
++            ({ serverName, configured, needsReconfirm, unavailable }) => (
++              <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
++                <div className="flex items-center justify-between gap-x-4 text-xs">
++                  <div className="flex items-center gap-x-2 min-w-0">
++                    <span className="text-zinc-100 light:text-slate-900 truncate">
++                      {serverName}
++                    </span>
++                    <span
++                      className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
++                        configured && !needsReconfirm && !unavailable
++                          ? "bg-green-500/20 text-green-300 light:text-green-700"
++                          : "bg-amber-500/20 text-amber-300 light:text-amber-700"
++                      }`}
++                    >
++                      {/* unavailable 优先于其它判断：此时调用必被拒绝
++                        （mcp_config_unavailable），不能显示成绿色“已配置”（N3）。 */}
++                      {unavailable
++                        ? t("tool_credentials.unavailable")
++                        : needsReconfirm
++                          ? t("tool_credentials.needs_reconfirm")
++                          : configured
++                            ? t("tool_credentials.configured")
++                            : t("tool_credentials.not_configured")}
++                    </span>
++                  </div>
++                  {editing !== serverName && (
++                    <div className="flex items-center gap-x-4 whitespace-nowrap">
++                      <button
++                        type="button"
++                        disabled={unavailable}
++                        onClick={() => startEditing(serverName)}
++                        className="text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
++                      >
++                        {configured
++                          ? t("tool_credentials.replace")
++                          : t("tool_credentials.set")}
++                      </button>
++                      {configured && (
++                        <button
++                          type="button"
++                          disabled={busy}
++                          onClick={() => remove(serverName)}
++                          className="text-red-300 light:text-red-600 hover:underline disabled:opacity-50"
++                        >
++                          {t("tool_credentials.remove")}
++                        </button>
++                      )}
++                    </div>
++                  )}
 +                </div>
-+                {editing !== serverName && (
-+                  <div className="flex items-center gap-x-4 whitespace-nowrap">
++                {editing === serverName && (
++                  <div className="flex items-center gap-x-2">
++                    <input
++                      type="password"
++                      autoComplete="off"
++                      autoFocus
++                      aria-label={t("tool_credentials.input_label", {
++                        server: serverName,
++                      })}
++                      placeholder={t("tool_credentials.placeholder")}
++                      value={value}
++                      onChange={(e) => setValue(e.target.value)}
++                      onKeyDown={(e) => {
++                        if (e.key !== "Enter") return;
++                        e.preventDefault();
++                        save(serverName);
++                      }}
++                      className="flex-1 border-none bg-zinc-800 light:bg-slate-100 text-xs text-white light:text-slate-900 placeholder:text-zinc-500 rounded-lg px-3 py-2 outline-none focus:outline-primary-button"
++                    />
 +                    <button
 +                      type="button"
 +                      disabled={busy}
-+                      onClick={() => startEditing(serverName)}
-+                      className="text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
++                      onClick={() => save(serverName)}
++                      className="text-xs font-medium text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
 +                    >
-+                      {configured
-+                        ? t("tool_credentials.replace")
-+                        : t("tool_credentials.set")}
++                      {t("tool_credentials.save")}
 +                    </button>
-+                    {configured && (
-+                      <button
-+                        type="button"
-+                        disabled={busy}
-+                        onClick={() => remove(serverName)}
-+                        className="text-red-300 light:text-red-600 hover:underline disabled:opacity-50"
-+                      >
-+                        {t("tool_credentials.remove")}
-+                      </button>
-+                    )}
++                    <button
++                      type="button"
++                      onClick={() => setEditing(null)}
++                      className="text-xs text-zinc-400 light:text-slate-500 hover:underline"
++                    >
++                      {t("tool_credentials.cancel")}
++                    </button>
 +                  </div>
 +                )}
-+              </div>
-+              {editing === serverName && (
-+                <div className="flex items-center gap-x-2">
-+                  <input
-+                    type="password"
-+                    autoComplete="off"
-+                    autoFocus
-+                    aria-label={t("tool_credentials.input_label", {
-+                      server: serverName,
-+                    })}
-+                    placeholder={t("tool_credentials.placeholder")}
-+                    value={value}
-+                    onChange={(e) => setValue(e.target.value)}
-+                    onKeyDown={(e) => {
-+                      if (e.key !== "Enter") return;
-+                      e.preventDefault();
-+                      save(serverName);
-+                    }}
-+                    className="flex-1 border-none bg-zinc-800 light:bg-slate-100 text-xs text-white light:text-slate-900 placeholder:text-zinc-500 rounded-lg px-3 py-2 outline-none focus:outline-primary-button"
-+                  />
-+                  <button
-+                    type="button"
-+                    disabled={busy}
-+                    onClick={() => save(serverName)}
-+                    className="text-xs font-medium text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
++                {errors[serverName] && (
++                  <p
++                    role="alert"
++                    className="text-xs text-red-400 light:text-red-600"
 +                  >
-+                    {t("tool_credentials.save")}
-+                  </button>
-+                  <button
-+                    type="button"
-+                    onClick={() => setEditing(null)}
-+                    className="text-xs text-zinc-400 light:text-slate-500 hover:underline"
-+                  >
-+                    {t("tool_credentials.cancel")}
-+                  </button>
-+                </div>
-+              )}
-+              {errors[serverName] && (
-+                <p
-+                  role="alert"
-+                  className="text-xs text-red-400 light:text-red-600"
-+                >
-+                  {errors[serverName]}
-+                </p>
-+              )}
-+            </li>
-+          ))}
++                    {errors[serverName]}
++                  </p>
++                )}
++              </li>
++            )
++          )}
 +        </ul>
 +      )}
 +    </section>
@@ -5579,7 +5585,7 @@ index ec60819..22ca4be 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/en/common.js b/frontend/src/locales/en/common.js
-index 379a709..66deba1 100644
+index 379a709..91eed89 100644
 --- a/frontend/src/locales/en/common.js
 +++ b/frontend/src/locales/en/common.js
 @@ -97,6 +97,7 @@ const TRANSLATIONS = {
@@ -5673,7 +5679,7 @@ index 379a709..66deba1 100644
 +    },
 +    card: {
 +      credential_needs_reconfirm:
-+        "The address of {{server}} changed. Save your credential again to confirm it, then retry.",
++        "Save your {{server}} credential again to confirm it, then retry.",
 +      view_logs: "View tool call history",
 +      connection_lost:
 +        "The connection dropped while this call was in progress, so its result is unknown. Check the tool call history.",
@@ -13944,7 +13950,7 @@ index 96980e9..24ea406 100644
  
  export default TRANSLATIONS;
 diff --git a/frontend/src/locales/zh/common.js b/frontend/src/locales/zh/common.js
-index 544b862..4acea3e 100644
+index 544b862..c22dab3 100644
 --- a/frontend/src/locales/zh/common.js
 +++ b/frontend/src/locales/zh/common.js
 @@ -87,6 +87,7 @@ const TRANSLATIONS = {
@@ -14033,7 +14039,7 @@ index 544b862..4acea3e 100644
 +    },
 +    card: {
 +      credential_needs_reconfirm:
-+        "{{server}} 的地址已变更，请重新保存你的凭证以确认，然后重试。",
++        "请重新保存你的 {{server}} 凭证以确认，然后重试。",
 +      view_logs: "查看调用记录",
 +      connection_lost: "调用进行中连接中断，结果未知，请查看调用记录。",
 +      tool: "工具",
@@ -14364,7 +14370,7 @@ index 544b862..4acea3e 100644
        clarifying_submit: "提交",
        clarifying_skipped: "您可以让代理人自行决定。",
 diff --git a/frontend/src/locales/zh_TW/common.js b/frontend/src/locales/zh_TW/common.js
-index c491c2b..e16d938 100644
+index c491c2b..46e8fd1 100644
 --- a/frontend/src/locales/zh_TW/common.js
 +++ b/frontend/src/locales/zh_TW/common.js
 @@ -110,6 +110,7 @@ const TRANSLATIONS = {
@@ -14649,7 +14655,7 @@ index c491c2b..e16d938 100644
 +    },
 +    card: {
 +      credential_needs_reconfirm:
-+        "{{server}} 的位址已變更，請重新儲存你的憑證以確認，然後重試。",
++        "請重新儲存你的 {{server}} 憑證以確認，然後重試。",
 +      view_logs: "查看呼叫紀錄",
 +      connection_lost: "呼叫進行中連線中斷，結果未知，請查看呼叫紀錄。",
 +      tool: null,
@@ -14855,7 +14861,7 @@ index 0000000..94de384
 +export default ApiKeys;
 diff --git a/frontend/src/models/mcpCredentials.js b/frontend/src/models/mcpCredentials.js
 new file mode 100644
-index 0000000..cd87d4d
+index 0000000..87903c3
 --- /dev/null
 +++ b/frontend/src/models/mcpCredentials.js
 @@ -0,0 +1,53 @@
@@ -14880,7 +14886,7 @@ index 0000000..cd87d4d
 + * 是否已配置。
 + */
 +const McpCredentials = {
-+  /** @returns {Promise<{serverName: string, configured: boolean, needsReconfirm: boolean, updatedAt: string|null}[]|null>} 无法加载列表时为 null */
++  /** @returns {Promise<{serverName: string, configured: boolean, needsReconfirm: boolean, updatedAt: string|null, unavailable: boolean}[]|null>} 无法加载列表时为 null；unavailable 为 true 表示该服务的 MCP 配置此刻不可用（N3），与写操作响应里同名字段来源不同，不要混用 */
 +  list: async function () {
 +    return fetch(`${API_BASE}/mcp-credentials`, { headers: baseHeaders() })
 +      .then((res) => (res.ok ? res.json() : null))
@@ -17507,10 +17513,10 @@ index 0000000..12b5030
 +  });
 +});
 diff --git a/server/__tests__/endpoints/api/mcpServers.test.js b/server/__tests__/endpoints/api/mcpServers.test.js
-index ee692de..cbd1221 100644
+index ee692de..a71766c 100644
 --- a/server/__tests__/endpoints/api/mcpServers.test.js
 +++ b/server/__tests__/endpoints/api/mcpServers.test.js
-@@ -26,9 +26,11 @@ jest.mock("../../../models/systemSettings", () => ({
+@@ -26,11 +26,64 @@ jest.mock("../../../models/systemSettings", () => ({
  }));
  jest.mock("../../../models/apiKeys", () => ({
    ApiKey: {
@@ -17523,7 +17529,73 @@ index ee692de..cbd1221 100644
 +    touchLastUsed: jest.fn(),
    },
  }));
++// deleteServer() 在真正删除前会先删该 server 保存的员工凭证
++// （models/userMcpCredential.js 的 removeForServer，U6/tools-14），这里不桩掉
++// models/userMcpCredential，走真实的 prisma.user_mcp_credentials.deleteMany。
++// 干净环境里没有已迁移的 SQLite 库，这张表不存在：第一次用到这个懒加载的 mock
++// 时，对真实 schema 跑一次 prisma migrate deploy 到临时库，之后都连这个临时库
++// （与 __tests__/utils/boot/instanceLease.test.js、
++// __tests__/utils/prisma/sqliteBusyRetry.test.js 已经在用的手法一致）。
++jest.mock("../../../utils/prisma", () => {
++  const fs = require("fs");
++  const os = require("os");
++  const path = require("path");
++  const { spawnSync } = require("child_process");
++  const SERVER_DIR = path.resolve(__dirname, "../../..");
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-servers-test-db-"));
++  fs.cpSync(path.join(SERVER_DIR, "prisma"), path.join(dir, "prisma"), {
++    recursive: true,
++  });
++  const schema = path.join(dir, "prisma", "schema.prisma");
++  fs.writeFileSync(
++    schema,
++    fs
++      .readFileSync(schema, "utf8")
++      .replace(
++        "file:../storage/anythingllm.db",
++        `file:${path.join(dir, "test.db")}`
++      )
++  );
++  const migrate = spawnSync(
++    process.execPath,
++    [
++      require.resolve("prisma/build/index.js"),
++      "migrate",
++      "deploy",
++      "--schema",
++      schema,
++    ],
++    { cwd: SERVER_DIR, encoding: "utf8", timeout: 60_000 }
++  );
++  if (migrate.status !== 0)
++    throw new Error(`migrate deploy failed: ${migrate.stderr}`);
++  const { PrismaClient } = require("@prisma/client");
++  const {
++    installSqliteBusyRetry,
++  } = require("../../../utils/prisma/sqliteBusyRetry");
++  const client = new PrismaClient({
++    datasources: { db: { url: `file:${path.join(dir, "test.db")}` } },
++  });
++  installSqliteBusyRetry(client);
++  client.__testDbDir = dir;
++  return client;
++});
  
+ const MCPHypervisor = require("../../../utils/MCP/hypervisor");
+ const MCPCompatibilityLayer = require("../../../utils/MCP");
+@@ -89,6 +142,12 @@ describe("Developer API /v1/mcp-servers", () => {
+   let apiServer;
+   let baseUrl;
+ 
++  afterAll(async () => {
++    const prisma = require("../../../utils/prisma");
++    await prisma.$disconnect();
++    fs.rmSync(prisma.__testDbDir, { recursive: true, force: true });
++  });
++
+   const configPath = () =>
+     path.join(storageDir, "plugins", "anythingllm_mcp_servers.json");
+   const readConfig = () =>
 diff --git a/server/__tests__/endpoints/api/routeAccessInventory.test.js b/server/__tests__/endpoints/api/routeAccessInventory.test.js
 new file mode 100644
 index 0000000..5b5384d
@@ -18853,13 +18925,14 @@ index 0000000..ed86c0a
 +});
 diff --git a/server/__tests__/endpoints/mcpCredentials.test.js b/server/__tests__/endpoints/mcpCredentials.test.js
 new file mode 100644
-index 0000000..a196408
+index 0000000..34f5f2d
 --- /dev/null
 +++ b/server/__tests__/endpoints/mcpCredentials.test.js
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,377 @@
 +/* eslint-env jest */
 +// 员工工具凭证的会话端点（KTD10）：保存时把凭证绑定到此刻 server 配置里的地址；
-+// 状态接口把不是给当前地址确认的凭证（手工改配置文件后、旧数据）标记为需要重新确认。
++// 状态接口把不是给当前地址确认的凭证（手工改配置文件后、旧数据）标记为需要重新确认，
++// 把配置此刻读不出来的服务标记为 unavailable（N3）。
 +// 这些处理函数此前只有 e2e 60 间接覆盖。
 +process.env.SIG_KEY = "test-signing-key-for-mcp-credential-endpoint";
 +process.env.SIG_SALT = "test-signing-salt-for-mcp-credential-endpoint";
@@ -18923,15 +18996,22 @@ index 0000000..a196408
 +jest.mock("../../models/user", () => ({
 +  User: { where: jest.fn(async () => []) },
 +}));
++const allowing = (...names) => [
++  { id: 7, slug: "rd", allowedMcpServers: JSON.stringify(names) },
++];
 +const mockState = {
 +  user: { id: 2, role: "default" },
-+  workspaces: [
-+    { id: 7, slug: "rd", allowedMcpServers: JSON.stringify(["tickets"]) },
-+  ],
++  workspaces: allowing("tickets"),
++  // 在工作区查询期间执行：credentialServersFor 读完配置之后有一次异步等待，
++  // 用它模拟请求处理到一半时配置文件被改动。
++  duringWorkspaceLookup: null,
 +};
 +jest.mock("../../models/workspace", () => ({
 +  Workspace: {
-+    whereWithUser: jest.fn(async () => mockState.workspaces),
++    whereWithUser: jest.fn(async () => {
++      mockState.duringWorkspaceLookup?.();
++      return mockState.workspaces;
++    }),
 +    where: jest.fn(async () => mockState.workspaces),
 +  },
 +}));
@@ -18959,25 +19039,28 @@ index 0000000..a196408
 +  let baseUrl;
 +  let consoleSpies;
 +
-+  const writeConfig = (url) => {
++  const writeConfig = (url, names = ["tickets"]) => {
 +    fs.mkdirSync(path.dirname(configPath), { recursive: true });
 +    fs.writeFileSync(
 +      configPath,
 +      JSON.stringify({
-+        mcpServers: {
-+          tickets: {
-+            type: "streamable",
-+            url,
-+            anythingllm: {
-+              autoStart: false,
-+              credential: {
-+                mode: "per_user",
-+                header: "Authorization",
-+                scheme: "Bearer",
++        mcpServers: Object.fromEntries(
++          names.map((name) => [
++            name,
++            {
++              type: "streamable",
++              url,
++              anythingllm: {
++                autoStart: false,
++                credential: {
++                  mode: "per_user",
++                  header: "Authorization",
++                  scheme: "Bearer",
++                },
 +              },
 +            },
-+          },
-+        },
++          ])
++        ),
 +      })
 +    );
 +  };
@@ -19015,6 +19098,8 @@ index 0000000..a196408
 +    );
 +    mockDb.rows.splice(0);
 +    mockState.user = { id: 2, role: "default" };
++    mockState.workspaces = allowing("tickets");
++    mockState.duringWorkspaceLookup = null;
 +    writeConfig(URL_A);
 +
 +    const app = express();
@@ -19062,6 +19147,7 @@ index 0000000..a196408
 +          serverName: "tickets",
 +          configured: true,
 +          needsReconfirm: false,
++          unavailable: false,
 +        }),
 +      ],
 +    });
@@ -19074,6 +19160,7 @@ index 0000000..a196408
 +    expect((await statusOf()).servers[0]).toMatchObject({
 +      configured: true,
 +      needsReconfirm: true,
++      unavailable: false,
 +    });
 +
 +    await api("PUT", "/mcp-credentials/tickets", {
@@ -19083,6 +19170,7 @@ index 0000000..a196408
 +    expect((await statusOf()).servers[0]).toMatchObject({
 +      configured: true,
 +      needsReconfirm: false,
++      unavailable: false,
 +    });
 +  });
 +
@@ -19100,6 +19188,7 @@ index 0000000..a196408
 +    expect((await statusOf()).servers[0]).toMatchObject({
 +      configured: true,
 +      needsReconfirm: true,
++      unavailable: false,
 +    });
 +  });
 +
@@ -19152,6 +19241,69 @@ index 0000000..a196408
 +      error: "No such tool service.",
 +    });
 +    expect(mockDb.rows).toEqual([]);
++  });
++
++  // 状态接口先读一遍配置列出服务，随后逐个读取 toolPolicy。两次读取之间配置被改坏、
++  // 或服务被删掉时，这个服务的调用会被 mcp_config_unavailable 拒绝，列表不能再把它显示成可用（N3）。
++  describe("when the configuration of a service goes away while the list is being built", () => {
++    const save = (serverName) =>
++      api("PUT", `/mcp-credentials/${serverName}`, {
++        credential: "alice-secret",
++      });
++
++    it.each([
++      [
++        "the file stops parsing",
++        () => fs.writeFileSync(configPath, "{not json"),
++      ],
++      [
++        "the service is removed from it",
++        () => fs.writeFileSync(configPath, JSON.stringify({ mcpServers: {} })),
++      ],
++    ])(
++      "marks the service unavailable instead of presenting it as ready: %s",
++      async (_reason, breakConfig) => {
++        await save("tickets");
++        mockState.duringWorkspaceLookup = breakConfig;
++
++        const listed = await api("GET", "/mcp-credentials");
++
++        expect(listed.status).toBe(200);
++        expect(listed.json.servers).toEqual([
++          expect.objectContaining({
++            serverName: "tickets",
++            configured: true,
++            needsReconfirm: false,
++            unavailable: true,
++          }),
++        ]);
++        expect(listed.text).not.toContain("alice-secret");
++      }
++    );
++
++    it("marks only the service whose configuration went away", async () => {
++      writeConfig(URL_A, ["tickets", "wiki"]);
++      mockState.workspaces = allowing("tickets", "wiki");
++      await save("tickets");
++      mockState.duringWorkspaceLookup = () => writeConfig(URL_A, ["tickets"]);
++
++      const listed = await api("GET", "/mcp-credentials");
++
++      expect(listed.json.servers).toEqual([
++        expect.objectContaining({
++          serverName: "tickets",
++          configured: true,
++          needsReconfirm: false,
++          unavailable: false,
++        }),
++        expect.objectContaining({
++          serverName: "wiki",
++          configured: false,
++          needsReconfirm: false,
++          unavailable: true,
++        }),
++      ]);
++    });
 +  });
 +});
 diff --git a/server/__tests__/endpoints/mobile/utils/index.test.js b/server/__tests__/endpoints/mobile/utils/index.test.js
@@ -24530,10 +24682,10 @@ index 0000000..b336093
 +});
 diff --git a/server/__tests__/utils/MCP/credentialVersion.test.js b/server/__tests__/utils/MCP/credentialVersion.test.js
 new file mode 100644
-index 0000000..35cbda1
+index 0000000..553a7b0
 --- /dev/null
 +++ b/server/__tests__/utils/MCP/credentialVersion.test.js
-@@ -0,0 +1,766 @@
+@@ -0,0 +1,762 @@
 +/* eslint-env jest */
 +// S1：员工的工具凭证绑定到确认它时 MCP server 的地址。发现（tools/list）与执行（tools/call）
 +// 按同一套规则处理：不是给当前地址确认的凭证（地址变更之前保存的、手工改配置文件后的、
@@ -24923,9 +25075,7 @@ index 0000000..35cbda1
 +    await moveServer(newAddress.url);
 +    const text = await whoami(fns);
 +
-+    expect(text).toMatch(
-+      /must be confirmed again because the server address changed/
-+    );
++    expect(text).toMatch(/must be confirmed again/);
 +    expect(callsOf(newAddress)).toEqual([]);
 +    expect(callsOf(oldAddress)).toEqual([]);
 +    expect(ToolCallLog.record).toHaveBeenLastCalledWith(
@@ -25242,9 +25392,7 @@ index 0000000..35cbda1
 +      expect(JSON.stringify(newAddress.received)).not.toContain(
 +        "alice-old-secret"
 +      );
-+      expect(text).toMatch(
-+        /must be confirmed again because the server address changed/
-+      );
++      expect(text).toMatch(/must be confirmed again/);
 +      expect(aibitat.requestToolApproval).toHaveBeenCalledTimes(1);
 +      expect(ToolCallLog.record).toHaveBeenLastCalledWith(
 +        expect.objectContaining({
@@ -28022,13 +28170,71 @@ index 0000000..fc2b53d
 +});
 diff --git a/server/__tests__/utils/chats/effectiveModel.test.js b/server/__tests__/utils/chats/effectiveModel.test.js
 new file mode 100644
-index 0000000..156d52e
+index 0000000..6e24445
 --- /dev/null
 +++ b/server/__tests__/utils/chats/effectiveModel.test.js
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,185 @@
 +/* eslint-env jest */
 +// models-3 / models-5：费用按本次请求实际生效的模型计算（成员选择的模型，而不是工作区默认模型）；
 +// 同步对话在客户端断开时中止模型调用。
++//
++// chatSync 内部经 utils/helpers/chat/sources.js 的 activeDocIdsForWorkspace 真实查询
++// prisma.workspace_documents，这里不桩掉 utils/prisma，走真实 schema；utils/files/index.js
++// 顶层还需要 STORAGE_DIR（非 development 模式下用它拼文档目录路径），必须在加载
++// apiChatHandler 之前设置好，否则 require 本身就会抛出。
++const fs = require("fs");
++const os = require("os");
++const path = require("path");
++const storageTestDir = fs.mkdtempSync(
++  path.join(os.tmpdir(), "effective-model-test-storage-")
++);
++process.env.STORAGE_DIR = storageTestDir;
++jest.mock("../../../utils/prisma", () => {
++  // jest 的 mock 工厂不允许引用外层作用域的普通变量（即使只是 `const fs = require(...)`），
++  // 只认工厂内部自己的绑定，所以 fs/os/path 在这里各自重新 require 一次。
++  const fs = require("fs");
++  const os = require("os");
++  const path = require("path");
++  const { spawnSync } = require("child_process");
++  const SERVER_DIR = path.resolve(__dirname, "../../..");
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "effective-model-test-db-"));
++  fs.cpSync(path.join(SERVER_DIR, "prisma"), path.join(dir, "prisma"), {
++    recursive: true,
++  });
++  const schema = path.join(dir, "prisma", "schema.prisma");
++  fs.writeFileSync(
++    schema,
++    fs
++      .readFileSync(schema, "utf8")
++      .replace(
++        "file:../storage/anythingllm.db",
++        `file:${path.join(dir, "test.db")}`
++      )
++  );
++  const migrate = spawnSync(
++    process.execPath,
++    [
++      require.resolve("prisma/build/index.js"),
++      "migrate",
++      "deploy",
++      "--schema",
++      schema,
++    ],
++    { cwd: SERVER_DIR, encoding: "utf8", timeout: 60_000 }
++  );
++  if (migrate.status !== 0)
++    throw new Error(`migrate deploy failed: ${migrate.stderr}`);
++  const { PrismaClient } = require("@prisma/client");
++  const {
++    installSqliteBusyRetry,
++  } = require("../../../utils/prisma/sqliteBusyRetry");
++  const client = new PrismaClient({
++    datasources: { db: { url: `file:${path.join(dir, "test.db")}` } },
++  });
++  installSqliteBusyRetry(client);
++  client.__testDbDir = dir;
++  return client;
++});
 +jest.mock("../../../models/workspaceChats", () => ({
 +  WorkspaceChats: {
 +    new: jest.fn(async () => ({ chat: { id: 1 } })),
@@ -28100,6 +28306,14 @@ index 0000000..156d52e
 +    hasNamespace: jest.fn(async () => false),
 +    namespaceCount: jest.fn(async () => 0),
 +  });
++});
++
++afterAll(async () => {
++  const prisma = require("../../../utils/prisma");
++  await prisma.$disconnect();
++  fs.rmSync(prisma.__testDbDir, { recursive: true, force: true });
++  delete process.env.STORAGE_DIR;
++  fs.rmSync(storageTestDir, { recursive: true, force: true });
 +});
 +
 +describe("ApiChatHandler.chatSync", () => {
@@ -36457,10 +36671,10 @@ index 4f0f78d..0dba91c 100644
              .json({ success: false, error: "Invite not found or is invalid." });
 diff --git a/server/endpoints/mcpCredentials.js b/server/endpoints/mcpCredentials.js
 new file mode 100644
-index 0000000..7ad0b42
+index 0000000..c6a084f
 --- /dev/null
 +++ b/server/endpoints/mcpCredentials.js
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,152 @@
 +const { UserMcpCredential } = require("../models/userMcpCredential");
 +const { EventLogs } = require("../models/eventLogs");
 +const { User } = require("../models/user");
@@ -36481,7 +36695,9 @@ index 0000000..7ad0b42
 +  if (!app) return;
 +
 +  // 用户可以为其持有凭证的服务器（在用户某个工作区中被允许的 per_user 服务器），
-+  // 以及是否已配置凭证。
++  // 以及是否已配置凭证。unavailable 为 true 表示这个服务的 MCP 配置此刻不可用、它的调用会被
++  // 拒绝：此时 configured 与 needsReconfirm 只描述已保存的凭证（后者无从比较，为 false），
++  // 界面不应把它显示为可用。
 +  app.get(
 +    "/mcp-credentials",
 +    [validatedRequest, flexUserRoleValid([ROLES.all])],
@@ -36494,6 +36710,7 @@ index 0000000..7ad0b42
 +        const layer = new MCPCompatibilityLayer();
 +        const resets = new Map();
 +        const urlHashes = new Map();
++        const unavailable = new Set();
 +        for (const name of names) {
 +          try {
 +            const policy = layer.toolPolicy(name);
@@ -36501,15 +36718,20 @@ index 0000000..7ad0b42
 +              resets.set(name, policy.credentialsResetAt);
 +            urlHashes.set(name, policy.urlHash);
 +          } catch {
-+            // 配置不可用时没有可比较的时间与地址，按已配置展示；调用时仍会被拒绝
++            // 与调用路径一致：toolPolicy 抛出，这个服务的调用就会被 mcp_config_unavailable 拒绝。
++            unavailable.add(name);
 +          }
 +        }
-+        const servers = await UserMcpCredential.statusFor(
++        const statuses = await UserMcpCredential.statusFor(
 +          user.id,
 +          names,
 +          resets,
 +          urlHashes
 +        );
++        const servers = statuses.map((status) => ({
++          ...status,
++          unavailable: unavailable.has(status.serverName),
++        }));
 +        response.status(200).json({ servers });
 +      } catch (e) {
 +        console.error(e.message, e);
@@ -40344,7 +40566,7 @@ index c7c7d18..f66c95f 100644
      ...data,
      servers: [
 diff --git a/server/swagger/openapi.json b/server/swagger/openapi.json
-index 646cb68..45f6663 100644
+index 646cb68..a302efb 100644
 --- a/server/swagger/openapi.json
 +++ b/server/swagger/openapi.json
 @@ -3,7 +3,7 @@
@@ -41041,7 +41263,7 @@ index 646cb68..45f6663 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -2549,19 +2917,619 @@
+@@ -2549,19 +2917,620 @@
                      "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -41359,7 +41581,7 @@ index 646cb68..45f6663 100644
 +        "tags": [
 +          "Workspaces"
 +        ],
-+        "description": "Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators.",
++        "description": "Indexing jobs of a workspace (newest first): documents being embedded in the background, their status and attempts. Error details are only included for administrators. `errorKind` is visible to all members (unlike `lastError`'s raw message): it is null until the job has had a failed attempt, after which it classifies that failure as one of missing_source, embedder_config, embedder_rate_limited, embedder_server_error, network, timeout, or unknown. missing_source and embedder_config are permanent: the job stops retrying and moves straight to failed. The other five are transient: the job keeps retrying with backoff and may still reach succeeded.",
 +        "parameters": [
 +          {
 +            "name": "slug",
@@ -41389,7 +41611,8 @@ index 646cb68..45f6663 100644
 +                        "status": "succeeded",
 +                        "attempts": 1,
 +                        "maxAttempts": 3,
-+                        "hasError": false
++                        "hasError": false,
++                        "errorKind": null
 +                      }
 +                    ],
 +                    "error": null
@@ -41665,7 +41888,7 @@ index 646cb68..45f6663 100644
          "parameters": [
            {
              "name": "slug",
-@@ -2570,7 +3538,7 @@
+@@ -2570,7 +3539,7 @@
              "schema": {
                "type": "string"
              },
@@ -41674,7 +41897,7 @@ index 646cb68..45f6663 100644
            }
          ],
          "responses": {
-@@ -2581,23 +3549,20 @@
+@@ -2581,23 +3550,20 @@
                  "schema": {
                    "type": "object",
                    "example": {
@@ -41711,7 +41934,7 @@ index 646cb68..45f6663 100644
                        }
                      ]
                    }
-@@ -2605,27 +3570,48 @@
+@@ -2605,27 +3571,48 @@
                }
              }
            },
@@ -41776,7 +41999,7 @@ index 646cb68..45f6663 100644
            }
          }
        }
-@@ -2641,6 +3627,16 @@
+@@ -2641,6 +3628,16 @@
            "200": {
              "description": "OK"
            },
@@ -41793,7 +42016,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2689,6 +3685,16 @@
+@@ -2689,6 +3686,16 @@
                }
              }
            },
@@ -41810,7 +42033,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2731,6 +3737,16 @@
+@@ -2731,6 +3738,16 @@
                }
              }
            },
@@ -41827,7 +42050,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2776,6 +3792,16 @@
+@@ -2776,6 +3793,16 @@
                }
              }
            },
@@ -41844,7 +42067,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2850,6 +3876,16 @@
+@@ -2850,6 +3877,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -41861,7 +42084,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2893,6 +3929,16 @@
+@@ -2893,6 +3930,16 @@
                }
              }
            },
@@ -41878,7 +42101,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2977,6 +4023,16 @@
+@@ -2977,6 +4024,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -41895,7 +42118,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -2992,6 +4048,21 @@
+@@ -2992,6 +4049,21 @@
                }
              }
            },
@@ -41917,7 +42140,7 @@ index 646cb68..45f6663 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3058,6 +4129,16 @@
+@@ -3058,6 +4130,16 @@
                }
              }
            },
@@ -41934,7 +42157,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3074,7 +4155,19 @@
+@@ -3074,7 +4156,19 @@
              }
            },
            "404": {
@@ -41955,7 +42178,7 @@ index 646cb68..45f6663 100644
            },
            "500": {
              "description": "Internal Server Error"
-@@ -3123,8 +4216,15 @@
+@@ -3123,8 +4217,15 @@
            "200": {
              "description": "Thread deleted successfully"
            },
@@ -41973,7 +42196,7 @@ index 646cb68..45f6663 100644
            },
            "403": {
              "description": "Forbidden",
-@@ -3141,6 +4241,21 @@
+@@ -3141,6 +4242,21 @@
                }
              }
            },
@@ -41995,7 +42218,7 @@ index 646cb68..45f6663 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3202,6 +4317,16 @@
+@@ -3202,6 +4318,16 @@
                }
              }
            },
@@ -42012,7 +42235,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3218,7 +4343,19 @@
+@@ -3218,7 +4344,19 @@
              }
            },
            "404": {
@@ -42033,7 +42256,7 @@ index 646cb68..45f6663 100644
            },
            "500": {
              "description": "Internal Server Error"
-@@ -3279,6 +4416,16 @@
+@@ -3279,6 +4417,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42050,7 +42273,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3295,14 +4442,26 @@
+@@ -3295,14 +4443,26 @@
              }
            },
            "404": {
@@ -42079,7 +42302,7 @@ index 646cb68..45f6663 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -3317,7 +4476,11 @@
+@@ -3317,7 +4477,11 @@
                      "contentString": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -42092,7 +42315,7 @@ index 646cb68..45f6663 100644
                }
              }
            }
-@@ -3398,6 +4561,16 @@
+@@ -3398,6 +4562,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42109,7 +42332,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3414,11 +4587,23 @@
+@@ -3414,11 +4588,23 @@
              }
            },
            "404": {
@@ -42135,7 +42358,7 @@ index 646cb68..45f6663 100644
            "required": true,
            "content": {
              "application/json": {
-@@ -3438,7 +4623,11 @@
+@@ -3438,7 +4624,11 @@
                      "contentString": "data:application/pdf;base64,iVBORw0KGgoAAAANSUhEUgAA..."
                    }
                  ],
@@ -42148,7 +42371,7 @@ index 646cb68..45f6663 100644
                }
              }
            }
-@@ -3595,6 +4784,16 @@
+@@ -3595,6 +4785,16 @@
                }
              }
            },
@@ -42165,7 +42388,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3631,7 +4830,14 @@
+@@ -3631,7 +4831,14 @@
              "description": "Bad Request"
            },
            "401": {
@@ -42181,7 +42404,7 @@ index 646cb68..45f6663 100644
            },
            "403": {
              "description": "Forbidden",
-@@ -3648,6 +4854,21 @@
+@@ -3648,6 +4855,21 @@
                }
              }
            },
@@ -42203,7 +42426,7 @@ index 646cb68..45f6663 100644
            "500": {
              "description": "Internal Server Error"
            }
-@@ -3741,6 +4962,16 @@
+@@ -3741,6 +4963,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42220,7 +42443,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3773,6 +5004,16 @@
+@@ -3773,6 +5005,16 @@
            "200": {
              "description": "OK"
            },
@@ -42237,7 +42460,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3840,6 +5081,16 @@
+@@ -3840,6 +5082,16 @@
                }
              }
            },
@@ -42254,7 +42477,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3907,6 +5158,16 @@
+@@ -3907,6 +5159,16 @@
                }
              }
            },
@@ -42271,7 +42494,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -3974,6 +5235,16 @@
+@@ -3974,6 +5236,16 @@
                }
              }
            },
@@ -42288,7 +42511,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4045,6 +5316,16 @@
+@@ -4045,6 +5317,16 @@
                }
              }
            },
@@ -42305,7 +42528,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4109,6 +5390,16 @@
+@@ -4109,6 +5391,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42322,7 +42545,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4188,6 +5479,16 @@
+@@ -4188,6 +5480,16 @@
                }
              }
            },
@@ -42339,7 +42562,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4265,6 +5566,16 @@
+@@ -4265,6 +5567,16 @@
                }
              }
            },
@@ -42356,7 +42579,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4336,6 +5647,16 @@
+@@ -4336,6 +5648,16 @@
                }
              }
            },
@@ -42373,7 +42596,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4397,6 +5718,16 @@
+@@ -4397,6 +5719,16 @@
                }
              }
            },
@@ -42390,7 +42613,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4460,6 +5791,16 @@
+@@ -4460,6 +5792,16 @@
                }
              }
            },
@@ -42407,7 +42630,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4531,6 +5872,16 @@
+@@ -4531,6 +5873,16 @@
                }
              }
            },
@@ -42424,7 +42647,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4606,6 +5957,16 @@
+@@ -4606,6 +5958,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42441,7 +42664,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4665,6 +6026,16 @@
+@@ -4665,6 +6027,16 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42458,7 +42681,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4732,6 +6103,129 @@
+@@ -4732,6 +6104,129 @@
            "400": {
              "description": "Bad Request"
            },
@@ -42588,7 +42811,7 @@ index 646cb68..45f6663 100644
            "403": {
              "description": "Forbidden",
              "content": {
-@@ -4767,6 +6261,42 @@
+@@ -4767,6 +6262,42 @@
          "xml": {
            "name": "InvalidAPIKey"
          }
@@ -44601,7 +44824,7 @@ index 0000000..9f26958
 +module.exports = { redactServers };
 diff --git a/server/utils/MCP/toolCall.js b/server/utils/MCP/toolCall.js
 new file mode 100644
-index 0000000..19a146b
+index 0000000..4138acd
 --- /dev/null
 +++ b/server/utils/MCP/toolCall.js
 @@ -0,0 +1,380 @@
@@ -44865,13 +45088,13 @@ index 0000000..19a146b
 +      return {
 +        status: "credential_missing",
 +        error: credential.needsReconfirm
-+          ? `The credential for ${serverName} must be confirmed again because the server address changed.`
++          ? `The credential for ${serverName} must be confirmed again.`
 +          : `No credential for ${serverName} is configured.`,
 +        reasonCode: credential.needsReconfirm
 +          ? "credential_needs_reconfirm"
 +          : null,
 +        text: credential.needsReconfirm
-+          ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again because the server address changed. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
++          ? `The tool ${label} needs the user's credential for ${serverName}, which must be confirmed again. Tell the user to save it again in their account settings (Tool credentials) and then try again.`
 +          : `The tool ${label} needs the user's own credential for ${serverName}, which is not configured. Tell the user to add it in their account settings (Tool credentials) and then try again.`,
 +      };
 +    return null;
