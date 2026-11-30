@@ -316,6 +316,113 @@ describe("failures and retries", () => {
     expect(await DocumentIndexJob.markSucceeded(job.id)).toBe(false);
     expect(prisma.__db.jobs[0].status).toBe("queued");
   });
+
+  describe("error classification persistence (R1)", () => {
+    it("persists errorKind on a retrying attempt and again on the final failure", async () => {
+      await queuedJob();
+      let job = await DocumentIndexJob.claimNext(later(0));
+      await DocumentIndexJob.markAttemptFailed(job, "503 from embedder", {
+        retryable: true,
+        errorKind: "embedder_server_error",
+        now: later(0),
+      });
+      expect(prisma.__db.jobs[0]).toMatchObject({
+        status: "queued",
+        errorKind: "embedder_server_error",
+      });
+
+      job = await DocumentIndexJob.claimNext(later(10_000));
+      expect(job.attempts).toBe(2);
+      await DocumentIndexJob.markAttemptFailed(job, "503 from embedder", {
+        retryable: true,
+        errorKind: "embedder_server_error",
+        now: later(10_000),
+      });
+
+      job = await DocumentIndexJob.claimNext(later(30_000));
+      expect(job.attempts).toBe(3);
+      await DocumentIndexJob.markAttemptFailed(job, "503 from embedder", {
+        retryable: true,
+        errorKind: "embedder_server_error",
+        now: later(30_000),
+      });
+      // 耗尽重试：status failed，但 errorKind 仍是可重试类别，attempts 等于 maxAttempts，
+      // 与下面"首次即永久"的用例区分开。
+      expect(prisma.__db.jobs[0]).toMatchObject({
+        status: "failed",
+        errorKind: "embedder_server_error",
+        attempts: 3,
+      });
+    });
+
+    it("a permanent error fails on the first attempt, distinguishable from an exhausted retry by attempts == 1", async () => {
+      await queuedJob();
+      const job = await DocumentIndexJob.claimNext(later(0));
+      expect(
+        await DocumentIndexJob.markAttemptFailed(job, "401 invalid api key", {
+          retryable: false,
+          errorKind: "embedder_config",
+          now: later(0),
+        })
+      ).toBe("failed");
+      expect(prisma.__db.jobs[0]).toMatchObject({
+        status: "failed",
+        errorKind: "embedder_config",
+        attempts: 1,
+      });
+    });
+
+    it("manual retry after a permanent error fails immediately again if the condition still holds (does not loop)", async () => {
+      await queuedJob();
+      let job = await DocumentIndexJob.claimNext(later(0));
+      await DocumentIndexJob.markAttemptFailed(job, "401 invalid api key", {
+        retryable: false,
+        errorKind: "embedder_config",
+        now: later(0),
+      });
+      const { job: retried } = await DocumentIndexJob.retry(
+        prisma.__db.jobs[0].id,
+        WS
+      );
+      expect(retried.attempts).toBe(0);
+
+      // retry() 把 nextRunAt 写成真实的 new Date()，不是测试用的固定时钟 T0，
+      // 这里 claimNext 也要用真实当前时间，否则查不到这条刚重置的任务。
+      job = await DocumentIndexJob.claimNext();
+      expect(job.attempts).toBe(1);
+      expect(
+        await DocumentIndexJob.markAttemptFailed(job, "401 invalid api key", {
+          retryable: false,
+          errorKind: "embedder_config",
+        })
+      ).toBe("failed");
+      // 仍然在第一次尝试就失败：同样的永久错误不会因为 attempts 归零而被重试多次。
+      expect(prisma.__db.jobs[0]).toMatchObject({
+        status: "failed",
+        attempts: 1,
+        errorKind: "embedder_config",
+      });
+    });
+
+    it("clears errorKind once a retried job eventually succeeds", async () => {
+      await queuedJob();
+      let job = await DocumentIndexJob.claimNext(later(0));
+      await DocumentIndexJob.markAttemptFailed(job, "503 from embedder", {
+        retryable: true,
+        errorKind: "embedder_server_error",
+        now: later(0),
+      });
+      expect(prisma.__db.jobs[0].errorKind).toBe("embedder_server_error");
+
+      job = await DocumentIndexJob.claimNext(later(10_000));
+      expect(await DocumentIndexJob.markSucceeded(job.id)).toBe(true);
+      expect(prisma.__db.jobs[0]).toMatchObject({
+        status: "succeeded",
+        lastError: null,
+        errorKind: null,
+      });
+    });
+  });
 });
 
 describe("cancellation", () => {

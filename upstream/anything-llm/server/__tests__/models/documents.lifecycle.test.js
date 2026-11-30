@@ -180,6 +180,95 @@ describe("embedding a document", () => {
       url: "file://handbook.pdf",
     });
   });
+
+  describe("error classification (R1)", () => {
+    const { ErrorKind } = require("../../utils/DocumentIndexWorker/errorClassification");
+
+    function stubFileData() {
+      const { fileData } = require("../../utils/files");
+      fileData.mockResolvedValueOnce({
+        title: "doc.txt",
+        url: "file://doc.txt",
+        pageContent: "hello",
+      });
+    }
+
+    it("tags a missing source file as missing_source and keeps it non-retryable", async () => {
+      const { fileData } = require("../../utils/files");
+      fileData.mockResolvedValueOnce(null);
+      const result = await Document.embedDocument(workspace, "gone.json");
+      expect(result).toMatchObject({
+        error: "Failed to load file data",
+        retryable: false,
+        errorKind: ErrorKind.missingSource,
+      });
+    });
+
+    it.each([
+      [400, ErrorKind.embedderConfig],
+      [401, ErrorKind.embedderConfig],
+      [404, ErrorKind.embedderConfig],
+    ])(
+      "an embedder HTTP %i is classified as permanent (embedder_config), not retried",
+      async (status, kind) => {
+        stubFileData();
+        getVectorDbClass.mockReturnValue({
+          addDocumentToNamespace: jest.fn(async () => ({
+            vectorized: false,
+            error: "GenericOpenAI Failed to embed: invalid api key",
+            errorStatus: status,
+          })),
+        });
+        const result = await Document.embedDocument(workspace, "a.json");
+        expect(result).toMatchObject({ document: null, retryable: false, errorKind: kind });
+      }
+    );
+
+    it.each([429, 500, 503])(
+      "an embedder HTTP %i stays retryable (embedder_rate_limited/embedder_server_error)",
+      async (status) => {
+        stubFileData();
+        getVectorDbClass.mockReturnValue({
+          addDocumentToNamespace: jest.fn(async () => ({
+            vectorized: false,
+            error: "GenericOpenAI Failed to embed: mock injected embeddings failure",
+            errorStatus: status,
+          })),
+        });
+        const result = await Document.embedDocument(workspace, "a.json");
+        expect(result.retryable).toBe(true);
+        expect([ErrorKind.embedderRateLimited, ErrorKind.embedderServerError]).toContain(
+          result.errorKind
+        );
+      }
+    );
+
+    it("an embedder failure with no HTTP status (connection/DNS failure) is retryable as network", async () => {
+      stubFileData();
+      getVectorDbClass.mockReturnValue({
+        addDocumentToNamespace: jest.fn(async () => ({
+          vectorized: false,
+          error: "GenericOpenAI Failed to embed: Connection error.",
+          errorStatus: undefined,
+        })),
+      });
+      const result = await Document.embedDocument(workspace, "a.json");
+      expect(result).toMatchObject({ retryable: true, errorKind: ErrorKind.network });
+    });
+
+    it("a thrown vectorize error (not a returned {vectorized:false}) also classifies by its .status", async () => {
+      stubFileData();
+      const thrown = new Error("GenericOpenAI Failed to embed: bad request");
+      thrown.status = 400;
+      getVectorDbClass.mockReturnValue({
+        addDocumentToNamespace: jest.fn(async () => {
+          throw thrown;
+        }),
+      });
+      const result = await Document.embedDocument(workspace, "a.json");
+      expect(result).toMatchObject({ retryable: false, errorKind: ErrorKind.embedderConfig });
+    });
+  });
 });
 
 describe("removing a document from a workspace", () => {

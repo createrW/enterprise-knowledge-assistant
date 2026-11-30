@@ -230,6 +230,7 @@ const DocumentIndexJob = {
         status: this.statuses.succeeded,
         lockedAt: null,
         lastError: null,
+        errorKind: null,
         lastUpdatedAt: now,
       },
     });
@@ -238,16 +239,20 @@ const DocumentIndexJob = {
 
   /**
    * 记录一次失败的尝试。可重试的失败带退避回到队列，
-   * 直到达到 `maxAttempts`；其余情况直接让任务失败。
+   * 直到达到 `maxAttempts`；其余情况直接让任务失败。瞬时错误（网络、429、
+   * 5xx）与永久错误（嵌入服务 4xx 配置错误、源文件缺失）由调用方按
+   * errorClassification.js 的结果传入 `retryable`，不再是一律可重试
+   * 的硬编码；`errorKind` 一并持久化，使 `failed` 状态能区分"确属永久"
+   * 还是"重试耗尽"（前者的 attempts 必然是 1，后者等于 maxAttempts）。
    * @param {{id: number, attempts: number, maxAttempts: number}} job
    * @param {string} error
-   * @param {{retryable?: boolean, now?: Date}} [options]
+   * @param {{retryable?: boolean, errorKind?: string|null, now?: Date}} [options]
    * @returns {Promise<"queued"|"failed"|null>} 新状态；任务不在 processing 时为 null
    */
   markAttemptFailed: async function (
     job,
     error,
-    { retryable = true, now = new Date() } = {}
+    { retryable = true, errorKind = null, now = new Date() } = {}
   ) {
     const retry = retryable && job.attempts < job.maxAttempts;
     const { count } = await prisma.document_index_jobs.updateMany({
@@ -258,12 +263,14 @@ const DocumentIndexJob = {
             nextRunAt: new Date(now.getTime() + this.backoffMs(job.attempts)),
             lockedAt: null,
             lastError: String(error || "Unknown error").slice(0, 2000),
+            errorKind,
             lastUpdatedAt: now,
           }
         : {
             status: this.statuses.failed,
             lockedAt: null,
             lastError: String(error || "Unknown error").slice(0, 2000),
+            errorKind,
             lastUpdatedAt: now,
           },
     });

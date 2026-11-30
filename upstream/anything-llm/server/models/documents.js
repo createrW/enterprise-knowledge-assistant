@@ -98,7 +98,7 @@ const Document = {
    * @param {(() => Promise<boolean>)|null} [options.persist] - 代替默认的 create 写入 workspace_documents
    *   记录；返回 false 表示该文档不得被记录
    *   （例如其索引任务已取消），此时会删除它的向量
-   * @returns {Promise<{document: object|null, error: string|null, retryable: boolean, cancelled?: boolean}>}
+   * @returns {Promise<{document: object|null, error: string|null, retryable: boolean, errorKind?: string, cancelled?: boolean}>}
    */
   embedDocument: async function (
     workspace,
@@ -107,6 +107,10 @@ const Document = {
   ) {
     const VectorDb = getVectorDbClass();
     const { fileData } = require("../utils/files");
+    const {
+      ErrorKind,
+      classifyEmbedderError,
+    } = require("../utils/DocumentIndexWorker/errorClassification");
 
     let data = null;
     try {
@@ -120,6 +124,7 @@ const Document = {
         document: null,
         error: "Failed to load file data",
         retryable: false,
+        errorKind: ErrorKind.missingSource,
       };
 
     // 页码映射和原件的位置保留在文档文件中：它们既不是工作区文档元数据，
@@ -141,11 +146,13 @@ const Document = {
     let vectorized = false;
     let error = null;
     let stopped = false;
+    let errorStatus;
     try {
       ({
         vectorized,
         error,
         cancelled: stopped = false,
+        errorStatus,
       } = await VectorDb.addDocumentToNamespace(
         workspace.slug,
         { ...documentData, docId },
@@ -155,16 +162,22 @@ const Document = {
       ));
     } catch (vectorizeError) {
       error = vectorizeError.message || "Unknown error";
+      errorStatus = vectorizeError.status;
     }
     // 任务在嵌入途中被取消：不重试，可能已写入的向量由 worker 清理。
     if (stopped)
       return { document: null, error: null, retryable: false, cancelled: true };
-    if (!vectorized)
+    if (!vectorized) {
+      const { kind, retryable } = classifyEmbedderError({
+        status: errorStatus,
+      });
       return {
         document: null,
         error: error || "Unknown error",
-        retryable: true,
+        retryable,
+        errorKind: kind,
       };
+    }
 
     try {
       if (signal?.aborted) throw new Error("Embedding attempt was aborted.");
