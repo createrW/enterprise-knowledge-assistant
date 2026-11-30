@@ -1,3 +1,16 @@
+diff --git a/.gitignore b/.gitignore
+index f4e4419..0ba5b58 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -10,3 +10,8 @@ aws_cf_deploy_anything_llm.json
+ yarn.lock
+ *.bak
+ .idea
++
++# 进程崩溃残留的 core dump（export-patches.sh 的 tar 只排除 node_modules，
++# 会把它当普通文件扫进补丁并占满磁盘；根因见 docs/handoffs/92-post-landing-integration.md）
++core
++core.[0-9]*
 diff --git a/collector/__tests__/processSingleFile/asPDF.test.js b/collector/__tests__/processSingleFile/asPDF.test.js
 new file mode 100644
 index 0000000..8e0aa60

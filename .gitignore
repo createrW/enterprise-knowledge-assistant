@@ -24,6 +24,13 @@ graphify-out/
 # 上游候选仓库调研 clone（在 ckb 容器内拉取，不入库）
 .research/
 
+# 容器内进程崩溃残留的 core dump（出现在 upstream/anything-llm/ 下任意层级）；
+# export-patches.sh 的 tar 只排除 node_modules，会把它当普通文件扫进补丁并反复
+# 占满磁盘；根因见 docs/handoffs/92-post-landing-integration.md。锚定到
+# upstream/anything-llm/ 前缀，不做仓库全局的裸 core 匹配，避免误伤同名真实目录
+upstream/anything-llm/**/core
+upstream/anything-llm/**/core.[0-9]*
+
 # 应用栈的本地密钥（由 env/bin/app-init 生成）
 env/app.env
 
