@@ -1,195 +1,197 @@
-<h1 align="center">企业内部多模型知识助手</h1>
+<h1 align="center">Enterprise Multi-Model Knowledge Assistant</h1>
 
 <p align="center">
-  部门之间互不可见的企业知识问答：<br/>
-  <b>权限在检索之前生效</b> · <b>引用能定位到原文</b> · <b>工具以员工本人的身份执行</b>
+  Internal knowledge Q&amp;A where departments cannot see each other's content:<br/>
+  <b>Access control applies before retrieval</b> · <b>Citations point back to the source text</b> · <b>Tools run as the employee</b>
 </p>
+
+English · [简体中文](README_CN.md)
 
 <div align="center">
 
-[安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
+[Installation](#installation) · [Demo walkthrough][demo] · [Architecture][architecture] · [Threat model][threat-model] · [Acceptance report][acceptance]
 
-[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.2.0][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.2.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
 
 </div>
 
-这是一个面向企业内部的知识问答系统，在开源项目 [AnythingLLM][upstream] 的固定版本上二次开发而成。每个部门有自己的知识库和可选的模型，员工通过网页、官方命令行或 API 提问，回答附带能定位到原文的引用，模型还可以用员工本人的权限调用内部工具。
+This is an internal knowledge Q&A system built on a pinned version of the open-source project [AnythingLLM][upstream]. Each department has its own knowledge base and its own set of selectable models. Employees ask questions through the web UI, the official CLI, or the API. Answers come with citations that point back to the source text, and the model can call internal tools with the employee's own permissions.
 
-它针对的是企业把内部文档交给大模型之前必须先回答的三个问题：谁能看到什么，回答的依据在哪里，模型替谁做了什么。三者各有对应的实现和自动化测试。
+It targets three questions a company has to answer before handing internal documents to an LLM: who can see what, what an answer is based on, and on whose behalf the model acted. Each one has its own implementation and automated tests.
 
 > [!NOTE]
-> 这是一个 MVP，演示环境使用仓库自带的 mock 模型，所以测试结果是确定的、可以复现。这个项目验证的是权限、一致性与协议行为，不评估模型的回答质量；没有做的部分见[已知限制](#已知限制)。
+> This is an MVP. The demo environment uses the mock model shipped in the repository, so test results are deterministic and reproducible. The project verifies access control, consistency, and protocol behavior. It does not evaluate answer quality. What was left out is listed under [Known limitations](#known-limitations).
 
-| 一览 | 说明 |
+| At a glance | Details |
 |---|---|
-| 改动规模 | 相对上游 177 个文件，新增 23,918 行、删除 1,277 行，5 个数据库迁移 |
-| 测试 | jest 2,916 项通过（349 项为本项目新增，其余来自上游），端到端测试 115 项全部通过 |
-| 验证 | 27 行权限回归矩阵，19 项威胁逐项对应测试，记录见[验收报告][acceptance] |
-| 模型 | 两个可配置的 OpenAI 兼容端点，管理员为每个部门设置可选的模型 |
-| 运行环境 | 所有组件运行在专属的 Colima 虚拟机里，主机只开放 `127.0.0.1:13001` |
+| Change size | 283 files changed relative to upstream, 40,712 lines added, 1,719 removed, 9 database migrations |
+| Tests | 3,398 jest tests pass (64 test files added by this project, the rest from upstream); all 146 end-to-end tests pass |
+| Verification | 27-row access-control regression matrix, 19 threats each mapped to tests, recorded in the [acceptance report][acceptance] |
+| Models | Two configurable OpenAI-compatible endpoints; admins set the selectable models per department |
+| Runtime | Every component runs in containers: a dedicated Colima VM locally by default, native docker on CI and Linux; the host exposes only `127.0.0.1:13001` |
 
-## 目录
+## Contents
 
-- **了解项目**：[要解决的问题](#要解决的问题) · [能力与证据](#能力与证据) · [系统总览](#系统总览) · [界面](#界面)
-- **上手使用**：[安装](#安装)（[依赖](#依赖) · [步骤](#步骤) · [配置](#配置)）· [用法](#用法)（[网页](#网页) · [命令行](#命令行) · [开发者 API](#开发者-api)）
-- **设计与验证**：[关键设计](#关键设计) · [验证](#验证) · [已知限制](#已知限制)
-- **项目信息**：[与上游的关系](#与上游的关系) · [仓库结构](#仓库结构) · [文档](#文档) · [工程方法](#工程方法) · [参与贡献](#参与贡献) · [许可](#许可)
+- **About the project**: [The problem](#the-problem) · [Capabilities and evidence](#capabilities-and-evidence) · [System overview](#system-overview) · [UI](#ui)
+- **Getting started**: [Installation](#installation) ([Requirements](#requirements) · [Steps](#steps) · [Configuration](#configuration)) · [Usage](#usage) ([Web](#web) · [CLI](#cli) · [Developer API](#developer-api))
+- **Design and verification**: [Key design](#key-design) · [Verification](#verification) · [Known limitations](#known-limitations)
+- **Project information**: [Relationship to upstream](#relationship-to-upstream) · [Repository layout](#repository-layout) · [Documentation](#documentation) · [Engineering process](#engineering-process) · [Contributing](#contributing) · [License](#license)
 
-## 要解决的问题
+## The problem
 
-把内部文档交给大模型做检索增强问答（RAG），跑通演示并不难，难的是在企业内部上线之前必须成立的几件事：
+Getting a retrieval-augmented generation (RAG) demo running over internal documents is not hard. The hard part is the set of things that must hold before it can go live inside a company:
 
-- 研发部的员工不能问出财务部的文档，并且这条限制在网页、API 和命令行里必须一致。
-- 文档会更新、会删除，旧内容不能继续出现在回答和引用里。
-- 回答要能追到原文的具体位置，而不是只给一个文件名。
-- 模型替员工调用内部系统时，用的必须是员工本人的权限；写操作要本人确认，事后可以查到。
+- An R&D employee must not be able to get answers from Finance documents, and this restriction must be the same across the web UI, the API, and the CLI.
+- Documents get updated and deleted, and old content must stop appearing in answers and citations.
+- An answer must trace back to a specific location in the source text, not just a file name.
+- When the model calls internal systems for an employee, it must use that employee's own permissions; write operations need the employee's approval and must be auditable afterwards.
 
-这个项目先在候选的开源底座里做了选型（[ADR-0001](docs/architecture/adr-0001-base-selection.md)），再在未修改的上游上[复现问题](docs/validation/reproduction.md)，然后把缺的部分补上，每一条都用自动化测试固定下来。
+The project first selected a base among candidate open-source projects ([ADR-0001](docs/architecture/adr-0001-base-selection.md)), then [reproduced the problems](docs/validation/reproduction.md) on unmodified upstream, then filled in what was missing, pinning each item down with automated tests.
 
-复现阶段确认了一个真实缺口：上游的开发者 API key 不绑定用户，任何一个 key 都能跨部门读取（对应上游 issue [#6661](https://github.com/Mintplex-Labs/anything-llm/issues/6661)）。这个缺口的修复被做成了可以单独提交给上游的补丁，见[与上游的关系](#与上游的关系)。
+Reproduction confirmed a real gap: upstream developer API keys are not bound to a user, so any key can read across departments (upstream issue [#6661](https://github.com/Mintplex-Labs/anything-llm/issues/6661)). The fix was packaged as a patch that can be submitted upstream on its own; see [Relationship to upstream](#relationship-to-upstream).
 
-## 能力与证据
+## Capabilities and evidence
 
-证据一列里，“端到端”后面的编号是 `tests/e2e` 下测试文件的前缀，点开就是对应的测试文件；“矩阵”后面的数字是[权限回归矩阵][matrix]的行号，每一行对应 [`90`][e2e-90] 里一个以“矩阵 NN”开头的测试。
+In the evidence column, the number after "E2E" is the prefix of a test file under `tests/e2e` and links to that file. The number after "matrix" is a row of the [access-control regression matrix][matrix]; each row corresponds to a test in [`90`][e2e-90] whose name starts with "矩阵 NN" (matrix NN).
 
-| 能力与做法 | 证据 |
+| Capability and approach | Evidence |
 |---|---|
-| **部门隔离**<br/>部门就是工作区，也是向量库的 namespace。成员校验在向量查询之前完成，非成员得到 404，其他部门的内容不会进入模型上下文 | 端到端 [`00`][e2e-00]、[`20`][e2e-20]，[矩阵][matrix] 01–03。mock 模型记录它收到的 prompt，测试直接断言其中没有其他部门的内容 |
-| **网页、API 与 CLI 权限一致**<br/>API key 绑定用户，只存哈希；`/v1` 的每条路由都声明访问级别，默认拒绝；官方 CLI 不做修改 | 路由清单测试 [`routeAccessInventory`][route-inventory]；端到端 [`12`][e2e-12]、[`20`][e2e-20]、[`21`][e2e-21] |
-| **可靠的索引**<br/>持久化任务表加进程内 worker。失败自动重试并退避，也可以手动重试；服务重启后继续执行 | 端到端 [`30`][e2e-30]；重启恢复脚本 [`restart-recovery.sh`][restart-recovery] |
-| **更新与删除的一致性**<br/>先改记录，后清向量；读取侧只认活动文档；历史引用变为“已删除” | 端到端 [`31`][e2e-31]，[矩阵][matrix] 16–18 |
-| **可以定位的引用**<br/>保留原件，记录页码与字符偏移；查看器高亮被引用的片段；原件按权限下载 | 端到端 [`32`][e2e-32]、[`40`][e2e-40] |
-| **模型白名单**<br/>两个端点只靠配置接入；管理员为每个部门设置可选的模型，服务端对每次请求做校验 | 端到端 [`50`][e2e-50] |
-| **以员工身份执行工具**<br/>MCP 工具按部门授权，调用时注入员工本人的凭证；写操作须本人在网页中确认，API 与 CLI 一律拒绝；每次调用都有脱敏的审计记录 | 端到端 [`60`][e2e-60]、[`61`][e2e-61]，[矩阵][matrix] 21–24 |
+| **Department isolation**<br/>A department is a workspace and also a vector store namespace. Membership is checked before the vector query; non-members get 404, and other departments' content never enters the model context | E2E [`00`][e2e-00], [`20`][e2e-20], [matrix][matrix] 01-03. The mock model records the prompt it receives, and tests assert directly that it contains no content from other departments |
+| **Same permissions across web, API, and CLI**<br/>API keys are bound to a user and stored only as hashes; every `/v1` route declares an access level and the default is deny; the official CLI is unmodified | Route inventory test [`routeAccessInventory`][route-inventory]; E2E [`12`][e2e-12], [`20`][e2e-20], [`21`][e2e-21] |
+| **Reliable indexing**<br/>A persistent job table plus an in-process worker. Failures retry automatically with backoff and can also be retried manually; work resumes after a service restart | E2E [`30`][e2e-30]; restart recovery script [`restart-recovery.sh`][restart-recovery] |
+| **Consistent updates and deletes**<br/>Records change first, vectors are cleaned afterwards; reads only accept active documents; historical citations become "deleted" | E2E [`31`][e2e-31], [matrix][matrix] 16-18 |
+| **Citations you can locate**<br/>Originals are kept, with page numbers and character offsets recorded; the viewer highlights the cited passage; originals download subject to permissions | E2E [`32`][e2e-32], [`40`][e2e-40] |
+| **Model allowlist**<br/>Both endpoints are connected through configuration only; admins set the selectable models per department, and the server checks every request | E2E [`50`][e2e-50] |
+| **Tools run as the employee**<br/>MCP tools are authorized per department, and calls carry the employee's own credential; write operations require the employee's approval in the web UI and are always rejected from the API and CLI; every call leaves a redacted audit record | E2E [`60`][e2e-60], [`61`][e2e-61], [matrix][matrix] 21-24 |
 
-## 系统总览
+## System overview
 
 ```mermaid
 flowchart TB
-  subgraph clients["入口"]
-    web["网页<br/>登录会话（JWT）"]
-    cli["官方 CLI 与开发者 API<br/>绑定用户的 API key"]
+  subgraph clients["Entry points"]
+    web["Web UI<br/>Login session (JWT)"]
+    cli["Official CLI and developer API<br/>User-bound API key"]
   end
 
-  subgraph app["AnythingLLM（固定版本 + 本项目的改动）"]
-    authn["身份解析<br/>两个入口得到同一个用户"]
-    authz["访问控制<br/>成员校验 · /v1 访问分级"]
-    chat["检索与对话<br/>先校验，再查向量库"]
-    idx["索引任务 worker<br/>持久化 · 重试 · 重启恢复"]
-    tools["工具调用<br/>部门授权 · 本人凭证 · 写操作确认"]
+  subgraph app["AnythingLLM (pinned version + this project's changes)"]
+    authn["Identity resolution<br/>Both entry points resolve to the same user"]
+    authz["Access control<br/>Membership check · /v1 access levels"]
+    chat["Retrieval and chat<br/>Check first, then query the vector store"]
+    idx["Indexing job worker<br/>Persistent · retries · restart recovery"]
+    tools["Tool calls<br/>Department authorization · own credential · write approval"]
   end
 
-  subgraph data["数据"]
-    sql[("SQLite<br/>用户 · 工作区 · 任务 · 凭证 · 审计")]
-    vec[("LanceDB<br/>每个部门一个 namespace")]
-    files[("原件与解析结果")]
+  subgraph data["Data"]
+    sql[("SQLite<br/>Users · workspaces · jobs · credentials · audit")]
+    vec[("LanceDB<br/>One namespace per department")]
+    files[("Originals and parsed output")]
   end
 
-  subgraph ext["外部端点（演示环境中是 mock）"]
-    ma["模型端点 A"]
-    mb["模型端点 B"]
-    mcp["工单系统（MCP）"]
+  subgraph ext["External endpoints (mocks in the demo environment)"]
+    ma["Model endpoint A"]
+    mb["Model endpoint B"]
+    mcp["Ticketing system (MCP)"]
   end
 
   web --> authn
   cli --> authn
   authn --> authz
   authz --> chat
-  authz -->|"入队"| idx
+  authz -->|"Enqueue"| idx
   authz --> sql
   chat --> vec
-  chat -->|"白名单内的模型"| ma
+  chat -->|"Allowlisted model"| ma
   chat --> mb
   chat --> tools
-  tools -->|"调用者本人的凭证"| mcp
-  tools -->|"审计记录"| sql
+  tools -->|"Caller's own credential"| mcp
+  tools -->|"Audit record"| sql
   idx --> vec
   idx --> files
 ```
 
-核心思路只有一句：**部门就是工作区**。检索、模型上下文、引用、原件、模型选择和工具授权，都以“当前用户是不是该工作区的成员”为前提。网页会话和绑定用户的 API key 解析出同一个用户，所以各个入口的权限一致。完整说明见[架构文档](docs/architecture/architecture.md)。
+The core idea fits in one sentence: **a department is a workspace**. Retrieval, model context, citations, originals, model selection, and tool authorization all depend on whether the current user is a member of that workspace. Web sessions and user-bound API keys resolve to the same user, so permissions are the same at every entry point. The full description is in the [architecture document](docs/architecture/architecture.md).
 
-## 界面
+## UI
 
-| 带页码的引用 | 定位原文 |
+| Citations with page numbers | Locating the source text |
 |:---:|:---:|
-| ![回答与带页码的来源侧栏][shot-sources] | ![原文查看器高亮被引用的片段][shot-viewer] |
-| 来源按文档合并，标出被引用的页码 | 查看器打开被引用的那一页并高亮片段，原件可以下载 |
+| ![Answer with a sources sidebar showing page numbers][shot-sources] | ![Source viewer highlighting the cited passage][shot-viewer] |
+| Sources are grouped by document, with the cited pages marked | The viewer opens the cited page and highlights the passage; the original can be downloaded |
 
-| 索引进度 | 写操作确认 |
+| Indexing progress | Write approval |
 |:---:|:---:|
-| ![文档管理器显示索引进度与重试次数][shot-indexing] | ![写操作的确认卡][shot-approval] |
-| 上传新版本后显示重试次数；新版本生效之前，当前版本继续可用 | 确认卡完整展示将要发送的参数，没有“始终允许”，超时自动放弃 |
+| ![Document manager showing indexing progress and retry count][shot-indexing] | ![Approval card for a write operation][shot-approval] |
+| After a new version is uploaded the retry count is shown; the current version stays available until the new one takes effect | The approval card shows every parameter that will be sent, has no "always allow", and gives up automatically on timeout |
 
-| 调用记录 | 跨部门提问 |
+| Call log | Cross-department question |
 |:---:|:---:|
-| ![工具调用记录][shot-logs] | ![财务部员工询问研发部的内容][shot-cross-dept] |
-| 员工只能看到本人的调用，参数与结果都经过脱敏 | 财务部的 bob 问研发部的口令，进入模型上下文的只有财务部的文档 |
+| ![Tool call log][shot-logs] | ![A Finance employee asks about R&D content][shot-cross-dept] |
+| Employees see only their own calls, with parameters and results redacted | bob from Finance asks for an R&D passphrase; only Finance documents enter the model context |
 
-截图里的回答来自 mock 模型。它把收到的问题和上下文中的“暗号”原样回显：每份演示文档都有唯一的暗号，所以测试可以直接断言哪些文档进入了模型上下文，不依赖模型碰巧没有提到什么。全部 58 张截图和采集方式见[界面运行验证](docs/validation/ui/README.md)，演示路线见 [docs/demo.md](docs/demo.md)。
+The answers in the screenshots come from the mock model. It echoes back the question it received and the "markers" in its context. Every demo document has a unique marker, so tests can assert directly which documents entered the model context instead of relying on the model happening not to mention something. All 64 screenshots and how they were captured are in [UI runtime verification](docs/validation/ui/README.md); the demo walkthrough is in [docs/demo.md](docs/demo.md).
 
-## 安装
+## Installation
 
-### 依赖
+### Requirements
 
-| 依赖 | 要求 | 说明 |
+| Requirement | Version | Notes |
 |---|---|---|
-| 操作系统 | macOS | 已在 Apple Silicon 上验证 |
-| [Colima][colima] | 0.10 或更高 | 提供专属虚拟机，验证版本 0.10.3 |
-| Docker CLI | 带 compose 插件 | 验证版本：Engine 29.5、Compose 5.6 |
-| 资源 | 4 vCPU、5 GiB 内存 | 虚拟机的默认配置；首次构建建议预留 20 GB 磁盘 |
+| Operating system | macOS or Linux | macOS verified on Apple Silicon; on Linux use `CKB_RUNTIME=docker` for native docker |
+| [Colima][colima] | 0.10 or later | Provides the dedicated VM; verified with 0.10.3 |
+| Docker CLI | With the compose plugin | Verified with Engine 29.5 and Compose 5.6 |
+| Resources | 4 vCPU, 5 GiB memory | The VM defaults; reserve 20 GB of disk for the first build |
 
-主机上不需要安装 Node 或任何项目依赖，它们都在虚拟机里的容器内。脚本只在自身进程内使用 Docker context `colima-ckb`，不会改动主机上已有的其他 Colima profile 或 Docker context。
+The host does not need Node or any project dependency; they all live in containers inside the VM. The scripts use the Docker context `colima-ckb` only within their own process and do not touch other Colima profiles or Docker contexts already on the host.
 
-### 步骤
+### Steps
 
 ```bash
 git clone https://github.com/createrW/enterprise-knowledge-assistant.git
 cd enterprise-knowledge-assistant
 
-env/bin/vm-up      # 创建并启动专属虚拟机（profile ckb），首次约 1–2 分钟
-env/bin/app-up     # 生成本地密钥，构建并启动应用栈，首次约 5 分钟
-env/bin/seed       # 播种演示数据：两个部门、三个账号、演示文档
-cli/build.sh       # 构建官方 CLI
+env/bin/vm-up      # create and start the dedicated VM (profile ckb), about 1-2 minutes the first time
+env/bin/app-up     # generate local secrets, build and start the app stack, about 5 minutes the first time
+env/bin/seed       # seed demo data: two departments, three accounts, demo documents
+cli/build.sh       # build the official CLI
 ```
 
-用下面的命令确认应用已经就绪：
+Check that the app is ready:
 
 ```bash
 curl -s http://127.0.0.1:13001/api/ping
 ```
 
-返回 `{"online":true}` 之后，就可以打开 <http://127.0.0.1:13001> 登录。更多细节与常见问题见[启动说明][startup]。
+Once it returns `{"online":true}`, open <http://127.0.0.1:13001> and log in. More detail and common problems are in the [startup guide][startup].
 
-### 配置
+### Configuration
 
-配置集中在三个本地文件里。它们由脚本生成，已被 git 忽略，不要提交：
+Configuration lives in three local files. Scripts generate them, git ignores them, and they must not be committed:
 
-| 文件 | 内容与生成方式 |
+| File | Contents and how it is generated |
 |---|---|
-| `env/app.env` | 应用密钥 `JWT_SECRET`、`SIG_KEY`、`SIG_SALT`，以及模型端点的配置。`env/bin/app-up` 首次运行时按模板 `env/app.env.example` 生成 |
-| `env/ckb.env` | 演示账号的密码、mock 服务的测试令牌、演示用的工具凭证。与 `env/app.env` 同时生成 |
-| `env/demo-keys.env` | alice 与 bob 的演示 API key。由 `env/bin/seed` 写入，重置环境后重新签发 |
+| `env/app.env` | App secrets `JWT_SECRET`, `SIG_KEY`, `SIG_SALT`, plus model endpoint settings. Generated from the template `env/app.env.example` the first time `env/bin/app-up` runs |
+| `env/ckb.env` | Demo account passwords, test tokens for the mock services, and demo tool credentials. Generated together with `env/app.env` |
+| `env/demo-keys.env` | Demo API keys for alice and bob. Written by `env/bin/seed` and reissued after an environment reset |
 
-两个模型端点都只靠环境变量接入：端点 A 使用 `GENERIC_OPEN_AI_*`，端点 B 使用 `LITE_LLM_*`，默认都指向仓库自带的 mock 模型。接入真实模型的做法与边界见[两个模型端点](#两个模型端点)。
+Both model endpoints are connected through environment variables only: endpoint A uses `GENERIC_OPEN_AI_*` and endpoint B uses `LITE_LLM_*`, and both point at the repository's mock model by default. How to connect real models, and the limits of that path, are under [Two model endpoints](#two-model-endpoints).
 
-## 用法
+## Usage
 
-### 网页
+### Web
 
-打开 <http://127.0.0.1:13001> 登录。界面语言可以在“账户设置 › 语言偏好”里切换为中文。
+Open <http://127.0.0.1:13001> and log in. The UI language can be switched to Chinese under "Account settings › Language preference".
 
-| 账号 | 角色 | 密码 |
+| Account | Role | Password |
 |---|---|---|
-| `admin` | 管理员，可以访问所有部门 | `env/ckb.env` 中的 `CKB_ADMIN_PASSWORD` |
-| `alice` | 研发部员工 | `env/ckb.env` 中的 `CKB_ALICE_PASSWORD` |
-| `bob` | 财务部员工 | `env/ckb.env` 中的 `CKB_BOB_PASSWORD` |
+| `admin` | Administrator, can access every department | `CKB_ADMIN_PASSWORD` in `env/ckb.env` |
+| `alice` | R&D employee | `CKB_ALICE_PASSWORD` in `env/ckb.env` |
+| `bob` | Finance employee | `CKB_BOB_PASSWORD` in `env/ckb.env` |
 
-[演示路线][demo]按角色把主要场景走一遍：管理员上传新版本并观察索引进度，alice 选择模型提问、定位原文并下载原件，确认一次写操作并查看调用记录，最后是 bob 的越权尝试。各步骤的效果见上面的[界面](#界面)。
+The [demo walkthrough][demo] goes through the main scenarios by role: the admin uploads a new version and watches indexing progress; alice picks a model, asks a question, locates the source text, and downloads the original, then approves a write operation and checks the call log; finally bob attempts unauthorized access. What each step looks like is shown under [UI](#ui) above.
 
-### 命令行
+### CLI
 
-命令行用的是未经修改的官方 CLI，身份完全由 API key 决定。演示 key 在 `env/demo-keys.env` 里，员工也可以在网页的账户设置中自助创建自己的 key。
+The CLI is the unmodified official CLI, and identity is determined entirely by the API key. Demo keys are in `env/demo-keys.env`; employees can also create their own keys in the web UI's account settings.
 
 ```bash
 set -a; source env/demo-keys.env; set +a
@@ -201,7 +203,7 @@ ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
 【mock:alpha/ckb-alpha】收到问题：查一下值班交接口令。上下文标记：RD-7731, RD-7733, RDV1-1001
 ```
 
-mock 模型把收到的问题和上下文里的暗号原样回显，输出里的“上下文标记”就是这些暗号。这三个都来自研发部的文档，说明进入模型上下文的只有研发部的内容。换成财务部的工作区，alice 不是成员，服务端返回 404，CLI 报错 `Stream request failed with status 404` 并以退出码 1 结束：
+The mock model echoes back the question and the markers in its context; the "上下文标记" (context markers) in the output are those markers. All three come from R&D documents, which shows that only R&D content entered the model context. Switch to the Finance workspace and alice is not a member: the server returns 404, and the CLI prints `Stream request failed with status 404` and exits with code 1:
 
 ```bash
 ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
@@ -209,22 +211,22 @@ ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
 ```
 
 <details>
-<summary>命令行的参数与环境变量</summary>
+<summary>CLI options and environment variables</summary>
 
-- `-w <slug>`：选择工作区，也就是部门。员工使用时应当始终指定
-- `-t`、`--nt`：选择已有的对话线程，或者新建一个
-- `-S`：关闭流式输出
-- `-a`：附加图片
-- `ANYTHING_LLM_API_KEY`：调用者本人的 API key
-- `ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG`：省略 `-w` 时使用的工作区
+- `-w <slug>`: select the workspace, that is, the department. Employees should always set it
+- `-t`, `--nt`: select an existing chat thread, or create a new one
+- `-S`: turn off streaming output
+- `-a`: attach an image
+- `ANYTHING_LLM_API_KEY`: the caller's own API key
+- `ANYTHING_LLM_DEFAULT_WORKSPACE_SLUG`: the workspace used when `-w` is omitted
 
 </details>
 
-在脚本里调用、又不需要管道输入时，加上 `< /dev/null`，否则 CLI 会一直等待标准输入。完整说明见 [cli/README.md](cli/README.md)。
+When calling from a script without piped input, add `< /dev/null`; otherwise the CLI waits on standard input indefinitely. Full details are in [cli/README.md](cli/README.md).
 
-### 开发者 API
+### Developer API
 
-同一个 key 可以直接调用 `/api/v1`，权限与网页、命令行一致：
+The same key can call `/api/v1` directly, with the same permissions as the web UI and CLI:
 
 ```bash
 set -a; source env/demo-keys.env; set +a
@@ -240,232 +242,232 @@ rd 200
 finance 404
 ```
 
-alice 是研发部的成员，不是财务部的成员，所以第二个请求得到 404，原因见[权限在检索之前生效](#权限在检索之前生效)。全部接口见运行中的 Swagger 文档 <http://127.0.0.1:13001/api/docs>。
+alice is a member of R&D but not of Finance, so the second request gets 404; the reason is explained under [Access control applies before retrieval](#access-control-applies-before-retrieval). The full API is in the Swagger docs of the running instance at <http://127.0.0.1:13001/api/docs>.
 
-工具调用记录也可以经 `GET /api/v1/tool-call-logs` 读取：员工的 key 只能读到本人的记录，管理员的 key 读到全部，并可以按用户和状态筛选。
+Tool call logs can also be read through `GET /api/v1/tool-call-logs`: an employee's key reads only that employee's records, while an admin key reads all of them and can filter by user and status.
 
 <details>
-<summary>常用命令：启动、停止、重置、测试</summary>
+<summary>Common commands: start, stop, reset, test</summary>
 
-| 命令 | 作用 |
+| Command | What it does |
 |---|---|
-| `env/bin/app-up [--no-build]` | 构建并启动应用栈；`--no-build` 跳过构建，直接启动 |
-| `env/bin/app-down` | 停止应用容器，保留数据 |
-| `env/bin/app-reset` | 清空应用数据（数据库、向量库、上传文件），重新启动并播种 |
-| `env/bin/seed` | 播种演示数据；重复执行是安全的，只补齐缺失的部分 |
-| `env/bin/e2e [--no-reset] [测试文件]` | 运行端到端测试；默认先重置并播种，`--no-reset` 直接在当前环境上运行 |
-| `env/bin/dx <命令>` | 在开发容器中执行命令，例如 `env/bin/dx node -v` |
-| `env/bin/verify-isolation` | 检查隔离边界与端口策略 |
-| `env/bin/down [--purge]` | 停止整个 compose 项目；`--purge` 同时删除数据卷 |
-| `env/bin/vm-down [--delete]` | 停止虚拟机；`--delete` 彻底删除 |
+| `env/bin/app-up [--no-build]` | Build and start the app stack; `--no-build` skips the build and starts directly |
+| `env/bin/app-down` | Stop the app containers and keep the data |
+| `env/bin/app-reset` | Wipe app data (database, vector store, uploads), restart, and reseed |
+| `env/bin/seed` | Seed demo data; safe to rerun, it only fills in what is missing |
+| `env/bin/e2e [--no-reset] [test file]` | Run end-to-end tests; by default it resets and seeds first, `--no-reset` runs against the current environment |
+| `env/bin/dx <command>` | Run a command in the dev container, for example `env/bin/dx node -v` |
+| `env/bin/verify-isolation` | Check the isolation boundary and port policy |
+| `env/bin/down [--purge]` | Stop the whole compose project; `--purge` also deletes the data volumes |
+| `env/bin/vm-down [--delete]` | Stop the VM; `--delete` removes it entirely |
 
 </details>
 
-## 关键设计
+## Key design
 
-### 权限在检索之前生效
+### Access control applies before retrieval
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant U as 员工（网页或 CLI）
-  participant S as 服务端
-  participant V as 向量库
-  participant L as 模型端点
-  U->>S: 在某个部门的工作区里提问
-  S->>S: 解析身份（JWT 或绑定用户的 key）
-  alt 不是该部门的成员
-    S-->>U: 404，与“工作区不存在”无法区分
-    Note over S,L: 向量库和模型都没有被访问
-  else 是成员
-    S->>V: 只在该部门的 namespace 内检索
-    V-->>S: 候选片段
-    S->>S: 只保留活动文档的片段
-    S->>L: 问题与片段（模型必须在白名单内）
-    L-->>S: 流式回答
-    S-->>U: 回答与引用（文档、页码、偏移）
+  participant U as Employee (web or CLI)
+  participant S as Server
+  participant V as Vector store
+  participant L as Model endpoint
+  U->>S: Ask a question in a department's workspace
+  S->>S: Resolve identity (JWT or user-bound key)
+  alt Not a member of the department
+    S-->>U: 404, indistinguishable from "workspace does not exist"
+    Note over S,L: Neither the vector store nor the model is accessed
+  else Member
+    S->>V: Search only within the department's namespace
+    V-->>S: Candidate chunks
+    S->>S: Keep only chunks from active documents
+    S->>L: Question and chunks (model must be allowlisted)
+    L-->>S: Streamed answer
+    S-->>U: Answer and citations (document, page, offset)
   end
 ```
 
-- 过滤发生在向量查询之前，不是先检索再按权限筛结果，所以其他部门的片段从一开始就不在候选集里。
-- `/v1` 的每条路由都声明一个访问级别：已认证、成员、本人、管理员。新增路由如果没有声明，路由清单测试会失败。
-- 非成员和“不存在”返回同样的 404，接口不泄露某个部门或文档是否存在。
+- Filtering happens before the vector query, not by retrieving first and then filtering results by permission, so other departments' chunks are never in the candidate set.
+- Every `/v1` route declares an access level: authenticated, member, self, or admin. If a new route has no declaration, the route inventory test fails.
+- Non-members and "does not exist" get the same 404, so the API does not reveal whether a department or document exists.
 
-### 索引是持久化的任务
+### Indexing is a persistent job
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> queued: 入队
-  queued --> processing: 领取
-  processing --> succeeded: 成功
-  processing --> queued: 重试或重启恢复
-  processing --> failed: 不可重试或重试耗尽
-  failed --> queued: 手动重试
-  queued --> cancelled: 文档被移除
-  processing --> cancelled: 文档被移除
+  [*] --> queued: Enqueue
+  queued --> processing: Claim
+  processing --> succeeded: Success
+  processing --> queued: Retry or restart recovery
+  processing --> failed: Not retryable or retries exhausted
+  failed --> queued: Manual retry
+  queued --> cancelled: Document removed
+  processing --> cancelled: Document removed
   succeeded --> [*]
 ```
 
-- 嵌入、替换和清理都经过任务表，接口立即返回任务，界面实时显示进度；刷新页面或重启服务后，状态仍然在。
-- 每次尝试开始之前，先清掉上一次尝试可能写入的片段，所以重试和重启都不会留下重复或孤儿数据。
-- 替换文档时，新版本索引完成之前旧版本继续生效；新版本失败，旧版本不受影响。
+- Embedding, replacement, and cleanup all go through the job table. The API returns the job immediately and the UI shows progress live; the state survives a page refresh or a service restart.
+- Before each attempt starts, chunks that a previous attempt may have written are cleared first, so retries and restarts leave no duplicate or orphaned data.
+- When a document is replaced, the old version stays in effect until the new version finishes indexing; if the new version fails, the old one is unaffected.
 
-### 更新与删除的一致性
+### Consistent updates and deletes
 
-哪些文档“活着”只看数据库里的记录。删除和替换都是先改记录、后清向量，读取侧一律按活动文档过滤。请求一完成，检索、模型上下文和引用就反映新状态；向量与缓存的物理清理由后台任务完成，最终一致。历史对话里指向已删除文档的引用显示为“已删除”，不再带正文。完整的时序和边界见[一致性策略](docs/architecture/consistency-policy.md)。
+Whether a document is "live" is decided only by its database record. Deletes and replacements both change the record first and clean vectors afterwards, and every read path filters by active documents. As soon as a request completes, retrieval, model context, and citations reflect the new state; physical cleanup of vectors and caches is done by background jobs and is eventually consistent. Citations in past conversations that point to a deleted document show as "deleted" and no longer carry the text. The full ordering and boundaries are in the [consistency policy](docs/architecture/consistency-policy.md).
 
-### 工具以员工本人的身份执行
+### Tools run as the employee
 
 ```mermaid
 flowchart TD
-  call(["模型决定调用工具"]) --> auth{{"部门已授权这个服务？调用者仍是成员？"}}
-  auth -->|"否"| denied["拒绝"]
-  auth -->|"是"| cred{{"调用者配置了本人的凭证？"}}
-  cred -->|"否"| missing["不发出请求"]
-  cred -->|"是"| ro{{"是只读工具？"}}
-  ro -->|"是"| exec["带调用者本人的凭证调用"]
-  ro -->|"否，来自 CLI 或开发者 API"| need["拒绝：写操作只能在网页中确认"]
-  ro -->|"否，来自网页"| confirm{{"本人在确认卡上批准？"}}
-  confirm -->|"拒绝，或 120 秒内没有操作"| rejected["不执行"]
-  confirm -->|"批准"| exec
-  denied --> audit[("审计记录：参数与结果预览已脱敏")]
+  call(["Model decides to call a tool"]) --> auth{{"Department has authorized this server? Caller still a member?"}}
+  auth -->|"No"| denied["Reject"]
+  auth -->|"Yes"| cred{{"Caller has configured their own credential?"}}
+  cred -->|"No"| missing["Send no request"]
+  cred -->|"Yes"| ro{{"Read-only tool?"}}
+  ro -->|"Yes"| exec["Call with the caller's own credential"]
+  ro -->|"No, from CLI or developer API"| need["Reject: write operations can only be approved in the web UI"]
+  ro -->|"No, from the web UI"| confirm{{"Caller approves on the approval card?"}}
+  confirm -->|"Rejected, or no action within 120 seconds"| rejected["Do not execute"]
+  confirm -->|"Approved"| exec
+  denied --> audit[("Audit record: parameters and result preview redacted")]
   missing --> audit
   need --> audit
   rejected --> audit
   exec --> audit
 ```
 
-- 凭证按用户加密存储，只写不回显；管理员只能看到“是否已配置”，读不到内容。
-- 工具是否只读，以服务端的配置为准，不信任 MCP 服务自己的声明。
-- 每一次调用都重新校验授权与成员关系：会话中途被撤销授权，下一次调用就会被拒绝。
-- 所有结果都进入审计记录，包括被拒绝和超时的调用。员工只能看本人的记录，管理员看全部。
+- Credentials are stored encrypted per user and are write-only, never echoed back; admins can see only whether one is configured, not its contents.
+- Whether a tool is read-only is decided by server configuration, not by what the MCP server declares about itself.
+- Authorization and membership are rechecked on every call: if authorization is revoked mid-session, the next call is rejected.
+- Every outcome goes into the audit record, including rejected and timed-out calls. Employees see only their own records; admins see all of them.
 
-### 两个模型端点
+### Two model endpoints
 
-两个端点都只通过环境变量接入，不改 provider 代码：一个走 `generic-openai`，一个走 `litellm`。管理员为每个部门设置可选的模型；员工的选择只作用于当次请求，服务端对每次请求按白名单校验，不在名单内返回 403。接入真实模型时，把这两组配置指向真实的 OpenAI 兼容端点；这条路径没有在本仓库中验证。
+Both endpoints are connected through environment variables only, with no changes to provider code: one goes through `generic-openai` and the other through `litellm`. Admins set the selectable models per department; an employee's choice applies only to that request, and the server checks every request against the allowlist and returns 403 for anything not on it. To connect real models, point these two groups of settings at real OpenAI-compatible endpoints; that path has not been verified in this repository.
 
-## 验证
+## Verification
 
-下面的结果来自本地运行；GitHub Actions 现在会在每次推送与 Pull Request 上自动运行 lint、单元测试、补丁检查与端到端测试（见上方徽章，详情见[测试口径的 CI 一节](docs/testing.md#ci)）。表后的三条命令可以复现其中自动化的部分。
+The results below come from local runs. GitHub Actions now runs lint, unit tests, patch checks, and end-to-end tests on every push and pull request (see the badge above, and the [CI section of the testing approach](docs/testing.md#ci) for details). The commands after the table reproduce the automated parts.
 
-| 层 | 工具 | 规模 | 证明什么 |
+| Layer | Tool | Scale | What it shows |
 |---|---|---|---|
-| 单元与集成 | jest | 2,916 项通过，其中 349 项是本项目新增的；另有 5 项跳过，与上游基线相同 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
-| 端到端 | `node:test`，零依赖 | 115 项通过，另有重启恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为 |
-| 权限回归矩阵 | 端到端测试 `90` | 27 行，加 5 个验收场景 | 每个入口、每种越权尝试的预期结果 |
-| 界面运行验证 | 浏览器自动化加截图 | 58 张 | 索引进度、引用定位、确认卡、调用记录等界面状态与无障碍细节 |
-| 补丁验证 | `scripts/verify-patches.sh` | 两个补丁 | 导出的补丁能应用到纯净的上游副本，并且测试通过 |
+| Unit and integration | jest | 3,398 pass, with 64 test files added by this project; 5 skipped, same as the upstream baseline | Logic for middleware, the model layer, chunking and offsets, consistency, access decisions, and tool authorization and auditing |
+| End-to-end | `node:test`, zero dependencies | 146 pass, plus the restart recovery, lease conflict, and backup/restore scripts | Real HTTP, SSE, WebSocket, and official CLI behavior |
+| Access-control regression matrix | End-to-end test `90` | 27 rows, plus 5 acceptance scenarios | The expected result for every entry point and every unauthorized attempt |
+| UI runtime verification | Browser automation with screenshots | 64 screenshots | UI states and accessibility details for indexing progress, citation locating, approval cards, call logs, and more |
+| Patch verification | `scripts/verify-patches.sh` | Two patches | The exported patches apply to a clean upstream copy and the tests pass |
 
 ```bash
-# 端到端：重置环境、播种，运行全部测试
+# End-to-end: reset the environment, seed, run all tests
 env/bin/e2e
-# 单元与集成测试
+# Unit and integration tests
 env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
-# 补丁验证：冻结补丁 0001 的哈希、all.patch 与源码树一致、在纯净上游上应用 all.patch 并运行 jest
+# Patch verification: freeze the hash of patch 0001, check all.patch matches the source tree, apply all.patch to clean upstream and run jest
 scripts/verify-patches.sh
-# shell 脚本检查
+# Shell script checks
 scripts/lint-shell.sh
 ```
 
-- [威胁模型](docs/architecture/threat-model.md)列出 19 项威胁，每一项都写明缓解措施和对应的测试，并单独列出没有处理的残余风险。
-- 这里验证的是工程行为：系统把正确的内容交给了模型，拦住了不该交出去的内容，并如实记录了发生的事情。模型回答得好不好不在验证范围内，评测方法的建议见[测试口径](docs/testing.md)。
-- 最近一次完整验证的 16 项检查、运行环境与结果见[验收报告](docs/validation/acceptance-report.md)。
+- The [threat model](docs/architecture/threat-model.md) lists 19 threats, each with its mitigation and corresponding tests, and lists the unaddressed residual risks separately.
+- What is verified here is engineering behavior: the system gave the model the right content, blocked what should not go out, and recorded what happened accurately. Answer quality is out of scope; suggestions for evaluation methods are in the [testing approach](docs/testing.md).
+- The 16 checks of the most recent full verification, the runtime environment, and the results are in the [acceptance report](docs/validation/acceptance-report.md).
 
-## 已知限制
+## Known limitations
 
-这是一个 MVP，下面这些没有做，或者只做到演示所需的程度：
+This is an MVP. The following were not done, or were done only as far as the demo needs:
 
-- **没有评估回答质量。** 全程使用 mock 模型，验证的是权限、一致性与协议行为。
-- **权限的粒度是部门。** 同一部门内没有文档级权限；管理员可以访问所有部门，上游的 manager 角色也不受部门隔离约束，不应分配给员工。
-- **API key 没有过期与轮换。** 泄露后只能由本人或管理员吊销。
-- **单实例。** 索引 worker 在进程内单线程运行，没有做横向扩展。
-- **生产部署所需的 TLS 与限流没有包含在内。** 本地演示只监听回环地址。
-- **界面只适配了桌面端**，部分上游文案仍是英文。
-- **运行脚本面向 macOS 与 Colima。**
+- **Answer quality is not evaluated.** The mock model is used throughout; what is verified is access control, consistency, and protocol behavior.
+- **Permissions are per department.** There are no document-level permissions within a department. Admins can access every department, and the upstream manager role is not bound by department isolation either, so it should not be assigned to employees.
+- **API keys do not expire or rotate.** A leaked key can only be revoked by its owner or an admin.
+- **Single instance.** The indexing worker runs single-threaded in-process, with no horizontal scaling.
+- **TLS for production deployment is not included.** The local demo listens only on the loopback address. Rate limiting and CORS tightening are implemented; see `upstream/anything-llm/server/utils/security/rateLimits.js` and `tests/e2e/16-rate-limit-cors-audit.test.mjs`.
+- **The UI is adapted for desktop only**, and some upstream strings are still in English.
+- **The run scripts target macOS and Colima primarily**; Linux and CI use `CKB_RUNTIME=docker` for native docker. Windows is not verified.
 
-完整的残余风险见[威胁模型](docs/architecture/threat-model.md#残余风险与范围之外)，后续工作见[贡献记录](docs/contributions.md#后续工作)。
+The full list of residual risks is in the [threat model](docs/architecture/threat-model.md#残余风险与范围之外); follow-up work is in the [contribution record](docs/contributions.md#后续工作).
 
-## 与上游的关系
+## Relationship to upstream
 
-- 上游源码原样导入 `upstream/anything-llm/` 后原地修改。基线提交保留为标签 `upstream-baseline-b0144700`，其中 `upstream/anything-llm/` 的内容与上游在该 commit 的文件逐条一致。
-- `patches/0001-user-scoped-api-keys.patch` 是“API key 绑定用户”这一项的独立补丁，可以直接应用到上游的固定 commit 并通过全部测试，[PR 说明](docs/contributions/upstream-pr-user-scoped-api-keys.md)也已经写好。它还没有提交给上游。
-- `patches/all.patch` 是相对上游的全部改动，与“基线标签到当前版本”的差异逐字节一致，用来在任何时候复现本仓库的上游树。
-- 哪些能力直接复用了上游、每个实施单元改了什么、相对上游的行为变化，见[贡献记录](docs/contributions.md)。
+- The upstream source was imported unchanged into `upstream/anything-llm/` and then modified in place. The baseline commit is kept as the tag `upstream-baseline-b0144700`, where the contents of `upstream/anything-llm/` match upstream's files at that commit one for one.
+- `patches/0001-user-scoped-api-keys.patch` is a standalone patch for "bind API keys to users". It applies directly to the pinned upstream commit and passes all tests, and the [PR description](docs/contributions/upstream-pr-user-scoped-api-keys.md) is already written. It has not been submitted upstream yet.
+- `patches/all.patch` is the full set of changes relative to upstream. It matches the diff from the baseline tag to the current version byte for byte and can reproduce this repository's upstream tree at any time.
+- Which capabilities reuse upstream directly, what each implementation unit changed, and how behavior differs from upstream are in the [contribution record](docs/contributions.md).
 
-## 仓库结构
+## Repository layout
 
-| 路径 | 内容 |
+| Path | Contents |
 |---|---|
-| `upstream/anything-llm/` | 上游源码与本项目在其中的改动，导入记录见 `upstream/UPSTREAM.md` |
-| `patches/` | 可提交上游的补丁 0001，以及相对上游的全量补丁 |
-| `env/` | 隔离环境：虚拟机、开发容器、应用编排与命令脚本 |
-| `services/mock-llm/`、`services/mock-mcp/` | mock 模型端点与 mock 工单系统 |
-| `tests/e2e/` | 端到端测试与权限回归矩阵 |
-| `demo/` | 演示文档、播种脚本与故障注入脚本 |
-| `cli/` | 官方 CLI 的构建脚本与包装 |
-| `scripts/` | 补丁的导出与验证 |
-| `docs/` | 计划、架构、验证记录、贡献记录与经验记录 |
+| `upstream/anything-llm/` | Upstream source and this project's changes to it; the import record is in `upstream/UPSTREAM.md` |
+| `patches/` | Patch 0001, which can be submitted upstream, and the full patch relative to upstream |
+| `env/` | Isolated environment: VM, dev container, app orchestration, and command scripts |
+| `services/mock-llm/`, `services/mock-mcp/` | Mock model endpoint and mock ticketing system |
+| `tests/e2e/` | End-to-end tests and the access-control regression matrix |
+| `demo/` | Demo documents, seeding scripts, and fault injection scripts |
+| `cli/` | Build script and wrapper for the official CLI |
+| `scripts/` | Patch export and verification |
+| `docs/` | Plans, architecture, verification records, contribution record, and lessons learned |
 
-## 文档
+## Documentation
 
-| 文档 | 内容 |
+| Document | Contents |
 |---|---|
-| [启动说明](docs/startup.md) | 前置条件、启动与日常命令、测试命令、升级已有数据、常见问题 |
-| [演示路线](docs/demo.md) | 按角色的演示步骤，以及每一步的截图 |
-| [架构说明](docs/architecture/architecture.md) | 运行拓扑、身份与访问、权限强制点、文档生命周期、工具调用流程 |
-| [一致性策略](docs/architecture/consistency-policy.md) | 更新与删除在各条读取路径上的保证 |
-| [威胁模型](docs/architecture/threat-model.md) | 资产、信任边界、19 项威胁的缓解与测试、残余风险 |
-| [ADR-0001 底座选型](docs/architecture/adr-0001-base-selection.md) | 在 AnythingLLM、LibreChat、Onyx 之间的取舍与翻转条件 |
-| [测试口径](docs/testing.md) | 测试分层；工程测试与模型效果评测的区别 |
-| [验收报告](docs/validation/acceptance-report.md) | 验收场景与权限回归矩阵的测试映射和运行结果 |
-| [贡献记录](docs/contributions.md) | 复用清单、各单元的改动、上游补丁的边界、后续工作 |
-| [实施计划](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | 需求、关键技术决策与 17 个实施单元 |
-| [经验记录](docs/solutions/) | 已解决问题的记录，按类别存放 |
+| [Startup guide](docs/startup.md) | Prerequisites, startup and everyday commands, test commands, upgrading existing data, common problems |
+| [Demo walkthrough](docs/demo.md) | Demo steps by role, with a screenshot for each step |
+| [Architecture](docs/architecture/architecture.md) | Runtime topology, identity and access, enforcement points, document lifecycle, tool call flow |
+| [Consistency policy](docs/architecture/consistency-policy.md) | What updates and deletes guarantee on each read path |
+| [Threat model](docs/architecture/threat-model.md) | Assets, trust boundaries, mitigations and tests for 19 threats, residual risks |
+| [ADR-0001 base selection](docs/architecture/adr-0001-base-selection.md) | Trade-offs between AnythingLLM, LibreChat, and Onyx, and the conditions that would reverse the choice |
+| [Testing approach](docs/testing.md) | Test layers; the difference between engineering tests and model quality evaluation |
+| [Acceptance report](docs/validation/acceptance-report.md) | Test mapping and run results for the acceptance scenarios and the access-control regression matrix |
+| [Contribution record](docs/contributions.md) | Reuse list, changes per unit, scope of the upstream patch, follow-up work |
+| [Implementation plan](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | Requirements, key technical decisions, and 17 implementation units |
+| [Lessons learned](docs/solutions/) | Records of solved problems, organized by category |
 
-## 工程方法
+## Engineering process
 
-这个仓库采用规格先行的 AI 协作流程开发，工具是 [spec-first](https://github.com/leo-kuang-ai/spec-first) 与 Claude Code，`CLAUDE.md` 和 `.claude/` 是它们的项目配置。需求与关键取舍由作者确定，实现与测试由 AI 编码助手在计划的约束下完成，再经自动化审查和可以复现的验证把关。每一步的产物都留在仓库里：
+This repository was developed with a spec-first AI collaboration workflow using [spec-first](https://github.com/leo-kuang-ai/spec-first) and Claude Code; `CLAUDE.md` and `.claude/` are their project configuration. The author set the requirements and key trade-offs. An AI coding assistant did the implementation and tests within the constraints of the plan, and the results were checked by automated review and reproducible verification. The output of every step stays in the repository:
 
-1. **选型**：对三个候选底座做有证据的裁决，写明采纳条件与翻转条件（ADR-0001）。
-2. **复现**：先在未修改的上游上跑通主流程，把要补的缺口写成会失败的测试。
-3. **计划**：需求、关键技术决策、17 个实施单元与各自的验证方式。
-4. **实施**：按单元推进，每个单元都有对应的测试；权限类改动同时进入权限回归矩阵。
-5. **审查**：三轮多角色的自动化代码审查。第一轮确认的 13 项发现全部处理；第二轮没有发现达到报告门槛，一条低于门槛的建议也已修复；第三轮针对 v0.1.1 的改动，没有发现。
-6. **验证**：16 项检查一次跑完，结果与当时的代码状态绑定，之后只允许文档改动。
-7. **沉淀**：过程中解决的问题写成经验记录，供以后复用。
+1. **Selection**: an evidence-based decision among three candidate bases, stating the adoption conditions and the conditions that would reverse it (ADR-0001).
+2. **Reproduction**: run the main flow on unmodified upstream first, and write the gaps to be filled as failing tests.
+3. **Planning**: requirements, key technical decisions, and 17 implementation units, each with its verification method.
+4. **Implementation**: proceed unit by unit, each with its own tests; access-control changes also go into the access-control regression matrix.
+5. **Review**: three rounds of multi-role automated code review. All 13 confirmed findings from the first round were addressed; the second round found nothing above the reporting threshold, and one below-threshold suggestion was also fixed; the third round covered the v0.1.1 changes and found nothing.
+6. **Verification**: 16 checks run in one pass, with results tied to the code state at that moment; only documentation changes are allowed afterwards.
+7. **Capture**: problems solved along the way are written up as lessons learned for later reuse.
 
-## 参与贡献
+## Contributing
 
-这个项目目前由作者一人维护，欢迎通过 Issues 和 Pull Request 参与。仓库新增的部分还没有声明许可（见[许可](#许可)），提交 Pull Request 之前请先在 Issue 里与作者确认授权方式。
+The project is currently maintained by the author alone, and Issues and pull requests are welcome. The parts added in this repository do not yet declare a license (see [License](#license)), so please confirm licensing terms with the author in an Issue before opening a pull request.
 
-- **报告问题**：在 [Issues][issues] 里新建一条，写清复现步骤、预期结果和实际结果，并附上相关日志。复现最好从 `env/bin/app-reset` 之后的干净环境开始。不要贴出 `env/*.env` 里的任何取值。
-- **功能建议**：同样提在 Issues 里，说明使用场景。涉及权限模型、或者会扩大对上游改动面的建议，请先讨论再动手。
-- **提交改动**：从 `main` 拉分支，完成后发 Pull Request。提交之前请确认：
-  - 安装、构建和测试都在隔离环境里进行（`env/bin/dx`），不在主机上全局安装任何东西；
-  - 端到端测试、jest 和 lint 全部通过，命令见[启动说明][startup]的“测试”一节；
-  - 新增的 `/v1` 路由已经在路由清单测试 [`routeAccessInventory.test.js`][route-inventory] 中登记访问级别，权限相关的改动已经补进权限回归矩阵；
-  - 改动 `upstream/anything-llm/` 之后，运行 `scripts/export-patches.sh all` 更新全量补丁；
-  - 提交说明使用简体中文，格式为 `类型(范围): 说明`，例如 `feat(api): /v1 增加索引任务重试与模型发现接口`。
+- **Reporting problems**: open a new entry in [Issues][issues] with reproduction steps, expected results, and actual results, and attach relevant logs. Ideally reproduce from a clean environment after `env/bin/app-reset`. Do not paste any values from `env/*.env`.
+- **Feature suggestions**: also go in Issues; describe the use case. Suggestions that touch the permission model or would widen the changes to upstream should be discussed before any work starts.
+- **Submitting changes**: branch from `main` and open a pull request when done. Before submitting, make sure that:
+  - installation, builds, and tests all run inside the isolated environment (`env/bin/dx`), with nothing installed globally on the host;
+  - end-to-end tests, jest, and lint all pass; the commands are in the "测试" (Testing) section of the [startup guide][startup];
+  - any new `/v1` route has its access level registered in the route inventory test [`routeAccessInventory.test.js`][route-inventory], and access-control changes have been added to the access-control regression matrix;
+  - after changing `upstream/anything-llm/`, you run `scripts/export-patches.sh all` to update the full patch;
+  - commit messages are in Simplified Chinese, in the form `类型(范围): 说明` (type(scope): description), for example `feat(api): /v1 增加索引任务重试与模型发现接口`.
 
-## 许可
+## License
 
-- 上游 AnythingLLM 以 MIT 许可发布，许可文件原样保留在 [`upstream/anything-llm/LICENSE`](upstream/anything-llm/LICENSE)。
-- 本仓库新增的代码与文档尚未单独声明许可。在声明之前，使用、修改或再分发这部分内容，请先取得作者的同意。
+- Upstream AnythingLLM is released under the MIT license; its license file is kept unchanged at [`upstream/anything-llm/LICENSE`](upstream/anything-llm/LICENSE).
+- The code and documentation added in this repository do not yet declare a separate license. Until they do, please get the author's consent before using, modifying, or redistributing them.
 
-<!-- CI 徽章：读取 GitHub Actions 最近一次运行的真实状态 -->
+<!-- CI badge: reads the real status of the latest GitHub Actions run -->
 [badge-ci]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml/badge.svg
 [ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
 
-<!-- 其余徽章：文字固定的静态徽章，不读取任何动态数据 -->
-[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.2.0-2563eb
-[badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
-[badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
-[badge-db]: https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E5%BA%93-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
-[badge-vector]: https://img.shields.io/badge/%E5%90%91%E9%87%8F%E5%BA%93-LanceDB-0f766e
-[badge-mcp]: https://img.shields.io/badge/%E5%B7%A5%E5%85%B7%E5%8D%8F%E8%AE%AE-MCP-475569?logo=modelcontextprotocol&logoColor=white
+<!-- Other badges: static badges with fixed text, no dynamic data -->
+[badge-version-en]: https://img.shields.io/badge/Version-v0.2.0-2563eb
+[badge-base-en]: https://img.shields.io/badge/Base-AnythingLLM%20%40%20b0144700-6d28d9
+[badge-node-en]: https://img.shields.io/badge/Runtime-Node.js%2024-339933?logo=nodedotjs&logoColor=white
+[badge-db-en]: https://img.shields.io/badge/Database-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
+[badge-vector-en]: https://img.shields.io/badge/Vector%20store-LanceDB-0f766e
+[badge-mcp-en]: https://img.shields.io/badge/Tool%20protocol-MCP-475569?logo=modelcontextprotocol&logoColor=white
 
-<!-- 链接 -->
+<!-- Links -->
 [issues]: https://github.com/createrW/enterprise-knowledge-assistant/issues
 [upstream]: https://github.com/Mintplex-Labs/anything-llm
 [upstream-commit]: https://github.com/Mintplex-Labs/anything-llm/commit/b01447009150507ae0cfd1304e3492fcaf2a92d8
@@ -480,7 +482,7 @@ scripts/lint-shell.sh
 [threat-model]: docs/architecture/threat-model.md
 [acceptance]: docs/validation/acceptance-report.md
 
-<!-- 证据：端到端测试文件、路由清单测试与权限回归矩阵 -->
+<!-- Evidence: end-to-end test files, route inventory test, and access-control regression matrix -->
 [e2e-00]: tests/e2e/00-smoke.test.mjs
 [e2e-12]: tests/e2e/12-api-key-binding.test.mjs
 [e2e-20]: tests/e2e/20-v1-access.test.mjs
@@ -497,10 +499,10 @@ scripts/lint-shell.sh
 [route-inventory]: upstream/anything-llm/server/__tests__/endpoints/api/routeAccessInventory.test.js
 [matrix]: docs/validation/acceptance-report.md#附录-a-权限回归矩阵
 
-<!-- 界面截图 -->
-[shot-sources]: docs/validation/ui/u16-6-alice-sources-pages.png "带页码的引用"
-[shot-viewer]: docs/validation/ui/u16-7-alice-viewer-page2.png "定位原文"
-[shot-indexing]: docs/validation/ui/u16-1-admin-replace-retrying.png "索引进度"
-[shot-approval]: docs/validation/ui/u16-8-alice-tool-confirm.png "写操作确认"
-[shot-logs]: docs/validation/ui/u16-10-alice-call-logs.png "调用记录"
-[shot-cross-dept]: docs/validation/ui/u16-11-bob-cross-dept-question.png "跨部门提问"
+<!-- UI screenshots -->
+[shot-sources]: docs/validation/ui/u16-6-alice-sources-pages.png "Citations with page numbers"
+[shot-viewer]: docs/validation/ui/u16-7-alice-viewer-page2.png "Locating the source text"
+[shot-indexing]: docs/validation/ui/u16-1-admin-replace-retrying.png "Indexing progress"
+[shot-approval]: docs/validation/ui/u16-8-alice-tool-confirm.png "Write approval"
+[shot-logs]: docs/validation/ui/u16-10-alice-call-logs.png "Call log"
+[shot-cross-dept]: docs/validation/ui/u16-11-bob-cross-dept-question.png "Cross-department question"
