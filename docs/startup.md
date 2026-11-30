@@ -15,6 +15,18 @@
 
 不会改动主机上已有的其他 Colima profile 或 Docker context。
 
+## Linux 与 CI
+
+以上是默认的 `CKB_RUNTIME=colima` 模式，面向 macOS 本机开发。在 Linux 宿主或 CI 上改用 `CKB_RUNTIME=docker`：脚本不再假设 Colima 存在，也不再设置 `DOCKER_CONTEXT`，直接使用调用者已经配置好的 docker（含 compose 插件），是否可用由调用者负责。`env/bin/vm-up`、`vm-down`、`verify-isolation` 检查的是 Colima 的虚拟机边界，只在 `CKB_RUNTIME=colima` 下使用，`docker` 模式不需要、也会拒绝运行。
+
+```bash
+export CKB_RUNTIME=docker
+env/bin/app-up     # 直接在当前 docker 上构建并启动，不检查/不需要 Colima VM
+env/bin/e2e
+```
+
+两种模式下 compose 的项目名、容器名、网络、卷名与端口映射（`127.0.0.1:13001` 等）都不变；容器内用户的 uid/gid 默认取调用者的真实 uid/gid（`id -u`/`id -g`），而不是 Colima 模式沿用的历史默认 501，避免在 CI 运行器上出现属主不匹配的文件。GitHub Actions 的实际用法见 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 与[测试口径的 CI 一节](testing.md#ci)。
+
 ## 首次启动
 
 ```bash

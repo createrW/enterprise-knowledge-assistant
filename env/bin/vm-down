@@ -3,6 +3,10 @@
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+if [ "$CKB_RUNTIME" != colima ]; then
+  echo "env/bin/vm-down 只在 CKB_RUNTIME=colima（默认）下使用；CKB_RUNTIME=docker 模式没有 Colima VM 可停" >&2
+  exit 2
+fi
 if [ "${1:-}" = "--delete" ]; then
   colima delete --profile "$CKB_COLIMA_PROFILE" --force
 else

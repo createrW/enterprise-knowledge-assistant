@@ -7,6 +7,10 @@
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+if [ "$CKB_RUNTIME" != colima ]; then
+  echo "env/bin/verify-isolation 检查的是 Colima VM 隔离边界，只在 CKB_RUNTIME=colima（默认）下有意义" >&2
+  exit 2
+fi
 ckb_require_vm
 fail=0
 

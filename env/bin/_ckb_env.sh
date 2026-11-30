@@ -1,18 +1,52 @@
 # shellcheck shell=bash
-# 被其他 env/bin 脚本 source：把 docker 调用固定到本项目专属的 Colima VM（profile=ckb），
-# 只作用于当前脚本进程，不修改主机全局 docker context。
+# 被其他 env/bin 脚本 source。
+# CKB_RUNTIME=colima（默认）：docker 调用固定到本项目专属的 Colima VM（profile=ckb），
+#   只作用于当前脚本进程，不修改主机全局 docker context。面向 macOS 本机开发（U11）。
+# CKB_RUNTIME=docker：不假设 Colima 存在，不设置 DOCKER_CONTEXT，直接使用调用者已经配置好的
+#   docker（例如 Linux 宿主、GitHub Actions 的 Linux 运行器）；是否可用由调用者负责，脚本只检查（U19）。
+CKB_RUNTIME="${CKB_RUNTIME:-colima}"
+case "$CKB_RUNTIME" in
+  colima | docker) ;;
+  *)
+    echo "CKB_RUNTIME 必须是 colima 或 docker（当前：${CKB_RUNTIME}）" >&2
+    exit 2
+    ;;
+esac
+# 容器内用户的 uid/gid：Colima 模式沿用历史默认 501（与 macOS 首个用户一致，行为不变）；
+# docker 模式没有这个惯例，默认取调用者的真实 uid/gid——CI 运行器的用户通常不是 501，
+# 固定用 501 会在 bind mount（devbox 的 ../:/workspace 等）上产生属主不匹配的文件。
+case "$CKB_RUNTIME" in
+  colima)
+    CKB_UID="${CKB_UID:-501}"
+    CKB_GID="${CKB_GID:-501}"
+    ;;
+  docker)
+    CKB_UID="${CKB_UID:-$(id -u)}"
+    CKB_GID="${CKB_GID:-$(id -g)}"
+    ;;
+esac
+export CKB_UID CKB_GID
 CKB_COLIMA_PROFILE="${CKB_COLIMA_PROFILE:-ckb}"
-export DOCKER_CONTEXT="colima-${CKB_COLIMA_PROFILE}"
+if [ "$CKB_RUNTIME" = colima ]; then
+  export DOCKER_CONTEXT="colima-${CKB_COLIMA_PROFILE}"
+fi
 CKB_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC2034 # 供 source 本文件的脚本使用
 CKB_REPO_DIR="$(cd "$CKB_ENV_DIR/.." && pwd)"
-# AnythingLLM 发布到主机的地址（端口策略只允许 13000-13009）
+# AnythingLLM 发布到主机的地址（端口策略只允许 13000-13009；两种运行时的 compose 端口映射相同）
 CKB_APP_HOST_URL="http://127.0.0.1:13001"
 
 ckb_require_vm() {
-  if ! docker info >/dev/null 2>&1; then
-    echo "ckb VM 未运行：先执行 env/bin/vm-up" >&2
-    exit 2
+  if [ "$CKB_RUNTIME" = colima ]; then
+    if ! docker info >/dev/null 2>&1; then
+      echo "ckb VM 未运行：先执行 env/bin/vm-up" >&2
+      exit 2
+    fi
+  else
+    if ! docker info >/dev/null 2>&1; then
+      echo "CKB_RUNTIME=docker 模式下 docker 不可用：由调用者负责提供可用的 docker（例如 CI 运行器）" >&2
+      exit 2
+    fi
   fi
 }
 
