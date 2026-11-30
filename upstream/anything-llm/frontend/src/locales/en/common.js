@@ -399,7 +399,7 @@ const TRANSLATIONS = {
     },
     card: {
       credential_needs_reconfirm:
-        "The address of {{server}} changed. Save your credential again to confirm it, then retry.",
+        "Save your {{server}} credential again to confirm it, then retry.",
       view_logs: "View tool call history",
       connection_lost:
         "The connection dropped while this call was in progress, so its result is unknown. Check the tool call history.",

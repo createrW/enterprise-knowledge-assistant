@@ -376,7 +376,7 @@ const TRANSLATIONS = {
     },
     card: {
       credential_needs_reconfirm:
-        "{{server}} 的地址已变更，请重新保存你的凭证以确认，然后重试。",
+        "请重新保存你的 {{server}} 凭证以确认，然后重试。",
       view_logs: "查看调用记录",
       connection_lost: "调用进行中连接中断，结果未知，请查看调用记录。",
       tool: "工具",

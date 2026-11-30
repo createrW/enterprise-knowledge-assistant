@@ -19,7 +19,7 @@ async function writeResult(res, configuredOnFailure) {
  * 是否已配置。
  */
 const McpCredentials = {
-  /** @returns {Promise<{serverName: string, configured: boolean, needsReconfirm: boolean, updatedAt: string|null}[]|null>} 无法加载列表时为 null */
+  /** @returns {Promise<{serverName: string, configured: boolean, needsReconfirm: boolean, updatedAt: string|null, unavailable: boolean}[]|null>} 无法加载列表时为 null；unavailable 为 true 表示该服务的 MCP 配置此刻不可用（N3），与写操作响应里同名字段来源不同，不要混用 */
   list: async function () {
     return fetch(`${API_BASE}/mcp-credentials`, { headers: baseHeaders() })
       .then((res) => (res.ok ? res.json() : null))

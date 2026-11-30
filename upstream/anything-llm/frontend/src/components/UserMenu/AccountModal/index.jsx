@@ -452,98 +452,104 @@ function ToolCredentials({ focusOnOpen = false }) {
       )}
       {servers?.length > 0 && (
         <ul className="flex flex-col divide-y divide-zinc-800 light:divide-slate-200 border border-zinc-800 light:border-slate-300 rounded-lg">
-          {servers.map(({ serverName, configured, needsReconfirm }) => (
-            <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
-              <div className="flex items-center justify-between gap-x-4 text-xs">
-                <div className="flex items-center gap-x-2 min-w-0">
-                  <span className="text-zinc-100 light:text-slate-900 truncate">
-                    {serverName}
-                  </span>
-                  <span
-                    className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
-                      configured && !needsReconfirm
-                        ? "bg-green-500/20 text-green-300 light:text-green-700"
-                        : "bg-amber-500/20 text-amber-300 light:text-amber-700"
-                    }`}
-                  >
-                    {needsReconfirm
-                      ? t("tool_credentials.needs_reconfirm")
-                      : configured
-                        ? t("tool_credentials.configured")
-                        : t("tool_credentials.not_configured")}
-                  </span>
+          {servers.map(
+            ({ serverName, configured, needsReconfirm, unavailable }) => (
+              <li key={serverName} className="flex flex-col gap-y-2 px-3 py-2">
+                <div className="flex items-center justify-between gap-x-4 text-xs">
+                  <div className="flex items-center gap-x-2 min-w-0">
+                    <span className="text-zinc-100 light:text-slate-900 truncate">
+                      {serverName}
+                    </span>
+                    <span
+                      className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[11px] ${
+                        configured && !needsReconfirm && !unavailable
+                          ? "bg-green-500/20 text-green-300 light:text-green-700"
+                          : "bg-amber-500/20 text-amber-300 light:text-amber-700"
+                      }`}
+                    >
+                      {/* unavailable 优先于其它判断：此时调用必被拒绝
+                        （mcp_config_unavailable），不能显示成绿色“已配置”（N3）。 */}
+                      {unavailable
+                        ? t("tool_credentials.unavailable")
+                        : needsReconfirm
+                          ? t("tool_credentials.needs_reconfirm")
+                          : configured
+                            ? t("tool_credentials.configured")
+                            : t("tool_credentials.not_configured")}
+                    </span>
+                  </div>
+                  {editing !== serverName && (
+                    <div className="flex items-center gap-x-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={unavailable}
+                        onClick={() => startEditing(serverName)}
+                        className="text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
+                      >
+                        {configured
+                          ? t("tool_credentials.replace")
+                          : t("tool_credentials.set")}
+                      </button>
+                      {configured && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => remove(serverName)}
+                          className="text-red-300 light:text-red-600 hover:underline disabled:opacity-50"
+                        >
+                          {t("tool_credentials.remove")}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {editing !== serverName && (
-                  <div className="flex items-center gap-x-4 whitespace-nowrap">
+                {editing === serverName && (
+                  <div className="flex items-center gap-x-2">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      autoFocus
+                      aria-label={t("tool_credentials.input_label", {
+                        server: serverName,
+                      })}
+                      placeholder={t("tool_credentials.placeholder")}
+                      value={value}
+                      onChange={(e) => setValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter") return;
+                        e.preventDefault();
+                        save(serverName);
+                      }}
+                      className="flex-1 border-none bg-zinc-800 light:bg-slate-100 text-xs text-white light:text-slate-900 placeholder:text-zinc-500 rounded-lg px-3 py-2 outline-none focus:outline-primary-button"
+                    />
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => startEditing(serverName)}
-                      className="text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
+                      onClick={() => save(serverName)}
+                      className="text-xs font-medium text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
                     >
-                      {configured
-                        ? t("tool_credentials.replace")
-                        : t("tool_credentials.set")}
+                      {t("tool_credentials.save")}
                     </button>
-                    {configured && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => remove(serverName)}
-                        className="text-red-300 light:text-red-600 hover:underline disabled:opacity-50"
-                      >
-                        {t("tool_credentials.remove")}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditing(null)}
+                      className="text-xs text-zinc-400 light:text-slate-500 hover:underline"
+                    >
+                      {t("tool_credentials.cancel")}
+                    </button>
                   </div>
                 )}
-              </div>
-              {editing === serverName && (
-                <div className="flex items-center gap-x-2">
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    autoFocus
-                    aria-label={t("tool_credentials.input_label", {
-                      server: serverName,
-                    })}
-                    placeholder={t("tool_credentials.placeholder")}
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return;
-                      e.preventDefault();
-                      save(serverName);
-                    }}
-                    className="flex-1 border-none bg-zinc-800 light:bg-slate-100 text-xs text-white light:text-slate-900 placeholder:text-zinc-500 rounded-lg px-3 py-2 outline-none focus:outline-primary-button"
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => save(serverName)}
-                    className="text-xs font-medium text-blue-300 light:text-blue-600 hover:underline disabled:opacity-50"
+                {errors[serverName] && (
+                  <p
+                    role="alert"
+                    className="text-xs text-red-400 light:text-red-600"
                   >
-                    {t("tool_credentials.save")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditing(null)}
-                    className="text-xs text-zinc-400 light:text-slate-500 hover:underline"
-                  >
-                    {t("tool_credentials.cancel")}
-                  </button>
-                </div>
-              )}
-              {errors[serverName] && (
-                <p
-                  role="alert"
-                  className="text-xs text-red-400 light:text-red-600"
-                >
-                  {errors[serverName]}
-                </p>
-              )}
-            </li>
-          ))}
+                    {errors[serverName]}
+                  </p>
+                )}
+              </li>
+            )
+          )}
         </ul>
       )}
     </section>
