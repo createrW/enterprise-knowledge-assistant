@@ -178,13 +178,21 @@ docker stop "$APP" >/dev/null
 read -r -d '' drop_latest_migration <<'INNER' || true
 set -euo pipefail
 db=/data/anythingllm.db
-last="$(sqlite3 "$db" "SELECT migration_name FROM _prisma_migrations ORDER BY migration_name DESC LIMIT 1")"
-# 模拟一个旧版本的库：撤掉最近一次迁移（它只新建了一张表）
-if [[ "$last" != *_instance_leases ]]; then
-  echo "最近一次迁移不是 instance_leases（${last}），需要更新本测试" >&2
+# 模拟一个旧版本的库：撤掉 instance_leases 这次迁移（N1 修复）。
+# 不挑"最新那次"——后面可能还有别的迁移（本轮新增了两个 ADD COLUMN），SQLite 的
+# ADD COLUMN 不能简单撤销，所以改为钉死在 instance_leases 这个已知"只新建一张表"的
+# 迁移上，不管它是不是当前最新。保留它之后的迁移记录不动：env/app/premigrate-snapshot.cjs
+# 按 `_prisma_migrations` 里 finished_at 非空的记录算"已应用"，取其中字典序最大的一条
+# 作为快照文件名里的 latest（applied.at(-1)），不要求"已应用"集合是连续前缀；
+# 迁移目录里存在但不在已应用集合里的才算"待执行"。因此只要 instance_leases 的记录被删、
+# 其余记录原样保留，快照命名用的 latest 与这里算出的 latest_before 必然一致（已在隔离
+# 环境里验证：deploy 会只补回 instance_leases 这一条，不影响它之后两个迁移已经生效的列）。
+target="$(sqlite3 "$db" "SELECT migration_name FROM _prisma_migrations WHERE migration_name LIKE '%_instance_leases' LIMIT 1")"
+if [ -z "$target" ]; then
+  echo "没有找到 instance_leases 这次迁移的记录，需要更新本测试" >&2
   exit 1
 fi
-sqlite3 "$db" "DROP TABLE instance_leases; DELETE FROM _prisma_migrations WHERE migration_name = '${last}';"
+sqlite3 "$db" "DROP TABLE instance_leases; DELETE FROM _prisma_migrations WHERE migration_name = '${target}';"
 sqlite3 "$db" "SELECT migration_name FROM _prisma_migrations ORDER BY migration_name DESC LIMIT 1"
 INNER
 latest_before="$(ckb_oneoff -v "$CKB_APP_VOLUME:/data" "$CKB_DEVBOX_IMAGE" bash -c "$drop_latest_migration")"
