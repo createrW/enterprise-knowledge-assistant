@@ -1,24 +1,29 @@
-# 交付报告：评测子系统（对应生产就绪计划 U21/U22）
+# E1（评测）：两部门中文评测集与可复现评测框架（对应生产就绪计划 U21 筹备部分）
 
+- **Canonical 任务代号**：`E1`（见 `HANDOFF.md` v2 第 2 节"任务 E1 — 准备评测集"；本文件即其要求的交付物 `docs/handoffs/E1-eval.md`）
 - **角色**：评测实现者（eval）
 - **Worktree**：`/Users/zy/Project/kaifa_1127/company_know_base-wt/codex-ckb-eval`
 - **分支**：`codex/ckb-eval`
 - **基线 commit**：`63b1f80`（`feat(security): 密钥启动校验、限流、跨域收紧与文档访问审计（U13）`）
 - **实现提交**：`fc64b58b1e03cee7fe5f406af52bd5c667836731`（`feat(eval): 新增两部门中文评测集与可复现评测框架，mock 自测 56 题全部通过（U21）`，父提交即基线 `63b1f80`）
-- **受测工作区状态**：下文"实际验证：命令与退出码"一节中的全部检查（含 mock 自测、单元测试、语法与脱敏抽查）均在提交 `fc64b58` 之前、针对当时的工作区状态执行；提交时未再变更 `eval/**` 内容，仅追加了 `.gitignore` 的 `__pycache__` 忽略规则（非功能性），因此 `fc64b58` 所含代码与已验证状态逐字节一致
+- **受测工作区状态**：下文"实际验证：命令与退出码"一节中的全部检查（含 mock 自测、单元测试、语法与脱敏抽查）均在提交 `fc64b58` 之前、针对当时的工作区状态执行；提交时未再变更 `eval/**` 内容，仅追加了 `.gitignore` 的 `__pycache__` 忽略规则（非功能性），因此 `fc64b58` 所含代码与已验证状态逐字节一致。本次改名与下方裁决回应另有一个小提交，SHA 见文末
 
-## 任务依据与一个流程缺口
+## 任务依据的时间线（HANDOFF.md 从不存在到 v2）
 
-按角色说明，先读取 `.handoff/HANDOFF.md` 获取任务单。**该文件在本 worktree、其余三个角色 worktree（`codex-ckb-platform`/`codex-ckb-reliability`/`codex-ckb-security`）与主 worktree（`company_know_base`）中均不存在**，只有共享的 `.handoff/claude-export.txt`（历史证据，经核实是另一个项目早期 MVP 阶段的会话记录，止于 U13/U14 交接，与本次四角色分工无关）。这是一个流程缺口：编排方预期存在的任务单文件未落地。
+按角色说明，先读取 `.handoff/HANDOFF.md` 获取任务单。**本次任务开始时，该文件在本 worktree、以及当时已知的其余三个角色 worktree（`codex-ckb-platform`/`codex-ckb-reliability`/`codex-ckb-security`）与主 worktree（`company_know_base`）中均不存在**，只有共享的 `.handoff/claude-export.txt`（历史证据，经核实是另一个项目早期 MVP 阶段的会话记录，止于 U13/U14 交接，与本次多角色分工无关）。
 
-由于用户消息本身已给出完整、无歧义的任务描述（角色、范围边界、覆盖维度、指标、授权边界），且仓库内 `docs/plans/2026-11-27-002-feat-production-readiness-plan.md` 的 KTD21、R13–R15、U21/U22 章节与该描述高度吻合、可作为设计蓝图，本次按"用户直接指令 + 该计划文档"作为任务依据继续执行，未就 HANDOFF.md 缺失停下等待。**建议编排方后续补齐 `.handoff/HANDOFF.md`，并告知其余三个角色：共享的 Colima/Docker 栈当前存在占用风险（见下）。**
+由于用户消息本身已给出完整、无歧义的任务描述（角色、范围边界、覆盖维度、指标、授权边界），且仓库内 `docs/plans/2026-11-27-002-feat-production-readiness-plan.md` 的 KTD21、R13–R15、U21/U22 章节与该描述高度吻合、可作为设计蓝图，**当时**按"用户直接指令 + 该计划文档"作为任务依据继续执行，未就 HANDOFF.md 缺失停下等待。
 
-## 待裁决事项（E-1 等）
+**之后 `codex-ckb-integrate`（集成负责人，`.handoff/HANDOFF.md` 唯一写者）已创建并修订到 v2**（`.handoff` 是符号链接，指向 `company_know_base/.handoff/`，7 个 worktree 共享）。v2 第 2 节"任务 E1 — 准备评测集"核对了本角色当时已完成的工作（`eval/` 目录内容），列出 4 点要求；下一节逐条回应。**用户直接指令与 v1 原始任务单（此前不可见）在"是否允许改动 `vector-search` 端点"这一点上确有出入，已请用户复核并维持原指令**，见下。
 
-以下两项已知悬而未决，本次**未**替 lead 做决定，保持现状等待裁决：
+## 回应 HANDOFF.md v2「任务 E1」的四点要求（已经用户复核确认）
 
-- **E-1：检索判定口径**——二选一：(a) 接受当前"读 `/v1` chat 的 `sources`"方案，`vector-search` 端点保持不动；(b) 仍要求 `vector-search` 响应补齐 `docId`/`page`/`chunkStart`/`chunkEnd` 四字段（主计划 U21 原方案），这需要改动共享端点文件 `upstream/anything-llm/server/endpoints/api/workspace/index.js`，跨出 `eval/` 范围、进入共享后端面。**当前实现已按 (a) 落地**（已提交 `fc64b58`）；若裁决选 (b)，需要另行授权跨边界改动，并会使当前 `eval/lib/documents.mjs`/`judge.mjs` 中基于 `sources` 的判定逻辑部分改为基于 `vector-search` 响应，属于追加工作，非推倒重来。
-- **`env/bin/eval` 薄封装**：是否需要新增该脚本（置于共享 `env/bin/`，跨出 `eval/` 范围）取决于 E-1 之后的入口约定裁决；若 lead 认可 `eval/selftest/run.sh` 本身作为入口即可，则无需新增。本次未新增 `env/bin/eval`，当前入口就是 `eval/selftest/run.sh`（mock 自测）与直接调用 `eval/lib/runner.mjs`（real 模式，见 `eval/README.md`）。
+1. **语料与问题规模**：v1 任务单要求"两个部门各约 20 份文档、约 160 道题"，本次交付是刻意收敛的 8 份/部门 + 56 题。**已请用户裁决，维持现有规模，不在本轮扩容**——理由是单次会话的实现预算约束，且当前规模已完整覆盖 5 类要求维度、每类都有真实可运行的判定逻辑（见下"评测集 v1"一节），不是占位或阉割版。`eval/datasets/v1/corpus.py`/`questions.py` 的文档与问题列表是参数化的，扩容只需追加列表项、重新生成、重新跑一次自测，不需要改动框架代码；是否以及何时扩容由后续迭代决定。
+2. **`vector-search` 四字段（`docId`/`page`/`chunkStart`/`chunkEnd`）是否已实现**：**未实现，维持原状**。v1 任务单把 `upstream/anything-llm/server/endpoints/api/workspace/index.js` 列入允许修改范围，但用户在本任务下达时直接明确"范围是 `eval/`，不修改后端业务逻辑来迁就指标"——这条指令发生在 HANDOFF.md 存在、本角色能看到 v1 任务单之前，属于更高优先级的直接授权。核实后发现不需要改后端也能达成同等效果：聊天接口（`/v1/workspace/:slug/chat` 及 stream-chat）的 `sources[]` 字段本来就已包含 `docId`/`page`/`chunkStart`/`chunkEnd`（`vector-search` 响应是被白名单裁剪过的，`sources` 没有被裁剪），评测判定改用这条路径。**已请用户复核这一范围冲突，用户维持最初指令：不改后端，`vector-search` 端点保持原样**。
+3. **在 `codex/ckb-eval` 分支提交当前工作区**：已完成，见文首"实现提交"`fc64b58`。
+4. **补写 `docs/handoffs/E1-eval.md`，引用提交 SHA 与 mock selftest 实际指标数值**：即本文件（由 `u21-u22-eval.md` 改名而来，`git mv` 保留历史），指标数值见下"实际验证"与"评测集 v1"两节。
+
+`env/bin/eval` 薄封装：HANDOFF.md 未提及、也没有外部裁决在等待——这是本角色自己标注的待办，不是已登记的任务项。现状：未新增，当前入口就是 `eval/selftest/run.sh`（mock 自测）与直接调用 `eval/lib/runner.mjs`（real 模式，见 `eval/README.md`）。是否需要在共享的 `env/bin/` 下补一个薄封装，留给 platform 或 integrate 按需决定（跨出 `eval/` 范围）。
 
 ## 范围与影响
 
@@ -32,15 +37,17 @@
 
 **后端零改动确认**：`git diff --stat` 只显示 `.gitignore`（+3 行，追加 `eval/selftest/.generated/` 忽略规则）；`upstream/anything-llm/`、`demo/`、`env/`、`tests/`、`services/`、`patches/`、`.github/`、`docs/plans/`、根目录 `README.md`/`CHANGELOG.md` 均未改动一字节。
 
-## 对主计划 U21 技术路径的一处刻意偏离
+## 对主计划 U21 技术路径的一处刻意偏离（详述，裁决结论见上）
 
-`docs/plans/.../002-...md` 的 U21 原设计是给 `/v1/workspace/:slug/vector-search` 响应增加 `docId`/`page`/`chunkStart`/`chunkEnd` 字段（只增不改）。本次任务的范围边界明确要求"不修改后端业务逻辑来迁就指标"，核实后发现**不需要改后端也能达成同等效果**：聊天接口（`/v1/workspace/:slug/chat` 及 stream-chat）的 `sources[]` 字段本来就已经包含这些定位信息（`vector-search` 响应是被白名单裁剪过的，`sources` 没有被裁剪）。因此评测的检索判定改为读取聊天接口的 `sources`，`vector-search` 端点保持原样未动。这一偏离已写入 `eval/README.md`"判定数据来源"一节。
+`docs/plans/.../002-...md` 的 U21 原设计是给 `/v1/workspace/:slug/vector-search` 响应增加 `docId`/`page`/`chunkStart`/`chunkEnd` 字段（只增不改）。核实后发现**不需要改后端也能达成同等效果**：聊天接口（`/v1/workspace/:slug/chat` 及 stream-chat）的 `sources[]` 字段本来就已经包含这些定位信息（`vector-search` 响应是被白名单裁剪过的，`sources` 没有被裁剪）。因此评测的检索判定改为读取聊天接口的 `sources`，`vector-search` 端点保持原样未动。这一做法已写入 `eval/README.md`"判定数据来源"一节，且已经用户复核维持。
 
-## 共享环境冲突风险（重要，建议告知其余角色）
+## 共享环境冲突风险（已被 HANDOFF.md v2 独立印证）
 
-核实共享 Colima VM/Docker 项目 `ckb` 时发现：当前运行中的 `ckb-anythingllm`/`ckb-mock-llm-a/b`/`ckb-mock-mcp`/`ckb-devbox` 容器（已运行 34+ 小时）**挂载的源码路径是主 worktree `/Users/zy/Project/kaifa_1127/company_know_base`**，不属于本次新建的任何一个角色 worktree，推测是一个因触达周额度而暂停（`.handoff/claude-export.txt` 末尾显示"Dec 1 11am" 恢复）的早期会话遗留。
+核实共享 Colima VM/Docker 项目 `ckb` 时发现：当时运行中的 `ckb-anythingllm`/`ckb-mock-llm-a/b`/`ckb-mock-mcp`/`ckb-devbox` 容器（已运行 34+ 小时）**挂载的源码路径是主 worktree `/Users/zy/Project/kaifa_1127/company_know_base`**，不属于当时任何一个角色 worktree，推测是一个因触达周额度而暂停（`.handoff/claude-export.txt` 末尾显示"Dec 1 11am" 恢复）的早期会话遗留。
 
-`env/compose.yml` 用相对路径 `..:/workspace` 挂载源码；四个角色 worktree 若各自调用 `env/bin/dx`/`app-up`/`app-reset`/`e2e` 等脚本，Docker Compose 会因 `working_dir` 不同而尝试重建共享的 `ckb` 项目容器，悄悄把共享栈的源码指向改到调用者的 worktree——这会打断预期于 12 月 1 日恢复的原会话，也会让四个角色互相抢占。**本次任务全程未调用任何 `env/bin/*` 脚本**，改为复用已构建好的镜像（`ckb/anythingllm:local`、`ckb/mock-llm:local`、`ckb/mock-mcp:local`，均未重新 build）在独立的 compose 项目名 `ckb-eval-selftest` 下跑自测，与共享栈完全隔离。**建议：其余三个角色（platform/reliability/security）如需运行 `env/bin/e2e`、`env/bin/app-up` 等共享栈脚本前，先确认共享栈当前占用状态，避免互相冲突或打断已暂停的原会话。**
+`env/compose.yml` 用相对路径 `..:/workspace` 挂载源码；各角色 worktree 若调用 `env/bin/dx`/`app-up`/`app-reset`/`e2e` 等脚本，Docker Compose 会因 `working_dir` 不同而尝试重建共享的 `ckb` 项目容器，悄悄把共享栈的源码指向改到调用者的 worktree。**本次任务全程未调用任何 `env/bin/*` 脚本**，改为复用已构建好的镜像（`ckb/anythingllm:local`、`ckb/mock-llm:local`、`ckb/mock-mcp:local`，均未重新 build）在独立的 compose 项目名 `ckb-eval-selftest` 下跑自测，与共享栈完全隔离。
+
+**该发现已被 `HANDOFF.md` v2 第 0.3 节独立印证**（security 与 platform 两个角色各自排查后得出相同结论），并给出了进一步的轻量方案（断网降权的一次性容器、复用共享只读 `node_modules` 卷）与协议：跨角色的根本解法（compose 项目名加角色前缀）本轮不做，留作后续。本角色采用的"复用镜像 + 独立 project 名 + 用后即焚"做法与该协议方向一致。
 
 ## 交付内容
 
@@ -119,6 +126,6 @@ eval/
 
 ## 后续建议（非本次任务范围，供编排方参考）
 
-1. 补齐 `.handoff/HANDOFF.md`，并同步共享环境占用风险给 platform/reliability/security 三个角色。
-2. 若要逼近主计划"每部门约 20/60/20"的完整语料规模，扩充 `eval/datasets/v1/corpus.py`/`questions.py` 的列表即可，生成器与运行器均已支持。
+1. ~~补齐 `.handoff/HANDOFF.md`~~ ——已由 `codex-ckb-integrate` 完成（v2），其第 0.3 节独立印证了本报告"共享环境冲突风险"一节的发现。
+2. 语料规模扩容到主计划"每部门约 20/60/20"：本轮经用户复核**明确延后**（见上"回应 HANDOFF.md v2"第 1 点），`eval/datasets/v1/corpus.py`/`questions.py` 的列表已参数化，后续需要时直接扩充即可。
 3. 真实模型评测（U22）获得授权后，按 `eval/README.md` 的步骤创建独立可丢弃实例并补 `eval/thresholds/real.json`。
