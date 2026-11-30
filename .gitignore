@@ -64,3 +64,7 @@ eval/selftest/.generated/
 # 评测语料生成脚本在宿主机直接执行（如 python3 -m py_compile）时产生的字节码缓存；
 # 正式生成流程在 ckb/devbox:node24 一次性容器内运行，不会在工作区留下这个目录
 eval/datasets/v1/__pycache__/
+
+# 开发宿主的 AI 编码助手配置，不属于产品代码；主 worktree 里这两项此前未被忽略，存在误提交风险
+.agents/
+AGENTS.md

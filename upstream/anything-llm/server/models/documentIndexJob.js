@@ -243,7 +243,10 @@ const DocumentIndexJob = {
    * 5xx）与永久错误（嵌入服务 4xx 配置错误、源文件缺失）由调用方按
    * errorClassification.js 的结果传入 `retryable`，不再是一律可重试
    * 的硬编码；`errorKind` 一并持久化，使 `failed` 状态能区分"确属永久"
-   * 还是"重试耗尽"（前者的 attempts 必然是 1，后者等于 maxAttempts）。
+   * 还是"重试耗尽"：前者是 `errorKind` 属于 `errorClassification.js` 的
+   * `PERMANENT_KINDS`（首次失败即终态，不要求 attempts 等于某个固定值——
+   * 同一个任务可能先经历若干次瞬时失败、才遇到一次永久错误）；后者是
+   * `retryable` 为真的分类下 `attempts` 达到 `maxAttempts` 而终止。
    * @param {{id: number, attempts: number, maxAttempts: number}} job
    * @param {string} error
    * @param {{retryable?: boolean, errorKind?: string|null, now?: Date}} [options]
