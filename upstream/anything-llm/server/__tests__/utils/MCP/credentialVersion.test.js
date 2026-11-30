@@ -79,7 +79,13 @@ jest.mock("../../../utils/prisma", () => {
   };
 });
 jest.mock("../../../models/toolCallLog", () => ({
-  ToolCallLog: { record: jest.fn(), redact: (v) => v, redactText: (t) => t },
+  ToolCallLog: {
+    record: jest.fn(),
+    redact: (v) => v,
+    redactText: (t) => t,
+    // 审批卡展示脱敏后的参数：等待审批的调用（9.1）会用到它。
+    maskSecrets: (v) => v,
+  },
 }));
 // 部门授权与成员关系由 credentials.test.js 覆盖：这里所有用户都是成员且未被停用。
 jest.mock("../../../models/user", () => ({
@@ -242,8 +248,7 @@ function fakeAibitat(userId) {
   };
 }
 
-async function loadTools(layer, userId) {
-  const aibitat = fakeAibitat(userId);
+async function loadTools(layer, userId, aibitat = fakeAibitat(userId)) {
   const plugins = await layer.convertServerToolsToPlugins("tickets", aibitat);
   if (!plugins) return null;
   const fns = {};
@@ -273,9 +278,11 @@ describe("MCP credentials after the server address changed (S1)", () => {
   let logSpy;
   let errorSpy;
 
-  const moveServer = async (url) =>
+  const moveServer = async (url, extra = {}) =>
     expect(
-      await layer.saveServer("tickets", serverConfig(url), { create: false })
+      await layer.saveServer("tickets", serverConfig(url, extra), {
+        create: false,
+      })
     ).toMatchObject({ success: true, running: true });
 
   const editAddress = (url) =>
@@ -647,5 +654,113 @@ describe("MCP credentials after the server address changed (S1)", () => {
     expect(listsOf(oldAddress)).toEqual([
       { userId: String(ALICE), auth: "Bearer alice-old-secret" },
     ]);
+  });
+
+  // 9.1：写操作工具要等员工本人批准，最长 120 秒，这期间管理员可以改地址。批准之后、发送
+  // 之前要按此刻的状态重新校验，而不是沿用调用开始时的快照。审批停在 deferred 上，改地址
+  // 发生在"审批已发出"之后、"批准"之前，不靠睡眠。
+  describe("a write tool waiting for the user's approval (9.1)", () => {
+    // whoami 不在 readOnlyTools 里，必须等本人批准；其余配置与外层相同。
+    const WRITES = { readOnlyTools: [] };
+
+    /** 调用停在"审批已发出、等待批准"：返回仍在等待的调用与放行它的函数。 */
+    async function startApprovedCall(userId) {
+      const asked = deferred();
+      const decision = deferred();
+      const aibitat = {
+        ...fakeAibitat(userId),
+        requestToolApproval: jest.fn(() => {
+          asked.resolve();
+          return decision.promise;
+        }),
+      };
+      const fns = await loadTools(layer, userId, aibitat);
+      const pending = whoami(fns);
+      await asked.promise;
+      return {
+        aibitat,
+        pending,
+        approve: () => decision.resolve({ approved: true, reason: "approved" }),
+      };
+    }
+
+    const sentTo = (server) =>
+      callsOf(server).map(({ userId, auth }) => ({ userId, auth }));
+
+    beforeEach(async () => {
+      // 只把 whoami 改成要审批；地址没动，凭证仍然有效。
+      await moveServer(oldAddress.url, WRITES);
+    });
+
+    it("refuses the approved call and sends nothing when the address moved during the wait", async () => {
+      await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+      const { aibitat, pending, approve } = await startApprovedCall(ALICE);
+
+      await moveServer(newAddress.url, WRITES);
+      approve();
+      const text = await pending;
+
+      // 旧凭证到不了新地址；旧 client 已被取代，旧地址也没有收到调用。
+      expect(sentTo(newAddress)).toEqual([]);
+      expect(callsOf(oldAddress)).toEqual([]);
+      expect(JSON.stringify(newAddress.received)).not.toContain(
+        "alice-old-secret"
+      );
+      expect(text).toMatch(
+        /must be confirmed again because the server address changed/
+      );
+      expect(aibitat.requestToolApproval).toHaveBeenCalledTimes(1);
+      expect(ToolCallLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: "credential_missing",
+          approved: true,
+          userId: ALICE,
+        })
+      );
+    });
+
+    it("sends as usual when the address did not move during the wait, even though an edit replaced the client", async () => {
+      await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+      const { pending, approve } = await startApprovedCall(ALICE);
+
+      // 只改超时：saveServer 会换掉 client，但地址没动，凭证仍是给这个地址确认的。
+      await moveServer(oldAddress.url, { ...WRITES, timeout: 30 });
+      approve();
+
+      expect(await pending).toBe(
+        `caller=${fingerprint("Bearer alice-old-secret")}`
+      );
+      expect(sentTo(oldAddress)).toEqual([
+        { userId: String(ALICE), auth: "Bearer alice-old-secret" },
+      ]);
+      expect(callsOf(newAddress)).toEqual([]);
+      expect(ToolCallLog.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: "succeeded",
+          approved: true,
+          userId: ALICE,
+        })
+      );
+    });
+
+    it("uses the credential the user re-confirmed for the new address while the approval was pending", async () => {
+      await saveCredential(ALICE, "alice-old-secret", { agedMs: MINUTE });
+      const { pending, approve } = await startApprovedCall(ALICE);
+
+      await moveServer(newAddress.url, WRITES);
+      await saveCredential(ALICE, "alice-new-secret"); // 绑定到此刻配置里的新地址
+      approve();
+
+      expect(await pending).toBe(
+        `caller=${fingerprint("Bearer alice-new-secret")}`
+      );
+      expect(sentTo(newAddress)).toEqual([
+        { userId: String(ALICE), auth: "Bearer alice-new-secret" },
+      ]);
+      expect(JSON.stringify(newAddress.received)).not.toContain(
+        "alice-old-secret"
+      );
+      expect(callsOf(oldAddress)).toEqual([]);
+    });
   });
 });

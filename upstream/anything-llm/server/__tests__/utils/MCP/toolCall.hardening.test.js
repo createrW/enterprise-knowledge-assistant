@@ -22,7 +22,10 @@ const {
   runMcpToolCall,
   limitToolResult,
 } = require("../../../utils/MCP/toolCall");
-const { credentialHeadersFor } = require("../../../utils/MCP/access");
+const {
+  authorizeToolCall,
+  credentialHeadersFor,
+} = require("../../../utils/MCP/access");
 const { ToolCallLog } = require("../../../models/toolCallLog");
 
 const POLICY = {
@@ -271,5 +274,193 @@ describe("tool call metrics", () => {
       .get();
     for (const v of values)
       expect(Object.keys(v.labels).sort()).toEqual(["server", "status"]);
+  });
+});
+
+// 9.1：需要审批的调用最长要等 120 秒。批准之后、发送之前按调用开始时同样的顺序再校验一遍：
+// 配置快照、授权、工具是否被停用、凭证（按新快照的 notBefore 与 urlHash 解析），以及 client
+// 连接的地址是否就是解析凭证时所依据的地址。每个用例在审批等待期间改变一件事，断言调用被
+// 拒绝、没有任何东西发给 server。
+describe("rechecked after the approval (9.1)", () => {
+  const A = "a".repeat(64);
+  const B = "b".repeat(64);
+  const PER_USER = {
+    mode: "per_user",
+    header: "Authorization",
+    scheme: "Bearer",
+  };
+  const WRITE = {
+    ...POLICY,
+    readOnlyTools: [],
+    credentialConfig: PER_USER,
+    urlHash: A,
+  };
+  const READ = { ...WRITE, readOnlyTools: ["ticket_lookup"] };
+  const sendable = {
+    headers: { Authorization: "Bearer alice-secret" },
+    missing: false,
+  };
+  const okTool = () =>
+    jest.fn(async () => ({ content: [{ type: "text", text: "ok" }] }));
+
+  /** 写操作工具的调用：`during` 在审批等待期间执行，随后批准。 */
+  function callWrite(l, during = () => {}) {
+    const requestToolApproval = jest.fn(async () => {
+      during();
+      return { approved: true, reason: "approved" };
+    });
+    return runMcpToolCall({
+      layer: l,
+      serverName: "tickets",
+      toolName: "ticket_update",
+      args: { id: 1 },
+      aibitat: { ...aibitat, requestToolApproval },
+    });
+  }
+
+  /** 凭证有效、client 连着解析凭证所依据的那个地址的 layer。 */
+  function writeLayer({ callTool = okTool(), toolPolicy } = {}) {
+    const l = layer({ callTool, policy: WRITE, toolPolicy });
+    l.mcps.tickets.ckbUrlHash = A;
+    return l;
+  }
+
+  beforeEach(() => {
+    credentialHeadersFor.mockImplementation(async () => sendable);
+  });
+  afterEach(() => {
+    authorizeToolCall.mockImplementation(async () => ({ allowed: true }));
+    credentialHeadersFor.mockImplementation(async () => ({
+      headers: null,
+      missing: false,
+    }));
+  });
+
+  it("sends an approved call whose checks all still hold", async () => {
+    const callTool = okTool();
+    const outcome = await callWrite(writeLayer({ callTool }));
+    expect(outcome).toMatchObject({ status: "succeeded", approved: true });
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("denies the approved call when the user lost access during the wait", async () => {
+    const callTool = jest.fn();
+    let checks = 0;
+    authorizeToolCall.mockImplementation(async () =>
+      ++checks === 1
+        ? { allowed: true }
+        : {
+            allowed: false,
+            code: "not_member",
+            reason: "The user is no longer a member of the workspace.",
+          }
+    );
+
+    const outcome = await callWrite(writeLayer({ callTool }));
+
+    expect(outcome).toMatchObject({
+      status: "denied",
+      reasonCode: "not_member",
+      approved: true,
+    });
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it("denies a tool an administrator disabled during the wait", async () => {
+    const callTool = jest.fn();
+    let current = WRITE;
+    const outcome = await callWrite(
+      writeLayer({ callTool, toolPolicy: () => current }),
+      () => {
+        current = { ...WRITE, suppressedTools: ["ticket_update"] };
+      }
+    );
+
+    expect(outcome).toMatchObject({
+      status: "denied",
+      reasonCode: "tool_disabled",
+      approved: true,
+    });
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the MCP configuration became unreadable during the wait", async () => {
+    const callTool = jest.fn();
+    let readable = true;
+    const outcome = await callWrite(
+      writeLayer({
+        callTool,
+        toolPolicy: () => {
+          if (readable) return WRITE;
+          throw new Error("The MCP configuration file cannot be parsed.");
+        },
+      }),
+      () => {
+        readable = false;
+      }
+    );
+
+    expect(outcome).toMatchObject({
+      status: "denied",
+      reasonCode: "mcp_config_unavailable",
+      approved: true,
+    });
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it("resolves the credential again against the new snapshot and refuses one that must be confirmed again", async () => {
+    const resetAt = new Date("2026-11-29T10:00:00Z");
+    const callTool = jest.fn();
+    let current = WRITE;
+    const l = writeLayer({ callTool, toolPolicy: () => current });
+    credentialHeadersFor.mockImplementation(
+      async (_config, _userId, _server, { urlHash }) =>
+        urlHash === A
+          ? sendable
+          : { headers: null, missing: true, needsReconfirm: true }
+    );
+
+    // 审批期间地址改到 B：配置快照换了，client 也换成连着 B 的那个。
+    const outcome = await callWrite(l, () => {
+      current = { ...WRITE, urlHash: B, credentialsResetAt: resetAt };
+      l.mcps.tickets = { callTool, ckbUrlHash: B };
+    });
+
+    expect(credentialHeadersFor.mock.calls.map((args) => args[3])).toEqual([
+      { notBefore: null, urlHash: A },
+      { notBefore: resetAt, urlHash: B },
+    ]);
+    expect(outcome).toMatchObject({
+      status: "credential_missing",
+      reasonCode: "credential_needs_reconfirm",
+      approved: true,
+    });
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["connected to a different address", B],
+    ["that recorded no address", undefined],
+  ])("sends no credential through a client %s", async (_label, ckbUrlHash) => {
+    const callTool = jest.fn();
+    const l = layer({ callTool, policy: READ });
+    l.mcps.tickets.ckbUrlHash = ckbUrlHash;
+
+    const outcome = await call(l);
+
+    expect(outcome).toMatchObject({
+      status: "credential_missing",
+      reasonCode: "credential_needs_reconfirm",
+    });
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it("sends the credential through a client connected to the address it was resolved for", async () => {
+    const callTool = okTool();
+    const l = layer({ callTool, policy: READ });
+    l.mcps.tickets.ckbUrlHash = A;
+
+    expect(await call(l)).toMatchObject({ status: "succeeded" });
+    expect(callTool).toHaveBeenCalledTimes(1);
   });
 });
