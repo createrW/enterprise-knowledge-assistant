@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import System from "@/models/system";
 import Workspace from "@/models/workspace";
@@ -9,8 +9,10 @@ import { sameModel } from "@/utils/chat/modelChoice";
 const PROVIDER_NAMES = {
   "generic-openai": "Generic OpenAI",
   litellm: "LiteLLM",
+  anthropic: "Anthropic (Claude)",
 };
-const providerName = (id) => PROVIDER_NAMES[id] ?? id;
+const providerName = (id, labels = {}) =>
+  labels[id] || PROVIDER_NAMES[id] || id;
 
 /**
  * 管理员选择成员可以在此工作区的对话中选用哪些模型。
@@ -33,7 +35,17 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
   const [attempt, setAttempt] = useState(0);
   const [candidates, setCandidates] = useState([]);
   const [selected, setSelected] = useState([]);
+  const rollbackRef = useRef([]);
+  const prevErrorRef = useRef(error);
   const canEdit = !user || user.role === "admin";
+
+  const labelsByProvider = useMemo(() => {
+    const map = {};
+    for (const m of info?.models ?? []) {
+      if (m?.provider && m?.label) map[m.provider] = m.label;
+    }
+    return map;
+  }, [info]);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,14 +55,18 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
       setLoadFailed(!data);
       if (!data) return;
       setInfo(data);
-      setSelected(data.allowlist ?? []);
+      const initial = data.allowlist ?? [];
+      rollbackRef.current = initial;
+      setSelected(initial);
       if (!canEdit) return;
       const lists = await Promise.all(
         (data.providers ?? []).map(async (provider) => {
           const { models = [], error } = await System.customModels(provider);
           return {
             provider,
-            models: models.map((model) => model.id).filter(Boolean),
+            models: models
+              .map((model) => model.id)
+              .filter((id) => Boolean(id) && !/embed/i.test(id)),
             error,
           };
         })
@@ -62,7 +78,16 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
     };
   }, [workspace.slug, canEdit, attempt]);
 
+  // 父组件保存失败并设置 error 时，把复选状态回滚到修改前的列表。
+  useEffect(() => {
+    if (error && !prevErrorRef.current) {
+      setSelected(rollbackRef.current);
+    }
+    prevErrorRef.current = error;
+  }, [error]);
+
   function toggle(choice) {
+    if (!error) rollbackRef.current = selected;
     setSelected((list) =>
       list.some((entry) => sameModel(entry, choice))
         ? list.filter((entry) => !sameModel(entry, choice))
@@ -120,7 +145,7 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
           {candidates.map(({ provider, models, error: listError }) => (
             <fieldset key={provider} className="flex flex-col gap-y-1">
               <legend className="mb-1 text-xs font-medium text-white text-opacity-60 light:text-slate-600">
-                {providerName(provider)}
+                {providerName(provider, labelsByProvider)}
               </legend>
               {listError && (
                 <p className="text-xs text-red-400">
@@ -164,7 +189,8 @@ export default function AllowedModelsSelection({ workspace, error = null }) {
           {(info.models ?? []).length
             ? info.models
                 .map(
-                  (entry) => `${entry.model} (${providerName(entry.provider)})`
+                  (entry) =>
+                    `${entry.model} (${entry.label || providerName(entry.provider, labelsByProvider)})`
                 )
                 .join(", ")
             : t("chat.allowed_models.empty")}

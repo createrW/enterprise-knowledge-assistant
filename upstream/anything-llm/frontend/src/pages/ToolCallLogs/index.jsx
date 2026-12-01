@@ -21,15 +21,33 @@ const STATUSES = [
 ];
 
 const STATUS_TONES = {
-  succeeded: "bg-green-500/15 text-green-300 light:text-green-700",
-  failed: "bg-red-500/15 text-red-300 light:text-red-700",
-  denied: "bg-red-500/15 text-red-300 light:text-red-700",
-  timeout: "bg-red-500/15 text-red-300 light:text-red-700",
-  credential_missing: "bg-amber-500/15 text-amber-300 light:text-amber-700",
-  approval_required: "bg-amber-500/15 text-amber-300 light:text-amber-700",
-  approval_timeout: "bg-amber-500/15 text-amber-300 light:text-amber-700",
+  succeeded:
+    "border border-green-500/30 bg-green-500/15 text-green-300 light:text-green-700",
+  failed:
+    "border border-red-500/30 bg-red-500/15 text-red-300 light:text-red-700",
+  denied:
+    "border border-red-500/30 bg-red-500/15 text-red-300 light:text-red-700",
+  timeout:
+    "border border-red-500/30 bg-red-500/15 text-red-300 light:text-red-700",
+  credential_missing:
+    "border border-amber-500/30 bg-amber-500/15 text-amber-300 light:text-amber-700",
+  approval_required:
+    "border border-amber-500/30 bg-amber-500/15 text-amber-300 light:text-amber-700",
+  approval_timeout:
+    "border border-amber-500/30 bg-amber-500/15 text-amber-300 light:text-amber-700",
   approval_rejected:
-    "bg-white/10 light:bg-slate-200 text-zinc-300 light:text-slate-700",
+    "border border-white/15 light:border-slate-300 bg-white/10 light:bg-slate-200 text-zinc-300 light:text-slate-700",
+};
+
+const STATUS_DOTS = {
+  succeeded: "bg-green-400 light:bg-green-600",
+  failed: "bg-red-400 light:bg-red-600",
+  denied: "bg-red-400 light:bg-red-600",
+  timeout: "bg-red-400 light:bg-red-600",
+  credential_missing: "bg-amber-400 light:bg-amber-600",
+  approval_required: "bg-amber-400 light:bg-amber-600",
+  approval_timeout: "bg-amber-400 light:bg-amber-600",
+  approval_rejected: "bg-zinc-400 light:bg-slate-500",
 };
 
 /**
@@ -139,6 +157,8 @@ function ToolCallLogsPanel({ admin }) {
             </FilterSelect>
           )}
         </div>
+
+        {data && !data.error && <SummaryCards data={data} />}
 
         <div className="overflow-x-auto mt-6" aria-busy={state.loading}>
           <LogsBody
@@ -345,8 +365,11 @@ function LogRow({ log, admin, columns, open, onToggle }) {
         </td>
         <td className="px-4 py-3 align-top">
           <span
-            className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_TONES[log.status] ?? ""}`}
+            className={`inline-flex items-center gap-x-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_TONES[log.status] ?? ""}`}
           >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${STATUS_DOTS[log.status] ?? "bg-zinc-400"}`}
+            />
             {t(`tool_calls.status.${log.status}`)}
           </span>
         </td>
@@ -435,6 +458,69 @@ function LogDetails({ log }) {
           </dd>
         </div>
       </dl>
+    </div>
+  );
+}
+
+function SummaryCards({ data }) {
+  const { t } = useTranslation();
+  const logs = data.logs || [];
+  const counts = { succeeded: 0, pending: 0, failed: 0 };
+  for (const item of logs) {
+    if (item.status === "succeeded") counts.succeeded += 1;
+    else if (
+      ["approval_required", "approval_timeout", "credential_missing"].includes(
+        item.status
+      )
+    )
+      counts.pending += 1;
+    else counts.failed += 1;
+  }
+
+  const cards = [
+    {
+      label: t("tool_calls.logs.summary.total"),
+      value: data.total ?? 0,
+      hint: t("tool_calls.logs.summary.total_hint", { count: logs.length }),
+      tone: "text-theme-text-primary",
+    },
+    {
+      label: t("tool_calls.logs.summary.succeeded"),
+      value: counts.succeeded,
+      tone: "text-emerald-400 light:text-emerald-600",
+    },
+    {
+      label: t("tool_calls.logs.summary.pending"),
+      value: counts.pending,
+      tone: "text-amber-400 light:text-amber-600",
+    },
+    {
+      label: t("tool_calls.logs.summary.failed"),
+      value: counts.failed,
+      tone: "text-red-400 light:text-red-600",
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5">
+      {cards.map((card) => (
+        <div
+          key={card.label}
+          className="rounded-xl border border-white/10 light:border-slate-200 bg-zinc-950/60 light:bg-slate-50 px-4 py-3"
+        >
+          <p className="text-[11px] font-medium text-theme-text-secondary">
+            {card.label}
+          </p>
+          <p className={`text-xl font-bold tabular-nums mt-1 ${card.tone}`}>
+            {card.value}
+          </p>
+          {card.hint && (
+            <p className="text-[10px] text-theme-text-secondary/80 mt-0.5">
+              {card.hint}
+            </p>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

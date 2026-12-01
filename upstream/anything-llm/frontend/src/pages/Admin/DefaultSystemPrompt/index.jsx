@@ -1,5 +1,6 @@
 import SettingsSidebar from "@/components/SettingsSidebar";
 import { useEffect, useState, Fragment } from "react";
+import { useTranslation } from "react-i18next";
 import { isMobile } from "react-device-detect";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
@@ -11,6 +12,7 @@ import { Link } from "react-router-dom";
 import paths from "@/utils/paths";
 
 export default function DefaultSystemPrompt() {
+  const { t } = useTranslation();
   const [systemPromptForm, setSystemPromptForm] = useState({
     value: "",
     default: "",
@@ -172,14 +174,14 @@ export default function DefaultSystemPrompt() {
                       field empty and save changes.
                     </p>
                     <p className="text-white text-opacity-60 text-xs font-medium mb-2">
-                      You can insert{" "}
+                      {t("chat.prompt.insert_prefix")}{" "}
                       <Link
                         to={paths.settings.systemPromptVariables()}
                         className="text-primary-button"
                       >
-                        system prompt variables
+                        {t("chat.prompt.system_variables_link")}
                       </Link>{" "}
-                      like:{" "}
+                      {t("chat.prompt.insert_like")}{" "}
                       {availableVariables.slice(0, 3).map((v, i) => (
                         <Fragment key={v.key}>
                           <span className="bg-theme-settings-input-bg px-1 py-0.5 rounded">

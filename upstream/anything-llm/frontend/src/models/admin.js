@@ -255,6 +255,23 @@ const Admin = {
         return { apiKey: null, error: e.message };
       });
   },
+  modelStats: async function () {
+    return fetch(`${API_BASE}/admin/model-stats`, {
+      method: "GET",
+      headers: baseHeaders(),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(data?.error || res.statusText || "Request failed");
+        }
+        return data;
+      })
+      .catch((e) => {
+        console.error(e);
+        return { models: [], error: e.message };
+      });
+  },
 };
 
 export default Admin;

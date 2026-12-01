@@ -177,6 +177,9 @@ export default {
     toolCallLogs: () => {
       return "/settings/tool-call-logs";
     },
+    modelStats: () => {
+      return "/settings/model-stats";
+    },
     privacy: () => {
       return "/settings/privacy";
     },

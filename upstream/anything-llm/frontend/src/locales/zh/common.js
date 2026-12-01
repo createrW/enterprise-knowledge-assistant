@@ -88,6 +88,7 @@ const TRANSLATIONS = {
     security: "用户与安全",
     "event-logs": "事件日志",
     "tool-call-logs": "工具调用记录",
+    "model-stats": "模型调用统计",
     privacy: "隐私与数据",
     "ai-providers": "人工智能提供商",
     "agent-skills": "代理技能",
@@ -261,6 +262,10 @@ const TRANSLATIONS = {
       title: "系统提示词",
       description:
         "将在此工作区上使用的提示词。定义 AI 生成响应的上下文和指令。你应该提供精心设计的提示，以便人工智能可以生成相关且准确的响应。",
+      insert_prefix: "你可以插入",
+      variables_link: "提示词变量",
+      system_variables_link: "系统提示词变量",
+      insert_like: "，例如：",
       history: {
         title: "系统提示词历史",
         clearAll: "全部清除",
@@ -433,6 +438,13 @@ const TRANSLATIONS = {
       empty_filtered: "没有符合筛选条件的调用记录。",
       load_failed: "调用记录加载失败。",
       retry: "重试",
+      summary: {
+        total: "筛选命中总数",
+        total_hint: "当前页共 {{count}} 条",
+        succeeded: "成功（当前页）",
+        pending: "待确认 / 缺凭证（当前页）",
+        failed: "失败 / 拒绝 / 超时（当前页）",
+      },
       page: "第 {{page}} / {{pages}} 页，共 {{total}} 条",
       previous: "上一页",
       next: "下一页",
@@ -1260,7 +1272,6 @@ const TRANSLATIONS = {
         succeeded: "已索引",
         cancelled: "已取消",
       },
-      // 失败原因分类（R2，errorKind），所有成员可见，不限管理员。
       error_kind: {
         missing_source: "源文件不可读",
         embedder_config: "嵌入服务配置错误",
@@ -1697,7 +1708,8 @@ const TRANSLATIONS = {
     response_failed: "无法回复消息。",
     response_failed_reason: "原因：{{reason}}",
     thought_in_progress: "正在思考…",
-    thoughts: "想法、思绪",
+    thought_for: "已思考 {{duration}}",
+    thoughts: "思考过程",
     leave_generating: {
       title: "停止生成回复吗？",
       description: "您即将退出此对话，这将阻止模型生成回复，并且无法恢复。",
@@ -2253,6 +2265,48 @@ const TRANSLATIONS = {
       heading: "正在生成您的图像…",
       description: "这可能需要一些时间。一旦准备好，它就会在这里显示出来。",
       aborted: "图像生成已终止。",
+    },
+  },
+  threads: {
+    virtual_default: "*新对话",
+    starting: "正在创建对话…",
+    new_thread: "新建对话",
+  },
+  workspace_chat: {
+    not_found_title: "未找到工作区",
+    not_found_description:
+      "你要访问的工作区不可用，可能已被删除或你暂无访问权限。",
+    return_home: "返回首页",
+  },
+  model_stats: {
+    title: "模型调用统计与延迟监控",
+    description:
+      "查看各模型提供方与模型实例的调用量、错误率、流式首字延迟（TTFT）与端到端延迟分位数。",
+    since_process_start:
+      "统计范围：自服务进程启动以来 · 每 10 秒自动刷新（上次更新：{{time}}）",
+    refresh: "刷新",
+    load_failed: "模型统计数据加载失败。",
+    retry: "重试",
+    empty_title: "暂无模型调用记录",
+    empty_description:
+      "发起一次对话或运行端到端压测后，此处将自动展示 TTFT 与分位数统计。",
+    chart_title: "流式首字延迟 TTFT 分位数对比（p50 / p95 / p99，单位 ms）",
+    cards: {
+      total_requests: "总调用次数",
+      models_count: "已观测 {{count}} 个模型",
+      error_rate: "综合错误率",
+      failed_count: "失败 / 超时 / 中止共 {{count}} 次",
+      ttft_p95: "最高 TTFT p95",
+      ttft_hint: "流式首字响应延迟",
+    },
+    columns: {
+      provider: "提供方",
+      model: "模型",
+      requests: "调用数（成功 / 异常）",
+      error_rate: "错误率",
+      ttft: "TTFT p50 / p95 / p99",
+      latency: "端到端 p50 / p95 / p99",
+      tokens: "Token（输入 / 输出）",
     },
   },
 };
