@@ -1,0 +1,14 @@
+{
+  "smoke": {
+    "maxErrorRate": 0.01,
+    "maxLeaks": 0,
+    "ttftCorrectedP95Ms": 1100,
+    "e2eCorrectedP95Ms": 1700
+  },
+  "k6": {
+    "errorRateMax": 0.01,
+    "getWorkspaceP95Ms": 30,
+    "vectorSearchP95Ms": 50,
+    "chatQueryP95Ms": 800
+  }
+}

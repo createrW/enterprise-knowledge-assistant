@@ -1,0 +1,370 @@
+{
+  "profile": "stress",
+  "generatedAt": "2026-12-01T18:52:50.484Z",
+  "maxSustainableRps": 5,
+  "totalLeaks": 0,
+  "zeroLatencyBaseline": {
+    "label": "zero-latency-5rps",
+    "model": "default",
+    "rpsTarget": 5,
+    "durationS": 10,
+    "warmupS": 2,
+    "maxConcurrency": 64,
+    "actualRps": 5,
+    "scheduled": 50,
+    "completed": 50,
+    "succeeded": 50,
+    "failed": 0,
+    "dropped": 0,
+    "errorRate": 0,
+    "errorsByType": {},
+    "leaks": 0,
+    "ttftActual": {
+      "count": 50,
+      "min": 63.72,
+      "p50": 99,
+      "p90": 136.16,
+      "p95": 228.5,
+      "p99": 376.04,
+      "max": 376.04,
+      "mean": 112.11
+    },
+    "ttftCorrected": {
+      "count": 50,
+      "min": 63.38,
+      "p50": 99.43,
+      "p90": 135.78,
+      "p95": 227.66,
+      "p99": 375.61,
+      "max": 375.61,
+      "mean": 113.58
+    },
+    "itl": {
+      "count": 250,
+      "min": 0,
+      "p50": 0,
+      "p90": 0.01,
+      "p95": 0.01,
+      "p99": 0.03,
+      "max": 0.04,
+      "mean": 0
+    },
+    "e2eActual": {
+      "count": 50,
+      "min": 72.64,
+      "p50": 108.99,
+      "p90": 148.1,
+      "p95": 242.58,
+      "p99": 397.1,
+      "max": 397.1,
+      "mean": 123.86
+    },
+    "e2eCorrected": {
+      "count": 50,
+      "min": 72.3,
+      "p50": 109.13,
+      "p90": 147.72,
+      "p95": 241.74,
+      "p99": 396.68,
+      "max": 396.68,
+      "mean": 125.33
+    }
+  },
+  "sseLadder": [
+    {
+      "label": "rps-1",
+      "model": "default",
+      "rpsTarget": 1,
+      "durationS": 30,
+      "warmupS": 3,
+      "maxConcurrency": 64,
+      "actualRps": 1,
+      "scheduled": 30,
+      "completed": 30,
+      "succeeded": 30,
+      "failed": 0,
+      "dropped": 0,
+      "errorRate": 0,
+      "errorsByType": {},
+      "leaks": 0,
+      "ttftActual": {
+        "count": 30,
+        "min": 352.89,
+        "p50": 413.97,
+        "p90": 470.3,
+        "p95": 496.29,
+        "p99": 530.97,
+        "max": 530.97,
+        "mean": 421.81
+      },
+      "ttftCorrected": {
+        "count": 30,
+        "min": 352.31,
+        "p50": 421.39,
+        "p90": 470.41,
+        "p95": 497.19,
+        "p99": 532.7,
+        "max": 532.7,
+        "mean": 425.34
+      },
+      "itl": {
+        "count": 570,
+        "min": 0,
+        "p50": 23.01,
+        "p90": 29.24,
+        "p95": 30.27,
+        "p99": 31.22,
+        "max": 31.63,
+        "mean": 21.78
+      },
+      "e2eActual": {
+        "count": 30,
+        "min": 769.75,
+        "p50": 838.08,
+        "p90": 911.33,
+        "p95": 942.8,
+        "p99": 984.88,
+        "max": 984.88,
+        "mean": 849.68
+      },
+      "e2eCorrected": {
+        "count": 30,
+        "min": 774.36,
+        "p50": 845.98,
+        "p90": 912.23,
+        "p95": 942.91,
+        "p99": 986.61,
+        "max": 986.61,
+        "mean": 853.21
+      }
+    },
+    {
+      "label": "rps-2",
+      "model": "default",
+      "rpsTarget": 2,
+      "durationS": 30,
+      "warmupS": 3,
+      "maxConcurrency": 64,
+      "actualRps": 1.97,
+      "scheduled": 60,
+      "completed": 60,
+      "succeeded": 60,
+      "failed": 0,
+      "dropped": 0,
+      "errorRate": 0,
+      "errorsByType": {},
+      "leaks": 0,
+      "ttftActual": {
+        "count": 60,
+        "min": 335.15,
+        "p50": 406.55,
+        "p90": 459.42,
+        "p95": 474.65,
+        "p99": 492.62,
+        "max": 492.62,
+        "mean": 405.75
+      },
+      "ttftCorrected": {
+        "count": 60,
+        "min": 338.7,
+        "p50": 406.95,
+        "p90": 461.1,
+        "p95": 473.89,
+        "p99": 493.75,
+        "max": 493.75,
+        "mean": 407.7
+      },
+      "itl": {
+        "count": 1140,
+        "min": 0,
+        "p50": 23.22,
+        "p90": 30.59,
+        "p95": 40.15,
+        "p99": 63.04,
+        "max": 93.88,
+        "mean": 22.28
+      },
+      "e2eActual": {
+        "count": 60,
+        "min": 757.47,
+        "p50": 858.22,
+        "p90": 902.79,
+        "p95": 922.87,
+        "p99": 966.72,
+        "max": 966.72,
+        "mean": 849.65
+      },
+      "e2eCorrected": {
+        "count": 60,
+        "min": 760.82,
+        "p50": 860.31,
+        "p90": 905.53,
+        "p95": 925.88,
+        "p99": 965.96,
+        "max": 965.96,
+        "mean": 851.59
+      }
+    },
+    {
+      "label": "rps-5",
+      "model": "default",
+      "rpsTarget": 5,
+      "durationS": 30,
+      "warmupS": 3,
+      "maxConcurrency": 64,
+      "actualRps": 4.88,
+      "scheduled": 150,
+      "completed": 150,
+      "succeeded": 150,
+      "failed": 0,
+      "dropped": 0,
+      "errorRate": 0,
+      "errorsByType": {},
+      "leaks": 0,
+      "ttftActual": {
+        "count": 150,
+        "min": 330.85,
+        "p50": 411.51,
+        "p90": 475.13,
+        "p95": 512.69,
+        "p99": 688.06,
+        "max": 752.76,
+        "mean": 421.23
+      },
+      "ttftCorrected": {
+        "count": 150,
+        "min": 334.45,
+        "p50": 412.96,
+        "p90": 475.14,
+        "p95": 512.79,
+        "p99": 690.49,
+        "max": 764.42,
+        "mean": 422.78
+      },
+      "itl": {
+        "count": 2850,
+        "min": 0,
+        "p50": 20.91,
+        "p90": 46.33,
+        "p95": 54.77,
+        "p99": 67.99,
+        "max": 249.81,
+        "mean": 21
+      },
+      "e2eActual": {
+        "count": 150,
+        "min": 717.35,
+        "p50": 822.05,
+        "p90": 903.43,
+        "p95": 933.32,
+        "p99": 1103.51,
+        "max": 1147.63,
+        "mean": 836.55
+      },
+      "e2eCorrected": {
+        "count": 150,
+        "min": 718.78,
+        "p50": 822.78,
+        "p90": 905.28,
+        "p95": 933.49,
+        "p99": 1103.28,
+        "max": 1159.29,
+        "mean": 838.11
+      }
+    },
+    {
+      "label": "rps-10",
+      "model": "default",
+      "rpsTarget": 10,
+      "durationS": 30,
+      "warmupS": 3,
+      "maxConcurrency": 64,
+      "actualRps": 7.86,
+      "scheduled": 300,
+      "completed": 271,
+      "succeeded": 271,
+      "failed": 0,
+      "dropped": 29,
+      "errorRate": 0.0967,
+      "errorsByType": {
+        "dropped_max_concurrency": 29
+      },
+      "leaks": 0,
+      "ttftActual": {
+        "count": 271,
+        "min": 331.03,
+        "p50": 2712.13,
+        "p90": 7914.58,
+        "p95": 8878.62,
+        "p99": 9323.82,
+        "max": 9468.37,
+        "mean": 3397.76
+      },
+      "ttftCorrected": {
+        "count": 271,
+        "min": 329.92,
+        "p50": 2712.51,
+        "p90": 7914.94,
+        "p95": 8888.35,
+        "p99": 9386.06,
+        "max": 9516.95,
+        "mean": 3401.4
+      },
+      "itl": {
+        "count": 5149,
+        "min": 0,
+        "p50": 0,
+        "p90": 44.53,
+        "p95": 68.22,
+        "p99": 217.62,
+        "max": 3157.4,
+        "mean": 15.55
+      },
+      "e2eActual": {
+        "count": 271,
+        "min": 731.21,
+        "p50": 3356.03,
+        "p90": 8537.74,
+        "p95": 9397.83,
+        "p99": 10093.95,
+        "max": 10192.43,
+        "mean": 4046.1
+      },
+      "e2eCorrected": {
+        "count": 271,
+        "min": 731.75,
+        "p50": 3356.7,
+        "p90": 8610.67,
+        "p95": 9407.57,
+        "p99": 10103.61,
+        "max": 10202.69,
+        "mean": 4049.75
+      }
+    }
+  ],
+  "k6Mixed": {
+    "httpReqs": 598,
+    "failedRate": 0,
+    "droppedIterations": 3,
+    "p50Ms": 17.674624,
+    "p95Ms": 1005.8902452499997,
+    "p99Ms": null,
+    "checksPasses": 1196,
+    "checksFails": 0
+  },
+  "rateLimitBurst": {
+    "attempts": 35,
+    "rateLimited429": 35,
+    "hasRetryAfter": true,
+    "retryAfterValue": "63"
+  },
+  "serverMetricDeltas": {
+    "httpRequestsDelta": 1258,
+    "httpDurationCountDelta": 1258,
+    "httpDurationSumDeltaS": 1308.434,
+    "retrievalCountDelta": 959,
+    "retrievalSumDeltaS": 274.29,
+    "dbBusyRetriesDelta": 0,
+    "rateLimitedDelta": 35
+  }
+}
