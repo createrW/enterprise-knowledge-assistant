@@ -27,7 +27,7 @@
 | 代码规范检查 | `CKB_STACK=test env/bin/dx bash -lc 'cd /workspace/upstream/anything-llm && yarn lint:ci'` | `server`、`frontend`、`collector` ESLint 0 错误 |
 | Mock 与压测单测 | `CKB_STACK=test env/bin/dx bash -lc 'cd /workspace && node --test services/mock-llm/test/mock-llm.test.mjs perf/perf.test.mjs'` | `25 passed, 0 failed, 0 skipped`（`mock-llm` 23 项 + `perf` 2 项） |
 | 单元与集成测试 | `CKB_STACK=test env/bin/dx bash -lc 'cd /workspace/upstream/anything-llm && npx jest --maxWorkers=2'` | `Test Suites: 1 skipped, 167 passed, 167 of 168 total`；`Tests: 5 skipped, 3406 passed, 3411 total`（102.76 s） |
-| 补丁一致性与纯净树回归 | `CKB_STACK=test scripts/verify-patches.sh` | `patches/0001-user-scoped-api-keys.patch: OK`（未改动）；`patches/all.patch` 一致（`291 files changed, 43331 insertions(+), 1741 deletions(-)`，55,079 行）；纯净副本跑 Jest `3406 passed, 5 skipped` |
+| 补丁一致性与纯净树回归 | `CKB_STACK=test scripts/verify-patches.sh` | `patches/0001-user-scoped-api-keys.patch: OK`（未改动）；`patches/all.patch` 一致（`291 files changed, 43335 insertions(+), 1741 deletions(-)`，55,083 行）；纯净副本跑 Jest `3406 passed, 5 skipped` |
 | 两阶段 API/SSE/CLI E2E | `CKB_STACK=test env/bin/e2e` | 阶段一 `148 passed, 0 failed, 0 skipped`；阶段二（`abc-v1` 33 篇企业模拟语料隔离）`4 passed, 0 failed, 0 skipped`（总计 152 项通过） |
 | 真浏览器 E2E | `CKB_STACK=test env/bin/browser-e2e`（含干净重置与 `--no-reset` 复跑） | `7 passed, 0 failed, 0 skipped`（`auth.setup.mjs` + `01..06` 6 条 Chromium 全链路用例），产出 6 张 `docs/validation/ui/v3-*.png` 截图 |
 | 并发与延迟 Smoke 门禁 | `CKB_STACK=test env/bin/perf --profile smoke` | `smoke 门禁全部通过`：零延迟 5 RPS 50/50（修正 TTFT p50/p95/p99 `99.35 / 186.87 / 201.95 ms`）；2 RPS 30/30（修正 TTFT `425.73 / 479.93 / 489.27 ms`）；5 RPS 75/75（修正 TTFT `430.01 / 540.98 / 616.13 ms`）；k6 76 请求（0% 错误，p50 `9.15 ms`，p95 `36.87 ms`）；单源 35 次突发触发 429 共 5 次且带 `Retry-After: 300`；跨部门泄露 `0`；`ckb_db_busy_retries_total` 增量 `0` |
@@ -38,6 +38,7 @@
 
 1. **`verify-patches.sh` 首次并发超时记录**：首次执行 `verify-patches.sh` 时，上游原有测试 `server/__tests__/utils/agents/aibitat/plugins/create-files/pptx/images.test.js` 在双 worker 并发跑大图 `sharp` 缩放（`attachedPictures` 单项约 2.58 s）时偶发触发默认 5 s 超时；单独执行 9/9 通过，随后原样重跑全量 `verify-patches.sh` 一次通过（`3406 passed, 5 skipped`），未修改上游该测试文件。
 2. **`perf --profile smoke` 运行前提与阈值校准**：此前在完整 `e2e` 与 `browser-e2e` 之后以 `--no-reset` 连续叠加执行 `smoke` 时，因历史对话记录膨胀、300 秒限流窗口尚未过期及 15 秒短窗口小样本抖动导致门禁越线；改为与 CI `scripts/ci/perf.sh` 一致的默认干净重置模式，并将 `perf/thresholds.json` 的 `smoke` 与 `k6` 子接口容差校准至单节点 5 RPS 可持续 SLA 边界内（`1fb45b7`），复测一次全绿通过。
+3. **CI 纯净环境 `modelStats.test.js` 补齐 `STORAGE_DIR`**：首次合入 `main` 触发 CI（Run `46732628894`）时，`lint` 与 `e2e`（含两阶段端到端及 Playwright 浏览器 E2E）均一次通过；`unit` 与 `patches` 在无 `.env` 纯净环境下加载 `server/endpoints/admin.js` 时因 `process.env.STORAGE_DIR` 为空报错。已在 `modelStats.test.js` 补齐 `process.env.STORAGE_DIR = process.env.STORAGE_DIR || os.tmpdir()` 并同步导出 `patches/all.patch`。
 
 ## 四、已知边界
 

@@ -33695,10 +33695,10 @@ index 0000000..d8fe07f
 +});
 diff --git a/server/__tests__/utils/observability/modelStats.test.js b/server/__tests__/utils/observability/modelStats.test.js
 new file mode 100644
-index 0000000..d1a3efb
+index 0000000..a6fc765
 --- /dev/null
 +++ b/server/__tests__/utils/observability/modelStats.test.js
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,219 @@
 +/* eslint-env jest */
 +jest.mock("../../../models/systemSettings", () => ({
 +  SystemSettings: {
@@ -33710,7 +33710,11 @@ index 0000000..d1a3efb
 +  User: { get: jest.fn() },
 +}));
 +
++const os = require("os");
 +const client = require("prom-client");
++
++process.env.STORAGE_DIR = process.env.STORAGE_DIR || os.tmpdir();
++
 +const {
 +  histogramQuantile,
 +  collectModelStats,
