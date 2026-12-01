@@ -3,7 +3,7 @@ const { apiAccess } = require("../../../utils/middleware/apiAccess");
 const {
   defaultModelOf,
   allowedModelsOf,
-  sameChoice,
+  presentModelChoice,
 } = require("../../../utils/helpers/modelSelection");
 
 function apiWorkspaceModelEndpoints(app) {
@@ -30,8 +30,8 @@ function apiWorkspaceModelEndpoints(app) {
               example: {
                 default: { provider: "generic-openai", model: "ckb-alpha" },
                 models: [
-                  { provider: "generic-openai", model: "ckb-alpha", default: true },
-                  { provider: "litellm", model: "ckb-beta", default: false }
+                  { provider: "generic-openai", model: "ckb-alpha", label: "Mock A（模拟自部署）", default: true },
+                  { provider: "litellm", model: "ckb-beta", label: "Mock B", default: false }
                 ]
               }
             }
@@ -56,10 +56,9 @@ function apiWorkspaceModelEndpoints(app) {
         // 白名单原文与服务商列表只供管理员的白名单编辑器使用，不在 /v1 暴露。
         response.status(200).json({
           default: fallback,
-          models: allowedModelsOf(workspace).map((choice) => ({
-            ...choice,
-            default: sameChoice(choice, fallback),
-          })),
+          models: allowedModelsOf(workspace).map((choice) =>
+            presentModelChoice(choice, fallback)
+          ),
         });
       } catch (e) {
         console.error(e.message, e);

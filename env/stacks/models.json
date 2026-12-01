@@ -1,0 +1,18 @@
+{
+  "demo": {
+    "rd": [
+      { "provider": "generic-openai", "model": "ckb-alpha" },
+      { "provider": "litellm", "model": "ckb-beta" }
+    ],
+    "finance": [
+      { "provider": "generic-openai", "model": "ckb-alpha" }
+    ]
+  },
+  "corpus": {
+    "candidates": [
+      { "provider": "generic-openai", "modelEnv": "SELF_HOSTED_MODEL", "defaultModel": "ckb-alpha" },
+      { "provider": "anthropic", "model": "claude-sonnet-4-6" },
+      { "provider": "anthropic", "model": "claude-opus-4-6" }
+    ]
+  }
+}

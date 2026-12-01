@@ -11,7 +11,7 @@
  *   前断开，handleStream 返回时据此判定结果。token 数取自 LLMPerformanceMonitor 写入的
  *   stream.metrics。
  */
-const { recordLlmCall } = require("./metrics");
+const { recordLlmCall, recordLlmTtft } = require("./metrics");
 const { startSpan, endSpan } = require("./tracing");
 
 const INSTRUMENTED = Symbol("ckb.llmInstrumented");
@@ -37,7 +37,15 @@ function begin(labels) {
     }),
     error: null,
     done: false,
+    ttftRecorded: false,
   };
+}
+
+function markTtft(call) {
+  if (!call || call.ttftRecorded) return;
+  call.ttftRecorded = true;
+  const ttftSeconds = Number(process.hrtime.bigint() - call.startedAt) / 1e9;
+  recordLlmTtft({ ...call.labels, ttftSeconds });
 }
 
 function settle(call, outcome, usage = null, error = null) {
@@ -62,28 +70,40 @@ function settle(call, outcome, usage = null, error = null) {
   });
 }
 
-/** 包装可异步迭代的流，记下迭代中抛出的错误（照原样抛出，上游处理方式不变）。 */
-function watchStreamErrors(stream, call) {
-  const iterate = stream?.[Symbol.asyncIterator];
-  if (typeof iterate !== "function") return;
-  stream[Symbol.asyncIterator] = function () {
-    const iterator = iterate.call(stream);
-    return {
-      async next(...args) {
-        try {
-          return await iterator.next(...args);
-        } catch (error) {
-          call.error = error;
-          throw error;
-        }
-      },
-      return: async (value) =>
-        iterator.return ? iterator.return(value) : { done: true, value },
-      [Symbol.asyncIterator]() {
-        return this;
-      },
+/** 包装流式响应：记录首字延迟（TTFT）与流中的错误（照原样抛出，上游处理方式不变）。 */
+function watchStream(stream, call) {
+  if (!stream || typeof stream !== "object") return;
+  const iterate = stream[Symbol.asyncIterator];
+  if (typeof iterate === "function") {
+    stream[Symbol.asyncIterator] = function () {
+      const iterator = iterate.call(stream);
+      return {
+        async next(...args) {
+          try {
+            const result = await iterator.next(...args);
+            if (!result?.done) markTtft(call);
+            return result;
+          } catch (error) {
+            call.error = error;
+            throw error;
+          }
+        },
+        return: async (value) =>
+          iterator.return ? iterator.return(value) : { done: true, value },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
     };
-  };
+  }
+  if (typeof stream.on === "function") {
+    stream.on("streamEvent", (event) => {
+      if (event?.type === "content_block_delta") markTtft(call);
+    });
+    stream.on("error", (error) => {
+      call.error = error;
+    });
+  }
 }
 
 /**
@@ -128,7 +148,7 @@ function instrumentChatConnector(connector, { provider, model }) {
       }
       if (stream && typeof stream === "object") {
         stream[CALL] = call;
-        watchStreamErrors(stream, call);
+        watchStream(stream, call);
       } else {
         settle(call, "success");
       }

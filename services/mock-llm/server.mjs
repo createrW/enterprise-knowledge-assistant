@@ -4,7 +4,7 @@
 // 请求体上限 MOCK_MAX_BODY_BYTES（默认 10 MiB），超过返回 413；请求记录保留最近 MOCK_LOG_SIZE 条。
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { decideReply } from "./chat.mjs";
+import { decideReply, normalizeAnthropicBody } from "./chat.mjs";
 import { embedText, toBase64 } from "./embeddings.mjs";
 
 const DEFAULT_TRIGGERS = {
@@ -93,6 +93,41 @@ function parseFaultUpdate(body) {
   return update;
 }
 
+const cleanLatency = () => ({ ttftMs: 0, ttftJitterMs: 0, chunkIntervalMs: 0, chunks: 0 });
+
+/**
+ * 校验模拟流式延迟参数：均为非负整数，非法时整体拒绝（400）。
+ */
+function parseLatencyUpdate(body) {
+  const limits = { ttftMs: 600_000, ttftJitterMs: 600_000, chunkIntervalMs: 60_000, chunks: 500 };
+  const update = {};
+  for (const [key, max] of Object.entries(limits)) {
+    if (body[key] === undefined) continue;
+    const value = Number(body[key]);
+    if (!Number.isInteger(value) || value < 0) throw new HttpError(400, `${key} must be a non-negative integer`);
+    if (value > max) throw new HttpError(400, `${key} must not exceed ${max}`);
+    update[key] = value;
+  }
+  return update;
+}
+
+function splitTextChunks(text, defaultStep, targetChunks) {
+  if (!text) return [""];
+  if (!targetChunks || targetChunks <= 0) {
+    const out = [];
+    for (let i = 0; i < text.length; i += defaultStep) out.push(text.slice(i, i + defaultStep));
+    return out;
+  }
+  const count = Math.min(text.length, targetChunks);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor((i * text.length) / count);
+    const end = Math.floor(((i + 1) * text.length) / count);
+    out.push(text.slice(start, end));
+  }
+  return out;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const estimateTokens = (text) => Math.ceil(String(text || "").length / 4);
 
@@ -102,8 +137,24 @@ export function createMockServer(config = configFromEnv()) {
   // delayNext > 0：只延迟接下来这么多次请求，用完自动停止；0：延迟持续到清除
   const cleanFault = () => ({ failNext: 0, delayMs: 0, delayNext: 0, status: 500, match: null });
   const faults = { chat: cleanFault(), embeddings: cleanFault() };
+  const latency = cleanLatency();
   const readBody = (req) => readJsonBody(req, maxBodyBytes);
   let seq = 0;
+
+  async function waitTtft() {
+    const { ttftMs, ttftJitterMs } = latency;
+    if (ttftMs <= 0 && ttftJitterMs <= 0) return;
+    const delta = ttftJitterMs > 0 ? Math.round((Math.random() * 2 - 1) * ttftJitterMs) : 0;
+    const ms = Math.max(0, ttftMs + delta);
+    if (ms > 0) await sleep(ms);
+  }
+
+  async function emitPacedChunks(items, writeFn) {
+    for (let i = 0; i < items.length; i++) {
+      if (i > 0 && latency.chunkIntervalMs > 0) await sleep(latency.chunkIntervalMs);
+      writeFn(items[i]);
+    }
+  }
 
   function record(entry) {
     log.push({ seq: ++seq, ts: new Date().toISOString(), ...entry });
@@ -131,7 +182,10 @@ export function createMockServer(config = configFromEnv()) {
 
   function authorized(req) {
     if (!config.apiKey) return true;
-    return req.headers.authorization === `Bearer ${config.apiKey}`;
+    return (
+      req.headers.authorization === `Bearer ${config.apiKey}` ||
+      req.headers["x-api-key"] === config.apiKey
+    );
   }
 
   function testAuthorized(req) {
@@ -166,6 +220,7 @@ export function createMockServer(config = configFromEnv()) {
     };
 
     if (!body.stream) {
+      await waitTtft();
       const message =
         reply.type === "text"
           ? { role: "assistant", content: reply.content }
@@ -184,6 +239,7 @@ export function createMockServer(config = configFromEnv()) {
       });
     }
 
+    await waitTtft();
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     const chunk = (delta, finish = null) =>
       res.write(
@@ -191,19 +247,156 @@ export function createMockServer(config = configFromEnv()) {
       );
     if (reply.type === "text") {
       chunk({ role: "assistant", content: "" });
-      for (let i = 0; i < reply.content.length; i += 16) chunk({ content: reply.content.slice(i, i + 16) });
+      const pieces = splitTextChunks(reply.content, 16, latency.chunks);
+      await emitPacedChunks(pieces, (part) => chunk({ content: part }));
       chunk({}, "stop");
     } else {
       chunk({ role: "assistant", tool_calls: [{ index: 0, id: reply.id, type: "function", function: { name: reply.name, arguments: "" } }] });
-      for (let i = 0; i < reply.arguments.length; i += 8) {
-        chunk({ tool_calls: [{ index: 0, function: { arguments: reply.arguments.slice(i, i + 8) } }] });
-      }
+      const pieces = splitTextChunks(reply.arguments, 8, latency.chunks);
+      await emitPacedChunks(pieces, (part) => chunk({ tool_calls: [{ index: 0, function: { arguments: part } }] }));
       chunk({}, "tool_calls");
     }
     if (body.stream_options?.include_usage) {
       res.write(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [], usage })}\n\n`);
     }
     res.write("data: [DONE]\n\n");
+    res.end();
+  }
+
+  function isAnthropicRequest(req) {
+    return Boolean(
+      req.headers["anthropic-version"] ||
+        req.headers["x-api-key"] ||
+        config.instance === "claude"
+    );
+  }
+
+  function anthropicModelInfo(id) {
+    return {
+      type: "model",
+      id,
+      display_name: id,
+      created_at: "2025-01-01T00:00:00Z",
+      max_tokens: 8192,
+      max_input_tokens: 200000,
+    };
+  }
+
+  async function handleAnthropicMessages(req, res, rawBody) {
+    const body = normalizeAnthropicBody(rawBody);
+    const model = body.model;
+    record({
+      kind: "chat",
+      protocol: "anthropic",
+      model,
+      stream: !!body.stream,
+      messages: body.messages || [],
+      tools: (body.tools || []).map((t) => t?.function?.name),
+    });
+    if (!config.models.includes(model)) {
+      return sendJson(res, 404, {
+        type: "error",
+        error: {
+          type: "not_found_error",
+          message: `model ${model} not found on ${config.instance}`,
+        },
+      });
+    }
+    if (await applyFault("chat", res, body)) return;
+
+    const reply = decideReply(body, config);
+    const id = `msg_${config.instance}_${seq}`;
+    const inputTokens = estimateTokens(JSON.stringify(body.messages || []));
+    const completionText = reply.type === "text" ? reply.content : reply.arguments;
+    const outputTokens = estimateTokens(completionText);
+    const stopReason = reply.type === "text" ? "end_turn" : "tool_use";
+
+    if (!body.stream) {
+      await waitTtft();
+      const content =
+        reply.type === "text"
+          ? [{ type: "text", text: reply.content }]
+          : [
+              {
+                type: "tool_use",
+                id: reply.id,
+                name: reply.name,
+                input: JSON.parse(reply.arguments),
+              },
+            ];
+      return sendJson(res, 200, {
+        id,
+        type: "message",
+        role: "assistant",
+        model,
+        content,
+        stop_reason: stopReason,
+        stop_sequence: null,
+        usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+      });
+    }
+
+    await waitTtft();
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    const emit = (event, payload) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
+    emit("message_start", {
+      type: "message_start",
+      message: {
+        id,
+        type: "message",
+        role: "assistant",
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: inputTokens, output_tokens: 0 },
+      },
+    });
+    if (reply.type === "text") {
+      emit("content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      const pieces = splitTextChunks(reply.content, 16, latency.chunks);
+      await emitPacedChunks(pieces, (part) =>
+        emit("content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: part },
+        })
+      );
+    } else {
+      emit("content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "tool_use", id: reply.id, name: reply.name, input: {} },
+      });
+      const pieces = splitTextChunks(reply.arguments, 8, latency.chunks);
+      await emitPacedChunks(pieces, (part) =>
+        emit("content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: {
+            type: "input_json_delta",
+            partial_json: part,
+          },
+        })
+      );
+    }
+    emit("content_block_stop", { type: "content_block_stop", index: 0 });
+    emit("message_delta", {
+      type: "message_delta",
+      delta: { stop_reason: stopReason, stop_sequence: null },
+      usage: { output_tokens: outputTokens },
+    });
+    emit("message_stop", { type: "message_stop" });
     res.end();
   }
 
@@ -248,6 +441,20 @@ export function createMockServer(config = configFromEnv()) {
     return sendJson(res, 405, { error: "method not allowed" });
   }
 
+  async function handleLatency(req, res, method) {
+    if (method === "DELETE") {
+      Object.assign(latency, cleanLatency());
+      return sendJson(res, 200, latency);
+    }
+    if (method === "POST") {
+      const body = await readBody(req);
+      Object.assign(latency, parseLatencyUpdate(body));
+      return sendJson(res, 200, latency);
+    }
+    if (method === "GET") return sendJson(res, 200, latency);
+    return sendJson(res, 405, { error: "method not allowed" });
+  }
+
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://mock.local");
@@ -256,24 +463,44 @@ export function createMockServer(config = configFromEnv()) {
 
       if (path === "/health") return sendJson(res, 200, { ok: true, instance: config.instance });
 
-      if (path === "/__log" || path === "/__faults") {
+      if (path === "/__log" || path === "/__faults" || path === "/__latency") {
         // 未配置测试令牌时检查接口不存在；配置了但令牌不对时拒绝
         if (!config.testToken) return sendJson(res, 404, { error: "not found" });
         if (!testAuthorized(req)) return sendJson(res, 401, { error: "invalid test token" });
         if (path === "/__log") return handleLog(req, res, url);
+        if (path === "/__latency") return await handleLatency(req, res, method);
         return await handleFaults(req, res, method);
       }
 
       if (!authorized(req)) return sendJson(res, 401, { error: { message: "invalid api key", type: "invalid_request_error" } });
 
       if (method === "GET" && path === "/models") {
+        if (isAnthropicRequest(req)) {
+          return sendJson(res, 200, {
+            data: config.models.map(anthropicModelInfo),
+            first_id: config.models[0] || null,
+            has_more: false,
+            last_id: config.models.at(-1) || null,
+          });
+        }
         const created = Math.floor(Date.now() / 1000);
         return sendJson(res, 200, {
           object: "list",
           data: [...config.models, config.embedModel].map((id) => ({ id, object: "model", created, owned_by: `mock-${config.instance}` })),
         });
       }
+      if (method === "GET" && path.startsWith("/models/")) {
+        const modelId = decodeURIComponent(path.slice("/models/".length));
+        if (!config.models.includes(modelId)) {
+          return sendJson(res, 404, {
+            type: "error",
+            error: { type: "not_found_error", message: `model ${modelId} not found` },
+          });
+        }
+        return sendJson(res, 200, anthropicModelInfo(modelId));
+      }
       if (method === "POST" && path === "/chat/completions") return await handleChat(req, res, await readBody(req));
+      if (method === "POST" && path === "/messages") return await handleAnthropicMessages(req, res, await readBody(req));
       if (method === "POST" && path === "/embeddings") return await handleEmbeddings(req, res, await readBody(req));
       return sendJson(res, 404, { error: { message: `no route ${method} ${url.pathname}` } });
     } catch (e) {

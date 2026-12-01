@@ -310,3 +310,147 @@ test("delayNext：只延迟接下来 N 次请求，用完自动停止；清除�
   assert.equal(cleared.status, 200);
   assert.equal((await cleared.json()).embeddings.delayMs, 0);
 });
+
+// ---- Anthropic Messages API 兼容接口 ----
+
+test("Anthropic /v1/models 与 /v1/models/:id 返回标准 Claude 模型元信息", async () => {
+  const claude = createMockServer(
+    configFromEnv({
+      MOCK_INSTANCE: "claude",
+      MOCK_MODELS: "claude-sonnet-4-6,claude-opus-4-6",
+      MOCK_API_KEY: "anthropic-key",
+      MOCK_TEST_TOKEN: TOKEN,
+    })
+  );
+  await new Promise((r) => claude.listen(0, "127.0.0.1", r));
+  const cBase = `http://127.0.0.1:${claude.address().port}`;
+  try {
+    assert.equal((await fetch(`${cBase}/v1/models`)).status, 401);
+    const listRes = await fetch(`${cBase}/v1/models`, {
+      headers: { "x-api-key": "anthropic-key", "anthropic-version": "2023-06-01" },
+    });
+    assert.equal(listRes.status, 200);
+    const list = await listRes.json();
+    assert.deepEqual(
+      list.data.map((m) => m.id),
+      ["claude-sonnet-4-6", "claude-opus-4-6"]
+    );
+    assert.equal(list.data[0].type, "model");
+
+    const oneRes = await fetch(`${cBase}/v1/models/claude-opus-4-6`, {
+      headers: { "x-api-key": "anthropic-key" },
+    });
+    assert.equal(oneRes.status, 200);
+    assert.equal((await oneRes.json()).max_tokens, 8192);
+
+    const missing = await fetch(`${cBase}/v1/models/claude-haiku-4-5`, {
+      headers: { "x-api-key": "anthropic-key" },
+    });
+    assert.equal(missing.status, 404);
+  } finally {
+    claude.close();
+  }
+});
+
+test("Anthropic /v1/messages：非流式与 6 段 SSE 流式均回显上下文暗号并记入 __log", async () => {
+  const claude = createMockServer(
+    configFromEnv({
+      MOCK_INSTANCE: "claude",
+      MOCK_MODELS: "claude-sonnet-4-6,claude-opus-4-6",
+      MOCK_TEST_TOKEN: TOKEN,
+    })
+  );
+  await new Promise((r) => claude.listen(0, "127.0.0.1", r));
+  const cBase = `http://127.0.0.1:${claude.address().port}`;
+  try {
+    const reqBody = {
+      model: "claude-sonnet-4-6",
+      max_tokens: 1024,
+      system: "你是助手。Context:\n[CONTEXT 0]: 值班暗号 RD-7731。",
+      messages: [{ role: "user", content: "请问暗号是什么？" }],
+    };
+    const plainRes = await fetch(`${cBase}/v1/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(reqBody),
+    });
+    assert.equal(plainRes.status, 200);
+    const plain = await plainRes.json();
+    assert.equal(plain.type, "message");
+    assert.equal(plain.model, "claude-sonnet-4-6");
+    assert.match(plain.content[0].text, /【mock:claude\/claude-sonnet-4-6】.*RD-7731/);
+
+    const streamRes = await fetch(`${cBase}/v1/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...reqBody, model: "claude-opus-4-6", stream: true }),
+    });
+    assert.equal(streamRes.status, 200);
+    const raw = await streamRes.text();
+    const events = raw
+      .split("\n\n")
+      .filter(Boolean)
+      .map((block) => {
+        const lines = block.split("\n");
+        const ev = lines.find((l) => l.startsWith("event: "))?.slice(7);
+        const data = JSON.parse(lines.find((l) => l.startsWith("data: "))?.slice(6));
+        return { ev, data };
+      });
+    assert.equal(events[0].ev, "message_start");
+    assert.equal(events[1].ev, "content_block_start");
+    assert.ok(events.some((e) => e.ev === "content_block_delta"));
+    assert.equal(events.at(-3).ev, "content_block_stop");
+    assert.equal(events.at(-2).ev, "message_delta");
+    assert.equal(events.at(-1).ev, "message_stop");
+    const joined = events
+      .filter((e) => e.ev === "content_block_delta")
+      .map((e) => e.data.delta.text)
+      .join("");
+    assert.match(joined, /【mock:claude\/claude-opus-4-6】.*RD-7731/);
+
+    const unknown = await fetch(`${cBase}/v1/messages`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...reqBody, model: "claude-haiku-4-5" }),
+    });
+    assert.equal(unknown.status, 404);
+
+    const logRes = await fetch(`${cBase}/__log?contains=${encodeURIComponent("请问暗号是什么")}`, {
+      headers: testHeaders,
+    });
+    const entries = (await logRes.json()).entries;
+    assert.equal(entries.length, 3);
+    assert.deepEqual(
+      entries.map((e) => e.model),
+      ["claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"]
+    );
+  } finally {
+    claude.close();
+  }
+});
+
+test("/__latency：可配置 TTFT、分块数与块间隔，非法参数返回 400，DELETE 清零", async () => {
+  const bad = await post("/__latency", { ttftMs: -5, chunks: 10 }, testHeaders);
+  assert.equal(bad.status, 400);
+
+  try {
+    const setRes = await post("/__latency", { ttftMs: 120, ttftJitterMs: 0, chunkIntervalMs: 15, chunks: 4 }, testHeaders);
+    assert.equal(setRes.status, 200);
+    assert.deepEqual(await setRes.json(), { ttftMs: 120, ttftJitterMs: 0, chunkIntervalMs: 15, chunks: 4 });
+
+    const t0 = Date.now();
+    const res = await post("/v1/chat/completions", { model: "ckb-alpha", messages: ragMessages("延迟模型测试"), stream: true });
+    assert.equal(res.status, 200);
+    const events = await readSse(res);
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed >= 150, `总耗时应包含 TTFT 与 3 次间隔（实测 ${elapsed}ms）`);
+
+    const chunks = events.slice(0, -1).map((e) => JSON.parse(e));
+    const textDeltas = chunks.filter((c) => typeof c.choices?.[0]?.delta?.content === "string" && c.choices[0].delta.content.length > 0);
+    assert.equal(textDeltas.length, 4, "chunks=4 应将正文分为 4 个非空分块");
+  } finally {
+    const cleared = await fetch(`${base}/__latency`, { method: "DELETE", headers: testHeaders });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(await cleared.json(), { ttftMs: 0, ttftJitterMs: 0, chunkIntervalMs: 0, chunks: 0 });
+  }
+});

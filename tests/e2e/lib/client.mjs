@@ -21,6 +21,7 @@ export const BASE_URL = (process.env.CKB_BASE_URL || "http://anythingllm:3001").
 export const MOCK_URLS = {
   a: process.env.CKB_MOCK_A_URL || "http://mock-llm-a:8080",
   b: process.env.CKB_MOCK_B_URL || "http://mock-llm-b:8080",
+  c: process.env.CKB_MOCK_C_URL || "http://mock-llm-c:8080",
 };
 export const MOCK_MCP_URL = process.env.CKB_MOCK_MCP_URL || "http://mock-mcp:8090";
 

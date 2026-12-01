@@ -3558,11 +3558,13 @@
                       {
                         "provider": "generic-openai",
                         "model": "ckb-alpha",
+                        "label": "Mock A（模拟自部署）",
                         "default": true
                       },
                       {
                         "provider": "litellm",
                         "model": "ckb-beta",
+                        "label": "Mock B",
                         "default": false
                       }
                     ]
