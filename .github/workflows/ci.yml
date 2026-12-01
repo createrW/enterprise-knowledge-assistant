@@ -91,6 +91,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 端到端测试（含重启恢复、租约冲突、恢复演练）
         run: scripts/ci/e2e.sh
+      - name: 真浏览器 E2E（Playwright）
+        run: env/bin/browser-e2e
       - name: 失败时上传应用日志与现场
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -103,5 +105,7 @@ jobs:
             .research/_work/backup-restore/
             .research/_work/ckb-test-restart-recovery-state.json
             .research/_work/restart-recovery-state.json
+            .research/_work/playwright-report/
+            tests/browser/test-results/
           if-no-files-found: ignore
           retention-days: 7

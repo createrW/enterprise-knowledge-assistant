@@ -118,3 +118,16 @@
 - **分配所有者**：同样改用 `useInFlightGuard`，判断依据同上；没有单独采集。
 
 限制：第 6 项无法从页面外直接看到那次轮询的响应内容，“第一次出现即为已完成”是按时序推断的（worker 在入队时被唤醒，mock 嵌入不到 1 秒完成，第一次轮询在入队后约 2 秒）。
+
+## v0.3.0 Playwright 自动截图
+
+以下截图由 `CKB_UPDATE_SCREENSHOTS=1 env/bin/browser-e2e` 在隔离的 `test` 栈中由 Playwright Chromium 自动采集（视口 1600×1000，中文界面）。
+
+| 对应测试 | 截图 | 画面内容 |
+|---|---|---|
+| `specs/02-streaming-citations.spec.mjs` | `v3-chat-citations.png` | 研发部流式回答后点击“来源”并“定位原文”，打开原文查看器显示“第 2 页 · 引用片段已高亮”并高亮匹配片段。 |
+| `specs/03-model-picker.spec.mjs` | `v3-model-picker.png` | 研发部聊天页展开模型选择器，显示自定义提供方徽标 `Mock A（模拟自部署） · 默认` 与可选模型 `ckb-beta`。 |
+| `specs/04-mcp-approval.spec.mjs` | `v3-mcp-approval.png` | alice 发送 `@agent` 请求写工单工具后弹出确认卡，展示待确认状态与脱敏参数及“批准 / 拒绝”按钮。 |
+| `specs/04-mcp-approval.spec.mjs` | `v3-tool-call-logs.png` | 管理员在 `/settings/tool-call-logs` 查看汇总卡片（筛选命中总数 / 成功 / 待确认 / 失败）与调用记录明细表。 |
+| `specs/05-indexing.spec.mjs` | `v3-indexing.png` | 管理员上传测试文本文件、移动到临时工作区并点“保存并嵌入”，完成索引后右侧工作区文件列表显示绿色“已索引”状态。 |
+| `specs/06-model-stats.spec.mjs` | `v3-model-stats.png` | 管理员在 `/settings/model-stats` 查看总调用次数、综合错误率、最高 TTFT p95 汇总卡、TTFT 分位数柱状图与各模型指标表。 |

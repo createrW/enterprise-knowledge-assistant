@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# 使用官方 Playwright 容器执行真实浏览器 E2E 测试（默认 test 栈，禁止 live）。
+# 用法：env/bin/browser-e2e [--stack=dev|test] [--no-reset] [playwright 参数...]
+set -euo pipefail
+
+PW_IMAGE="mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579"
+CKB_STACK="${CKB_STACK:-test}"
+RESET=1
+PASS_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --stack=*)
+      CKB_STACK="${arg#--stack=}"
+      if [ "$CKB_STACK" = dev ]; then
+        export CKB_FORCE_DEV_DESTRUCTIVE=1
+      fi
+      ;;
+    --no-reset)
+      RESET=0
+      ;;
+    *)
+      PASS_ARGS+=("$arg")
+      ;;
+  esac
+done
+export CKB_STACK
+
+# shellcheck source=env/bin/_ckb_env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+ckb_require_destructive_stack
+ckb_lock
+
+if [ "$RESET" = 1 ]; then
+  echo "browser-e2e（栈：${CKB_STACK}）默认先重置环境：清空应用存储后恢复镜像并播种；加 --no-reset 跳过"
+  "$CKB_ENV_DIR/bin/app-reset" --no-build
+else
+  ckb_wait_app_ready 60 || {
+    echo "应用未就绪，请先启动或去掉 --no-reset" >&2
+    exit 1
+  }
+fi
+
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
+set -a
+# shellcheck source=/dev/null
+source "$CKB_CKB_ENV_FILE"
+set +a
+
+if ! docker volume inspect ckb_pw_nm >/dev/null 2>&1; then
+  docker volume create ckb_pw_nm >/dev/null
+  docker run --rm -u root -v ckb_pw_nm:/pw_nm "$PW_IMAGE" \
+    chown "${CKB_UID}:${CKB_GID}" /pw_nm >/dev/null
+fi
+
+mkdir -p "$CKB_REPO_DIR/.research/_work/pw-auth" \
+  "$CKB_REPO_DIR/.research/_work/playwright-report" \
+  "$CKB_REPO_DIR/docs/validation/ui"
+
+export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
+export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
+export CKB_UPDATE_SCREENSHOTS="${CKB_UPDATE_SCREENSHOTS:-0}"
+export CI="${CI:-}"
+
+docker run --rm --ipc=host \
+  --user "${CKB_UID}:${CKB_GID}" \
+  --network "$CKB_NET_NAME" \
+  -v "$CKB_REPO_DIR:/workspace" \
+  -v ckb_pw_nm:/workspace/tests/browser/node_modules \
+  -w /workspace/tests/browser \
+  -e HOME=/tmp \
+  -e CI \
+  -e CKB_BASE_URL \
+  -e CKB_MOCK_B_URL \
+  -e CKB_ADMIN_USERNAME \
+  -e CKB_ADMIN_PASSWORD \
+  -e CKB_ALICE_PASSWORD \
+  -e CKB_BOB_PASSWORD \
+  -e CKB_MOCK_TEST_TOKEN \
+  -e CKB_UPDATE_SCREENSHOTS \
+  "$PW_IMAGE" \
+  sh -c 'npm ci --no-audit --no-fund && npx playwright test "$@"' -- \
+  ${PASS_ARGS[@]+"${PASS_ARGS[@]}"}
