@@ -113,6 +113,7 @@ const TRANSLATIONS = {
     "model-router": "نموذج جهاز التوجيه",
     "image-generation": "إنشاء الصور",
     "tool-call-logs": null,
+    "model-stats": null,
   },
   login: {
     "multi-user": {
@@ -227,6 +228,10 @@ const TRANSLATIONS = {
         expand: "وسّع",
         publish: "نشر في مركز المجتمع",
       },
+      insert_prefix: null,
+      variables_link: null,
+      system_variables_link: null,
+      insert_like: null,
     },
     refusal: {
       title: "الرد على رفض وضعية الاستعلام",
@@ -1508,6 +1513,7 @@ const TRANSLATIONS = {
       not_allowed: null,
       reset_to_default: null,
     },
+    thought_for: null,
   },
   profile_settings: {
     edit_account: "تحرير الحساب",
@@ -2321,6 +2327,13 @@ const TRANSLATIONS = {
       previous: null,
       next: null,
       deleted_user: null,
+      summary: {
+        total: null,
+        total_hint: null,
+        succeeded: null,
+        pending: null,
+        failed: null,
+      },
     },
     reason: {
       tool_disabled: null,
@@ -2330,6 +2343,44 @@ const TRANSLATIONS = {
       server_not_allowed: null,
       user_inactive: null,
       not_member: null,
+    },
+  },
+  threads: {
+    virtual_default: null,
+    starting: null,
+    new_thread: null,
+  },
+  workspace_chat: {
+    not_found_title: null,
+    not_found_description: null,
+    return_home: null,
+  },
+  model_stats: {
+    title: null,
+    description: null,
+    since_process_start: null,
+    refresh: null,
+    load_failed: null,
+    retry: null,
+    empty_title: null,
+    empty_description: null,
+    chart_title: null,
+    cards: {
+      total_requests: null,
+      models_count: null,
+      error_rate: null,
+      failed_count: null,
+      ttft_p95: null,
+      ttft_hint: null,
+    },
+    columns: {
+      provider: null,
+      model: null,
+      requests: null,
+      error_rate: null,
+      ttft: null,
+      latency: null,
+      tokens: null,
     },
   },
 };

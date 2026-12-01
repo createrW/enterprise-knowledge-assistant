@@ -9,25 +9,28 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
+export CKB_STACK="${CKB_STACK:-test}"
 # shellcheck source=env/bin/_ckb_env.sh
 source env/bin/_ckb_env.sh
 ckb_require_vm
+ckb_require_destructive_stack
 ckb_lock
-ckb_check_ckb_env env/ckb.env
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
 set -a
 # shellcheck source=/dev/null
-source env/ckb.env
+source "$CKB_CKB_ENV_FILE"
 set +a
 export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
 export CKB_MOCK_A_URL="${CKB_MOCK_A_URL:-http://mock-llm-a:8080}"
 export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
-export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD"
+export CKB_DX_PASSENV="CKB_STACK CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD"
 
 mkdir -p .research/_work
-STATE=".research/_work/restart-recovery-state.json"
+STATE=".research/_work/${CKB_PREFIX}-restart-recovery-state.json"
 rm -f "$STATE"
 phase() { env/bin/dx node tests/e2e/lib/restart-phase.mjs "$1" "/workspace/$STATE" </dev/null; }
 
+APP="$CKB_APP_CONTAINER"
 # verify 自己负责清理；在它之前的任何失败由这里补做清理（prepare 失败时已自行回滚，状态文件不存在则跳过）
 verified=0
 on_exit() {
@@ -35,8 +38,8 @@ on_exit() {
   if [ "$verified" = 0 ] && [ -f "$STATE" ]; then
     echo "重启恢复未完成，清理已创建的资源..." >&2
     # 中途失败时容器可能处于停止状态（docker stop 之后）：先启动并等就绪，清理才能登录
-    if [ "$(docker inspect --format '{{.State.Running}}' ckb-anythingllm 2>/dev/null)" != true ]; then
-      docker start ckb-anythingllm >/dev/null 2>&1 || true
+    if [ "$(docker inspect --format '{{.State.Running}}' "$APP" 2>/dev/null)" != true ]; then
+      docker start "$APP" >/dev/null 2>&1 || true
       ckb_wait_app_ready 180 || true
     fi
     phase cleanup || echo "清理失败：状态文件保留在 ${STATE}，可执行 env/bin/dx node tests/e2e/lib/restart-phase.mjs cleanup /workspace/$STATE" >&2
@@ -44,8 +47,6 @@ on_exit() {
   exit "$code"
 }
 trap on_exit EXIT
-
-APP=ckb-anythingllm
 phase prepare
 
 echo "嵌入进行中停止 anythingllm 容器（docker stop）..."

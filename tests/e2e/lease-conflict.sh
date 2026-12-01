@@ -8,13 +8,15 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
+export CKB_STACK="${CKB_STACK:-test}"
 # shellcheck source=env/bin/_ckb_env.sh
 source env/bin/_ckb_env.sh
 ckb_require_vm
+ckb_require_destructive_stack
 ckb_lock
 
-APP=ckb-anythingllm
-PROBE=ckb-lease-probe
+APP="$CKB_APP_CONTAINER"
+PROBE="${CKB_PREFIX}-lease-probe"
 cleanup() { docker rm -f "$PROBE" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 cleanup
@@ -64,11 +66,11 @@ echo "持有者：${holder_id}（${holder_host}），存储卷 $volume"
 
 echo "1. 在同一个存储卷上启动第二个实例"
 SECONDS=0
-docker run -d --name "$PROBE" --network ckb-net --init --user "$user" \
+docker run -d --name "$PROBE" --network "$CKB_NET_NAME" --init --user "$user" \
   --security-opt no-new-privileges:true \
   -e STORAGE_DIR=/app/server/storage -e LOG_FORMAT=json \
   -v "$volume:/app/server/storage" \
-  -v "$REPO_DIR/env/app.env:/app/server/.env:ro" \
+  -v "$CKB_APP_ENV_FILE:/app/server/.env:ro" \
   -v "$REPO_DIR/env/app:/app/ckb:ro" \
   --entrypoint /bin/bash "$image" /app/ckb/entrypoint.sh >/dev/null
 statuses=""

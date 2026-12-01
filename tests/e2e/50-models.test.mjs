@@ -21,6 +21,17 @@ import {
 
 const A = { provider: "generic-openai", model: "ckb-alpha" };
 const B = { provider: "litellm", model: "ckb-beta" };
+const CONFIGURED_LABELS = (() => {
+  try {
+    return JSON.parse(process.env.CKB_MODEL_LABELS || "{}");
+  } catch {
+    return {};
+  }
+})();
+const labelOf = (provider) =>
+  typeof CONFIGURED_LABELS[provider] === "string" && CONFIGURED_LABELS[provider]
+    ? CONFIGURED_LABELS[provider]
+    : provider;
 const tag = nonce("models").replace(/[^a-z0-9]/gi, "");
 let adminToken;
 let aliceToken;
@@ -82,17 +93,19 @@ test("成员可以读取本工作区可选的模型；空白名单只含默认�
   assert.equal(mine.status, 200);
   assert.deepEqual(mine.data.default, A);
   assert.deepEqual(mine.data.models, [
-    { ...A, default: true },
-    { ...B, default: false },
+    { ...A, label: labelOf(A.provider), default: true },
+    { ...B, label: labelOf(B.provider), default: false },
   ]);
   // 白名单原文与全实例 provider 只给管理员（U5，models-7）。
   assert.equal("allowlist" in mine.data, false);
   assert.equal("providers" in mine.data, false);
   const asAdmin = await api("GET", `/workspace/${rd.slug}/models`, { token: adminToken });
-  assert.deepEqual(asAdmin.data.providers, ["generic-openai", "litellm"]);
+  assert.ok(asAdmin.data.providers.includes("generic-openai"));
+  assert.ok(asAdmin.data.providers.includes("litellm"));
+  assert.ok(asAdmin.data.providers.includes("anthropic"));
 
   const theirs = await api("GET", `/workspace/${fin.slug}/models`, { token: bobToken });
-  assert.deepEqual(theirs.data.models, [{ ...A, default: true }]);
+  assert.deepEqual(theirs.data.models, [{ ...A, label: labelOf(A.provider), default: true }]);
   assert.equal("allowlist" in theirs.data, false);
   assert.deepEqual(
     (await api("GET", `/workspace/${fin.slug}/models`, { token: adminToken })).data.allowlist,
@@ -239,13 +252,13 @@ test("/v1 模型发现：员工只得到本部门工作区的可选模型和默�
   assert.deepEqual(Object.keys(mine.data).sort(), ["default", "models"]);
   assert.deepEqual(mine.data.default, A);
   assert.deepEqual(mine.data.models, [
-    { ...A, default: true },
-    { ...B, default: false },
+    { ...A, label: labelOf(A.provider), default: true },
+    { ...B, label: labelOf(B.provider), default: false },
   ]);
 
   const theirs = await api("GET", `/v1/workspace/${fin.slug}/models`, { apiKey: bobKey.secret });
   assert.equal(theirs.status, 200);
-  assert.deepEqual(theirs.data.models, [{ ...A, default: true }]);
+  assert.deepEqual(theirs.data.models, [{ ...A, label: labelOf(A.provider), default: true }]);
   assert.equal("allowlist" in theirs.data, false);
   assert.equal("providers" in theirs.data, false);
 

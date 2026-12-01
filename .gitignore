@@ -45,6 +45,9 @@ env/.ckb-env.lock.owner
 env/.app.env.*
 env/.ckb.env.*
 env/demo-keys.env.*.tmp
+# 多栈配置与密钥（test/live 运行时文件与临时文件不入库，只保留 *.example）
+env/stacks/*/*
+!env/stacks/*/*.example
 patches/.*.patch.*
 
 # 官方 CLI 的构建产物（cli/build.sh 生成）
@@ -55,6 +58,10 @@ services/mock-mcp/node_modules/
 
 # 宿主端设计插件（impeccable）的 hook 缓存，不属于项目
 .impeccable/
+
+# Playwright 浏览器 E2E 临时失败产物（CI 单独打包上传，不入库）
+tests/browser/test-results/
+tests/browser/node_modules/
 
 # 多角色并行开发的共享交接目录（HANDOFF.md、历史会话导出、任务单），
 # 是跨会话的编排产物，不属于产品代码；物理位置见 docs/handoffs/00-integrate.md。

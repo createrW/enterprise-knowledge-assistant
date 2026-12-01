@@ -296,6 +296,45 @@ function serializeAllowlist(value) {
   return list.length ? JSON.stringify(list) : null;
 }
 
+/**
+ * 读取环境变量 `CKB_MODEL_LABELS`（JSON 对象）解析 provider 展示名；
+ * 未配置、空串或解析失败时回退到 provider 原名。
+ * @param {string} provider
+ * @param {Record<string, string|undefined>} [env]
+ * @returns {string}
+ */
+function providerLabel(provider, env = process.env) {
+  const raw = env?.CKB_MODEL_LABELS;
+  if (typeof raw === "string" && raw.trim()) {
+    const map = safeJsonParse(raw, null);
+    if (
+      map &&
+      typeof map === "object" &&
+      !Array.isArray(map) &&
+      Object.hasOwn(map, provider) &&
+      typeof map[provider] === "string" &&
+      map[provider].trim()
+    ) {
+      return map[provider].trim();
+    }
+  }
+  return provider;
+}
+
+/**
+ * 组装返回给 Web / `/v1` 模型发现接口的单条可选模型。
+ * @param {ModelChoice} choice
+ * @param {ModelChoice|null} fallback
+ * @param {Record<string, string|undefined>} [env]
+ */
+function presentModelChoice(choice, fallback = null, env = process.env) {
+  return {
+    ...choice,
+    label: providerLabel(choice.provider, env),
+    default: sameChoice(choice, fallback),
+  };
+}
+
 module.exports = {
   PROVIDER_REQUIRED_ENV,
   isProviderConfigured,
@@ -311,4 +350,6 @@ module.exports = {
   llmRequestOptions,
   checkModelSettingsUpdate,
   serializeAllowlist,
+  providerLabel,
+  presentModelChoice,
 };

@@ -17,6 +17,8 @@ const {
   resolveModelChoice,
   serializeAllowlist,
   withModelChoice,
+  providerLabel,
+  presentModelChoice,
 } = require("../../../utils/helpers/modelSelection");
 
 const A = { provider: "generic-openai", model: "ckb-alpha" };
@@ -327,5 +329,29 @@ describe("hostile provider names and event models (models-4, models-8)", () => {
     } finally {
       delete process.env.LLM_REQUEST_TIMEOUT_MS;
     }
+  });
+
+  it("reads provider display labels from CKB_MODEL_LABELS and falls back to provider id", () => {
+    expect(providerLabel("anthropic", {})).toBe("anthropic");
+    expect(providerLabel("anthropic", { CKB_MODEL_LABELS: "{bad json" })).toBe(
+      "anthropic"
+    );
+    expect(
+      providerLabel("anthropic", {
+        CKB_MODEL_LABELS: JSON.stringify({ anthropic: "Claude 官方 API" }),
+      })
+    ).toBe("Claude 官方 API");
+    expect(
+      presentModelChoice(
+        { provider: "anthropic", model: "claude-sonnet-4-6" },
+        { provider: "generic-openai", model: "ckb-alpha" },
+        { CKB_MODEL_LABELS: JSON.stringify({ anthropic: "Claude 官方 API" }) }
+      )
+    ).toEqual({
+      provider: "anthropic",
+      model: "claude-sonnet-4-6",
+      label: "Claude 官方 API",
+      default: false,
+    });
   });
 });

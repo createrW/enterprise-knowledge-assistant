@@ -111,6 +111,7 @@ const TRANSLATIONS = {
     "model-router": "模型路由器",
     "image-generation": "圖像生成",
     "tool-call-logs": null,
+    "model-stats": null,
   },
   login: {
     "multi-user": {
@@ -218,6 +219,10 @@ const TRANSLATIONS = {
         expand: "展開",
         publish: "發布到社群中心",
       },
+      insert_prefix: null,
+      variables_link: null,
+      system_variables_link: null,
+      insert_like: null,
     },
     refusal: {
       title: "查詢模式拒絕訊息",
@@ -1439,6 +1444,7 @@ const TRANSLATIONS = {
       not_allowed: null,
       reset_to_default: null,
     },
+    thought_for: null,
   },
   profile_settings: {
     edit_account: "編輯帳戶",
@@ -2226,6 +2232,13 @@ const TRANSLATIONS = {
       previous: null,
       next: null,
       deleted_user: null,
+      summary: {
+        total: null,
+        total_hint: null,
+        succeeded: null,
+        pending: null,
+        failed: null,
+      },
     },
     reason: {
       tool_disabled: "管理員已停用這個工具。",
@@ -2237,6 +2250,44 @@ const TRANSLATIONS = {
         "本工作區未獲准使用 {{server}}。如需使用，請聯絡管理員。",
       user_inactive: "你的帳號已停用。",
       not_member: "你已不是本工作區的成員。",
+    },
+  },
+  threads: {
+    virtual_default: null,
+    starting: null,
+    new_thread: null,
+  },
+  workspace_chat: {
+    not_found_title: null,
+    not_found_description: null,
+    return_home: null,
+  },
+  model_stats: {
+    title: null,
+    description: null,
+    since_process_start: null,
+    refresh: null,
+    load_failed: null,
+    retry: null,
+    empty_title: null,
+    empty_description: null,
+    chart_title: null,
+    cards: {
+      total_requests: null,
+      models_count: null,
+      error_rate: null,
+      failed_count: null,
+      ttft_p95: null,
+      ttft_hint: null,
+    },
+    columns: {
+      provider: null,
+      model: null,
+      requests: null,
+      error_rate: null,
+      ttft: null,
+      latency: null,
+      tokens: null,
     },
   },
 };

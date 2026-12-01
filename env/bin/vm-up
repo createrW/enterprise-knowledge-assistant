@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 启动本项目专属的 Colima VM（profile=ckb）。只挂载本仓库目录，不切换主机全局 docker context。
+# 启动本项目专属的 Colima VM（profile=ckb）。只挂载本仓库及其 git worktree，不切换主机全局 docker context。
+# 支持 CKB_VM_EXTRA_MOUNTS="路径1 路径2" 额外挂载 worktree（每个路径必须在 git worktree list 中）。
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
@@ -7,6 +8,51 @@ if [ "$CKB_RUNTIME" != colima ]; then
   echo "env/bin/vm-up 只在 CKB_RUNTIME=colima（默认）下使用；CKB_RUNTIME=docker 模式不需要这一步" >&2
   exit 2
 fi
+
+worktrees=()
+while IFS= read -r line; do
+  case "$line" in
+    "worktree "*) worktrees+=("${line#worktree }") ;;
+  esac
+done < <(git -C "$CKB_REPO_DIR" worktree list --porcelain)
+
+common_dir="$(git -C "$CKB_REPO_DIR" rev-parse --path-format=absolute --git-common-dir)"
+main_repo="$(cd "$common_dir/.." && pwd)"
+
+mount_paths=("$main_repo")
+if [ "$CKB_REPO_DIR" != "$main_repo" ]; then
+  mount_paths+=("$CKB_REPO_DIR")
+fi
+
+for extra in ${CKB_VM_EXTRA_MOUNTS:-}; do
+  found=0
+  for wt in "${worktrees[@]}"; do
+    if [ "$wt" = "$extra" ]; then
+      found=1
+      break
+    fi
+  done
+  if [ "$found" != 1 ]; then
+    echo "拒绝挂载不在 git worktree list 中的目录：$extra" >&2
+    exit 2
+  fi
+  already=0
+  for p in "${mount_paths[@]}"; do
+    if [ "$p" = "$extra" ]; then
+      already=1
+      break
+    fi
+  done
+  if [ "$already" != 1 ]; then
+    mount_paths+=("$extra")
+  fi
+done
+
+mount_flags=()
+for p in "${mount_paths[@]}"; do
+  mount_flags+=(--mount "$p:w")
+done
+
 colima start --profile "$CKB_COLIMA_PROFILE" --activate=false \
   --cpus "${CKB_VM_CPUS:-4}" --memory "${CKB_VM_MEMORY:-5}" --disk "${CKB_VM_DISK:-60}" \
-  --vm-type vz --mount-type virtiofs --mount "$CKB_REPO_DIR:w" --runtime docker
+  --vm-type vz --mount-type virtiofs "${mount_flags[@]}" --runtime docker

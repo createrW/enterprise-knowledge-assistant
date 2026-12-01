@@ -52,12 +52,19 @@ export function useThoughtExpansion(messageId) {
 /**
  * @param {boolean} isThinking
  * @param {number|null} duration - seconds spent working, when it was observed
+ * @param {(key: string, params?: Record<string, any>) => string} [t]
  * @returns {string}
  */
-export function thoughtLabel(isThinking, duration) {
-  if (isThinking) return "Thinking...";
-  if (duration) return `Thought for ${formatDuration(duration)}`;
-  return "Thoughts";
+export function thoughtLabel(isThinking, duration, t = null) {
+  if (isThinking)
+    return t ? t("chat_window.thought_in_progress") : "Thinking...";
+  if (duration) {
+    const formatted = formatDuration(duration);
+    return t
+      ? t("chat_window.thought_for", { duration: formatted })
+      : `Thought for ${formatted}`;
+  }
+  return t ? t("chat_window.thoughts") : "Thoughts";
 }
 
 const THOUGHT_KEYWORDS = ["thought", "thinking", "think", "thought_chain"];

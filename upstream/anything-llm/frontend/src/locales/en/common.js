@@ -98,6 +98,7 @@ const TRANSLATIONS = {
     security: "Security",
     "event-logs": "Event Logs",
     "tool-call-logs": "Tool Calls",
+    "model-stats": "Model Metrics",
     "scheduled-jobs": "Scheduled Jobs",
     privacy: "Privacy & Data",
     "ai-providers": "AI Providers",
@@ -281,6 +282,10 @@ const TRANSLATIONS = {
       title: "System Prompt",
       description:
         "The prompt that will be used on this workspace. Define the context and instructions for the AI to generate a response. You should provide a carefully crafted prompt so the AI can generate a relevant and accurate response.",
+      insert_prefix: "You can insert",
+      variables_link: "prompt variables",
+      system_variables_link: "system prompt variables",
+      insert_like: "like:",
       history: {
         title: "System Prompt History",
         clearAll: "Clear All",
@@ -460,6 +465,13 @@ const TRANSLATIONS = {
       empty_filtered: "No tool calls match these filters.",
       load_failed: "Could not load tool calls.",
       retry: "Retry",
+      summary: {
+        total: "Total Matched",
+        total_hint: "{{count}} shown on page",
+        succeeded: "Succeeded (Page)",
+        pending: "Pending / Cred (Page)",
+        failed: "Failed / Denied (Page)",
+      },
       page: "Page {{page}} of {{pages}} · {{total}} calls",
       previous: "Previous",
       next: "Next",
@@ -1887,6 +1899,7 @@ const TRANSLATIONS = {
     attachments_processing: "Attachments are processing. Please wait...",
     generating_response: "Generating response",
     thought_in_progress: "Model is Thinking...",
+    thought_for: "Thought for {{duration}}",
     thoughts: "Thoughts",
     response_failed: "Could not respond to message.",
     response_failed_reason: "Reason: {{reason}}",
@@ -2373,6 +2386,48 @@ const TRANSLATIONS = {
         spreadsheet: "Spreadsheet",
         generic: "File",
       },
+    },
+  },
+  threads: {
+    virtual_default: "*New Thread",
+    starting: "Starting Thread...",
+    new_thread: "New Thread",
+  },
+  workspace_chat: {
+    not_found_title: "Workspace not found",
+    not_found_description:
+      "The workspace you're looking for is not available. It may have been deleted or you may not have access to it.",
+    return_home: "Return to homepage",
+  },
+  model_stats: {
+    title: "Model Observability",
+    description:
+      "Inspect request counts, error rates, streaming TTFT, and latency quantiles across configured providers and models.",
+    since_process_start:
+      "Metrics accumulated since server process start · Auto-refreshes every 10s (last updated {{time}})",
+    refresh: "Refresh",
+    load_failed: "Failed to load model statistics.",
+    retry: "Retry",
+    empty_title: "No model invocations recorded yet",
+    empty_description:
+      "Send a chat request or run the benchmark suite to populate TTFT and latency telemetry.",
+    chart_title: "Streaming TTFT Quantiles (p50 / p95 / p99, ms)",
+    cards: {
+      total_requests: "Total Model Calls",
+      models_count: "{{count}} active models",
+      error_rate: "Error Rate",
+      failed_count: "{{count}} failed / timed out / aborted",
+      ttft_p95: "Peak TTFT p95",
+      ttft_hint: "Time to first streaming token",
+    },
+    columns: {
+      provider: "Provider",
+      model: "Model",
+      requests: "Calls (OK / Err)",
+      error_rate: "Error Rate",
+      ttft: "TTFT p50 / p95 / p99",
+      latency: "E2E p50 / p95 / p99",
+      tokens: "Tokens (In / Out)",
     },
   },
 };

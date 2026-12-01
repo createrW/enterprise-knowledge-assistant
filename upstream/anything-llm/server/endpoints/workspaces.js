@@ -49,8 +49,8 @@ const {
   configuredProviders,
   defaultModelOf,
   allowedModelsOf,
+  presentModelChoice,
   storedAllowlist,
-  sameChoice,
 } = require("../utils/helpers/modelSelection");
 const { getModelTag } = require("./utils");
 const { searchWorkspaceAndThreads } = require("../utils/helpers/search");
@@ -318,10 +318,9 @@ function workspaceEndpoints(app) {
           response.locals.user?.role === ROLES.admin;
         response.status(200).json({
           default: fallback,
-          models: allowedModelsOf(workspace).map((choice) => ({
-            ...choice,
-            default: sameChoice(choice, fallback),
-          })),
+          models: allowedModelsOf(workspace).map((choice) =>
+            presentModelChoice(choice, fallback)
+          ),
           ...(isAdmin
             ? {
                 allowlist: storedAllowlist(workspace),

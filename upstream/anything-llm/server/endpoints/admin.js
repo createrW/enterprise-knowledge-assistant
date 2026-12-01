@@ -31,6 +31,8 @@ const {
 const {
   workspaceDeletionProtection,
 } = require("../utils/middleware/workspaceDeletionProtection");
+const { registry } = require("../utils/observability/metrics");
+const { collectModelStats } = require("../utils/observability/modelStats");
 
 function adminEndpoints(app) {
   if (!app) return;
@@ -646,6 +648,20 @@ function adminEndpoints(app) {
       } catch (e) {
         console.error(e);
         response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/admin/model-stats",
+    [validatedRequest, strictMultiUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        const stats = await collectModelStats(registry);
+        return response.status(200).json(stats);
+      } catch (e) {
+        console.error(e);
+        return response.sendStatus(500).end();
       }
     }
   );

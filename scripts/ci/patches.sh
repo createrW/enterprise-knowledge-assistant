@@ -4,6 +4,7 @@
 # 并复用 upstream/anything-llm 下已安装的依赖（见 scripts/ci/unit.sh 或本作业自己的安装步骤）。
 set -euo pipefail
 export CKB_RUNTIME=docker
+export CKB_STACK=test
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
 exec scripts/verify-patches.sh

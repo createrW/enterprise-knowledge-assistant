@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+# 端到端压测驱动脚本（强制 test 栈，禁止 live）。
+# 用法：env/bin/perf --profile smoke|load|stress [--seed-corpus] [--stack=dev|test] [--no-reset]
+set -euo pipefail
+
+CKB_STACK="${CKB_STACK:-test}"
+PROFILE="smoke"
+SEED_CORPUS=0
+RESET=1
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --profile=*) PROFILE="${1#--profile=}" ;;
+    --profile)
+      shift
+      if [ "$#" -eq 0 ]; then
+        echo "--profile 缺少值（可选：smoke、load、stress）" >&2
+        exit 2
+      fi
+      PROFILE="$1"
+      ;;
+    smoke | load | stress) PROFILE="$1" ;;
+    --seed-corpus) SEED_CORPUS=1 ;;
+    --no-reset) RESET=0 ;;
+    --stack=*)
+      CKB_STACK="${1#--stack=}"
+      if [ "$CKB_STACK" = dev ]; then
+        export CKB_FORCE_DEV_DESTRUCTIVE=1
+      fi
+      ;;
+    *)
+      echo "用法：env/bin/perf --profile=<smoke|load|stress> [--seed-corpus] [--no-reset] [--stack=dev|test]" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+case "$PROFILE" in
+  smoke | load | stress) ;;
+  *)
+    echo "未知 profile：${PROFILE}（可选：smoke、load、stress）" >&2
+    exit 2
+    ;;
+esac
+
+export CKB_STACK
+# shellcheck source=env/bin/_ckb_env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
+ckb_require_vm
+ckb_require_destructive_stack
+ckb_lock
+
+if [ "$RESET" = 1 ]; then
+  "$CKB_ENV_DIR/bin/app-reset" --no-build
+else
+  ckb_wait_app_ready 60 || {
+    echo "应用未就绪，请先启动或去掉 --no-reset" >&2
+    exit 1
+  }
+fi
+
+if [ "$SEED_CORPUS" = 1 ]; then
+  "$CKB_ENV_DIR/bin/seed" --corpus=abc-v1
+fi
+
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
+set -a
+# shellcheck source=/dev/null
+source "$CKB_CKB_ENV_FILE"
+set +a
+
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT_REL="perf/reports/${STAMP}-${PROFILE}"
+WORK_REL=".research/_work/perf-${STAMP}"
+mkdir -p "$CKB_REPO_DIR/$OUT_REL" "$CKB_REPO_DIR/$WORK_REL"
+
+export CKB_DX_PASSENV="CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_MOCK_TEST_TOKEN CKB_METRICS_TOKEN CKB_PERF_KEY_ALICE CKB_PERF_KEY_BOB PERF_ADMIN_TOKEN CKB_CAROL_PASSWORD CKB_DAVE_PASSWORD"
+
+# 1. 为 alice(rd) 与 bob(finance) 签发临时 API key，并在退出时销毁，且清除 mock 延迟。
+KEYS_LINES="$("$CKB_ENV_DIR/bin/dx" bash -lc "
+set -euo pipefail
+node -e '
+const base = \"http://anythingllm:3001/api\";
+async function req(route, { method = \"GET\", token, json } = {}) {
+  const res = await fetch(base + route, {
+    method,
+    headers: {
+      ...(token ? { authorization: \"Bearer \" + token } : {}),
+      ...(json ? { \"content-type\": \"application/json\" } : {}),
+    },
+    body: json ? JSON.stringify(json) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(method + \" \" + route + \" -> \" + res.status + \" \" + text);
+  return JSON.parse(text);
+}
+(async () => {
+  const adm = await req(\"/request-token\", { method: \"POST\", json: { username: process.env.CKB_ADMIN_USERNAME, password: process.env.CKB_ADMIN_PASSWORD } });
+  if (!adm?.valid || !adm?.token) throw new Error(\"管理员登录失败：\" + JSON.stringify(adm));
+  const { users } = await req(\"/admin/users\", { token: adm.token });
+  const alice = users.find(u => u.username === \"alice\");
+  const bob = users.find(u => u.username === \"bob\");
+  const ka = await req(\"/admin/generate-api-key\", { method: \"POST\", token: adm.token, json: { name: \"perf-alice-$STAMP\", userId: alice.id } });
+  const kb = await req(\"/admin/generate-api-key\", { method: \"POST\", token: adm.token, json: { name: \"perf-bob-$STAMP\", userId: bob.id } });
+  process.stdout.write([adm.token, ka.apiKey.secret, kb.apiKey.secret, ka.apiKey.id, kb.apiKey.id].join(\"\\n\"));
+})();
+'
+" </dev/null)"
+
+{
+  IFS= read -r PERF_ADMIN_TOKEN
+  IFS= read -r CKB_PERF_KEY_ALICE
+  IFS= read -r CKB_PERF_KEY_BOB
+  IFS= read -r ALICE_KEY_ID
+  IFS= read -r BOB_KEY_ID
+} <<<"$KEYS_LINES"
+export PERF_ADMIN_TOKEN CKB_PERF_KEY_ALICE CKB_PERF_KEY_BOB
+
+cleanup_perf() {
+  set +e
+  "$CKB_ENV_DIR/bin/dx" node -e '
+    const h = { "x-mock-token": process.env.CKB_MOCK_TEST_TOKEN };
+    for (const u of ["http://mock-llm-a:8080/__latency", "http://mock-llm-b:8080/__latency", "http://mock-llm-c:8080/__latency"]) {
+      fetch(u, { method: "DELETE", headers: h }).catch(() => {});
+    }
+    const adm = process.env.PERF_ADMIN_TOKEN;
+    if (adm) {
+      for (const id of process.argv.slice(1).filter(Boolean)) {
+        fetch("http://anythingllm:3001/api/admin/delete-api-key/" + id, { method: "DELETE", headers: { authorization: "Bearer " + adm } }).catch(() => {});
+      }
+    }
+  ' "${ALICE_KEY_ID:-}" "${BOB_KEY_ID:-}" </dev/null >/dev/null 2>&1 || true
+}
+trap cleanup_perf EXIT
+
+set_mock_latency() {
+  local ttft="$1" jitter="$2" interval="$3" chunks="$4"
+  "$CKB_ENV_DIR/bin/dx" node -e '
+    const [ttftMs, ttftJitterMs, chunkIntervalMs, chunks] = process.argv.slice(1).map(Number);
+    const body = JSON.stringify({ ttftMs, ttftJitterMs, chunkIntervalMs, chunks });
+    const h = { "x-mock-token": process.env.CKB_MOCK_TEST_TOKEN, "content-type": "application/json" };
+    (async () => {
+      for (const u of ["http://mock-llm-a:8080/__latency", "http://mock-llm-b:8080/__latency", "http://mock-llm-c:8080/__latency"]) {
+        const r = await fetch(u, { method: "POST", headers: h, body });
+        if (!r.ok) throw new Error(u + " -> " + r.status);
+      }
+    })();
+  ' "$ttft" "$jitter" "$interval" "$chunks" </dev/null
+}
+
+scrape_metrics() {
+  local dest="$1"
+  "$CKB_ENV_DIR/bin/dx" node -e '
+    fetch("http://anythingllm:9464/metrics", { headers: { authorization: "Bearer " + process.env.CKB_METRICS_TOKEN } })
+      .then(async r => { if (!r.ok) throw new Error("metrics " + r.status); process.stdout.write(await r.text()); })
+  ' </dev/null >"$dest"
+}
+
+echo "== 1) 抓取压测前 /metrics =="
+scrape_metrics "$CKB_REPO_DIR/$WORK_REL/pre-metrics.txt"
+
+echo "== 2) 零延迟基线（测系统自身开销）=="
+set_mock_latency 0 0 0 0
+"$CKB_ENV_DIR/bin/dx" node perf/sse-bench.mjs \
+  --rps 5 --duration 10 --warmup 2 --label "zero-latency-5rps" \
+  --out "/workspace/$WORK_REL/zero.json" </dev/null
+
+echo "== 3) 启用真实感流式延迟模型（TTFT 300±50ms, 20 chunks × 20ms）=="
+set_mock_latency 300 50 20 20
+
+case "$PROFILE" in
+  smoke)
+    LADDER=(2 5)
+    STEP_DUR=15
+    WARMUP=3
+    K6_RPS=5
+    K6_DUR="15s"
+    ;;
+  load)
+    LADDER=(1 2 5 10 20)
+    STEP_DUR=60
+    WARMUP=5
+    K6_RPS=10
+    K6_DUR="30s"
+    ;;
+  stress)
+    LADDER=(1 2 5 10 20 35 50 75 100)
+    STEP_DUR=30
+    WARMUP=3
+    K6_RPS=20
+    K6_DUR="30s"
+    ;;
+esac
+
+SSE_LIST_FILE="$CKB_REPO_DIR/$WORK_REL/sse-runs.json"
+printf '[]' >"$SSE_LIST_FILE"
+for rps in "${LADDER[@]}"; do
+  echo "== SSE 阶梯：${rps} RPS（持续 ${STEP_DUR}s，预热 ${WARMUP}s）=="
+  step_rel="$WORK_REL/sse-${rps}.json"
+  "$CKB_ENV_DIR/bin/dx" node perf/sse-bench.mjs \
+    --rps "$rps" --duration "$STEP_DUR" --warmup "$WARMUP" \
+    --out "/workspace/$step_rel" </dev/null
+  "$CKB_ENV_DIR/bin/dx" node -e '
+    const fs = require("fs");
+    const list = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    const item = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+    list.push(item);
+    fs.writeFileSync(process.argv[1], JSON.stringify(list, null, 2));
+    if (process.argv[3] === "stress" && (item.errorRate > 0.05 || (item.ttftCorrected?.p99 ?? 0) > 5000)) {
+      process.stdout.write("STOP_STRESS");
+    }
+  ' "/workspace/$WORK_REL/sse-runs.json" "/workspace/$step_rel" "$PROFILE" </dev/null >"$CKB_REPO_DIR/$WORK_REL/stress-flag"
+  if [ "$(cat "$CKB_REPO_DIR/$WORK_REL/stress-flag")" = STOP_STRESS ]; then
+    echo "达到 stress 拐点（errorRate > 5% 或 TTFT p99 > 5s），停止继续加压"
+    break
+  fi
+done
+
+echo "== 4) 未知 API Key 突发限流验证（期望触发 429 + Retry-After）=="
+"$CKB_ENV_DIR/bin/dx" node -e '
+  const fs = require("fs");
+  (async () => {
+    let rateLimited429 = 0, hasRetryAfter = false, retryAfterValue = null;
+    for (let i = 0; i < 35; i++) {
+      const r = await fetch("http://anythingllm:3001/api/v1/auth", {
+        headers: { authorization: "Bearer invalid-burst-key", "x-forwarded-for": "10.202.0.99" },
+      });
+      if (r.status === 429) {
+        rateLimited429++;
+        const ra = r.headers.get("retry-after");
+        if (ra && !hasRetryAfter) { hasRetryAfter = true; retryAfterValue = ra; }
+      }
+    }
+    fs.writeFileSync(process.argv[1], JSON.stringify({ attempts: 35, rateLimited429, hasRetryAfter, retryAfterValue }, null, 2));
+  })();
+' "/workspace/$WORK_REL/burst.json" </dev/null
+
+echo "== 5) k6 混合接口压测（${K6_RPS} RPS / ${K6_DUR}）=="
+K6_IMAGE="${CKB_K6_IMAGE:-grafana/k6:0.55.0@sha256:b24f418fc99a26dd57904c952c03bfaf79462be18508acc45aafa07ff68e7df2}"
+docker run --rm --network "$CKB_NET_NAME" \
+  -v "$CKB_REPO_DIR/perf:/perf:ro" \
+  -v "$CKB_REPO_DIR/demo/docs/manifest.json:/manifest.json:ro" \
+  -v "$CKB_REPO_DIR/$WORK_REL:/work" \
+  -e CKB_BASE_URL="http://anythingllm:3001" \
+  -e CKB_PERF_KEY_ALICE="$CKB_PERF_KEY_ALICE" \
+  -e CKB_PERF_KEY_BOB="$CKB_PERF_KEY_BOB" \
+  -e CKB_K6_RPS="$K6_RPS" \
+  -e CKB_K6_DURATION="$K6_DUR" \
+  -e CKB_THRESHOLDS_FILE="/perf/thresholds.json" \
+  -e CKB_MANIFEST_FILE="/manifest.json" \
+  -e CKB_K6_SUMMARY_OUT="/work/k6-summary.json" \
+  "$K6_IMAGE" run /perf/k6/api-mixed.js
+
+echo "== 6) 抓取压测后 /metrics 并生成报告 =="
+scrape_metrics "$CKB_REPO_DIR/$WORK_REL/post-metrics.txt"
+
+GIT_SHA="$(git -C "$CKB_REPO_DIR" rev-parse --short HEAD)"
+VM_CPUS="$(docker info --format '{{.NCPU}}')"
+VM_MEM="$(docker info --format '{{.MemTotal}}')"
+DOCKER_VER="$(docker version --format '{{.Server.Version}}')"
+"$CKB_ENV_DIR/bin/dx" node -e '
+  const fs = require("fs");
+  fs.writeFileSync(process.argv[1], JSON.stringify({
+    profile: process.argv[2],
+    stack: process.argv[3],
+    gitSha: process.argv[4],
+    vmCpus: Number(process.argv[5]),
+    vmMemory: process.argv[6],
+    dockerVersion: process.argv[7],
+    latencyModel: { ttftMs: 300, ttftJitterMs: 50, chunkIntervalMs: 20, chunks: 20 },
+    rateLimitNote: "TRUST_PROXY=1，压测为虚拟用户轮换 X-Forwarded-For",
+  }, null, 2));
+' "/workspace/$WORK_REL/env.json" "$PROFILE" "$CKB_STACK" "$GIT_SHA" "$VM_CPUS" "$VM_MEM" "$DOCKER_VER" </dev/null
+
+"$CKB_ENV_DIR/bin/dx" node /workspace/perf/report.mjs \
+  --out-dir "/workspace/$OUT_REL" \
+  --env-json "/workspace/$WORK_REL/env.json" \
+  --sse-json "/workspace/$WORK_REL/sse-runs.json" \
+  --zero-json "/workspace/$WORK_REL/zero.json" \
+  --k6-json "/workspace/$WORK_REL/k6-summary.json" \
+  --burst-json "/workspace/$WORK_REL/burst.json" \
+  --pre-metrics "/workspace/$WORK_REL/pre-metrics.txt" \
+  --post-metrics "/workspace/$WORK_REL/post-metrics.txt" </dev/null
+
+if [ "$PROFILE" = smoke ]; then
+  echo "== 7) smoke 阈值门禁校验 =="
+  "$CKB_ENV_DIR/bin/dx" node -e '
+    const fs = require("fs");
+    const t = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).smoke;
+    const s = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+    if (s.totalLeaks > t.maxLeaks) throw new Error("存在跨部门泄露：" + s.totalLeaks);
+    for (const r of s.sseLadder) {
+      if (r.errorRate > t.maxErrorRate) throw new Error("RPS " + r.rpsTarget + " 错误率超标：" + r.errorRate);
+      if ((r.ttftCorrected?.p95 ?? 999999) > t.ttftCorrectedP95Ms) throw new Error("RPS " + r.rpsTarget + " TTFT p95 超标：" + r.ttftCorrected?.p95);
+      if ((r.e2eCorrected?.p95 ?? 999999) > t.e2eCorrectedP95Ms) throw new Error("RPS " + r.rpsTarget + " E2E p95 超标：" + r.e2eCorrected?.p95);
+    }
+    if (!s.rateLimitBurst || s.rateLimitBurst.rateLimited429 < 1 || !s.rateLimitBurst.hasRetryAfter) {
+      throw new Error("突发限流验证未触发 429 + Retry-After");
+    }
+    console.log("smoke 门禁全部通过");
+  ' "/workspace/perf/thresholds.json" "/workspace/$OUT_REL/summary.json" </dev/null
+fi

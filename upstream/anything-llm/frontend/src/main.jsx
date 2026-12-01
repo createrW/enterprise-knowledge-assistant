@@ -198,6 +198,15 @@ const router = createBrowserRouter([
         },
       },
       {
+        path: "/settings/model-stats",
+        lazy: async () => {
+          const { default: ModelStats } = await import(
+            "@/pages/Admin/ModelStats"
+          );
+          return { element: <AdminRoute Component={ModelStats} /> };
+        },
+      },
+      {
         path: "/settings/embed-chat-widgets",
         lazy: async () => {
           const { default: ChatEmbedWidgets } = await import(

@@ -12,21 +12,23 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
+export CKB_STACK="${CKB_STACK:-test}"
 # shellcheck source=env/bin/_ckb_env.sh
 source env/bin/_ckb_env.sh
 ckb_require_vm
+ckb_require_destructive_stack
 ckb_lock
-ckb_check_ckb_env env/ckb.env
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
 set -a
 # shellcheck source=/dev/null
-source env/ckb.env
+source "$CKB_CKB_ENV_FILE"
 set +a
 export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
 export CKB_MOCK_MCP_URL="${CKB_MOCK_MCP_URL:-http://mock-mcp:8090}"
-export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
+export CKB_DX_PASSENV="CKB_STACK CKB_BASE_URL CKB_MOCK_MCP_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB"
 
 APP="$CKB_APP_CONTAINER"
-WORK=".research/_work/backup-restore"
+WORK=".research/_work/${CKB_PREFIX}-backup-restore"
 mkdir -p "$WORK"
 chmod 700 "$WORK"
 STATE="$WORK/state.json"
@@ -63,9 +65,9 @@ no_secrets_file() { ckb_oneoff -v "$CKB_BACKUP_VOLUME:/backups:ro" "$CKB_DEVBOX_
 cleanup() {
   local code=$?
   set +e
-  if [ -f "$ENV_KEEP" ] && ! cmp -s "$ENV_KEEP" "$CKB_ENV_DIR/app.env"; then
-    echo "放回原来的 env/app.env 并重启应用..."
-    cp "$ENV_KEEP" "$CKB_ENV_DIR/app.env"
+  if [ -f "$ENV_KEEP" ] && ! cmp -s "$ENV_KEEP" "$CKB_APP_ENV_FILE"; then
+    echo "放回原来的 ${CKB_APP_ENV_FILE} 并重启应用..."
+    cp "$ENV_KEEP" "$CKB_APP_ENV_FILE"
     docker restart "$APP" >/dev/null
     ckb_wait_app_ready 180 || echo "应用在 180 秒内没有就绪" >&2
   fi
@@ -89,7 +91,7 @@ if ! ckb_wait_app_ready 180; then
   echo "AnythingLLM 未就绪：先运行 env/bin/app-up 与 env/bin/seed" >&2
   exit 1
 fi
-cp "$CKB_ENV_DIR/app.env" "$ENV_KEEP"
+cp "$CKB_APP_ENV_FILE" "$ENV_KEEP"
 chmod 600 "$ENV_KEEP"
 
 echo "1. 备份后清空应用卷并恢复"
@@ -117,7 +119,7 @@ after="$(phase verify "/workspace/$STATE" 2>&1)" || true
 check "文档、聊天、工具调用记录都在，提问带引用（$(kv problems "$after") 个问题）" test "$(kv problems "$after")" = 0
 
 echo "2. 用另一套密钥恢复：报告指纹不一致，以 3 退出，应用未被改动"
-python3 - "$CKB_ENV_DIR/app.env" <<'PY'
+python3 - "$CKB_APP_ENV_FILE" <<'PY'
 import re, secrets, sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
@@ -143,7 +145,7 @@ check "校验通过，并说明凭证需要重新填写" grep -q "credentials_no
 check "凭证全部无法解密（$(report_field credentials <<<"$report")）" test "$(report_field credentials decryptable <<<"$report")" = 0
 calls="$(phase tool-call)"
 check "alice 的工具调用没有以 alice 的凭证到达 mock MCP（$(kv alice_credential_calls "$calls") 次）" test "$(kv alice_credential_calls "$calls")" = 0
-cp "$ENV_KEEP" "$CKB_ENV_DIR/app.env"
+cp "$ENV_KEEP" "$CKB_APP_ENV_FILE"
 docker restart "$APP" >/dev/null
 ckb_wait_app_ready 180
 run_restore "$backup_id"

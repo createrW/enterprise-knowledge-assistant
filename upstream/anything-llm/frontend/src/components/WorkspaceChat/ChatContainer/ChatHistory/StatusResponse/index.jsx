@@ -75,7 +75,7 @@ export default function StatusResponse({
     : workingActive
       ? (lastStatusNode?.content ?? t("chat_window.thought_in_progress"))
       : totalDuration
-        ? thoughtLabel(false, totalDuration)
+        ? thoughtLabel(false, totalDuration, t)
         : t("chat_window.thoughts");
   const hasStatusNodes = messages.some((m) => m.type !== "thoughtChain");
 

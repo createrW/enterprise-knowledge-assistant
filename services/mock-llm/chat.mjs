@@ -10,10 +10,46 @@ function textOf(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
-      .map((part) => (typeof part === "string" ? part : part?.text || ""))
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part?.type === "tool_result") return textOf(part.content);
+        return part?.text || "";
+      })
       .join("\n");
   }
   return "";
+}
+
+/** 将 Anthropic Messages 请求体规整为通用 messages/tools 结构供 decideReply 使用。 */
+export function normalizeAnthropicBody(body = {}) {
+  const messages = [];
+  if (body.system) {
+    const sysText = textOf(body.system);
+    if (sysText) messages.push({ role: "system", content: sysText });
+  }
+  for (const msg of Array.isArray(body.messages) ? body.messages : []) {
+    if (Array.isArray(msg?.content)) {
+      const toolResults = msg.content.filter((b) => b?.type === "tool_result");
+      const others = msg.content.filter((b) => b?.type !== "tool_result");
+      if (others.length > 0) messages.push({ role: msg.role, content: others });
+      for (const tr of toolResults) {
+        messages.push({ role: "tool", content: textOf(tr.content) });
+      }
+    } else {
+      messages.push({ role: msg?.role, content: msg?.content ?? "" });
+    }
+  }
+  const tools = Array.isArray(body.tools)
+    ? body.tools.map((t) => ({
+        type: "function",
+        function: {
+          name: t.name,
+          description: t.description,
+          parameters: t.input_schema || {},
+        },
+      }))
+    : [];
+  return { ...body, messages, tools };
 }
 
 function lastUserIndex(messages) {

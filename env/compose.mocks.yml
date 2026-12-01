@@ -1,0 +1,62 @@
+# 仅在 CKB_WITH_MOCKS=1（dev、test 栈）时与 compose.app.yml 合并：
+# 提供 mock-llm-b（LiteLLM 模拟）与 mock-llm-c（Anthropic Messages API 模拟）。
+# live 栈（CKB_WITH_MOCKS=0）不加载本文件，直接请求真实的 Claude 官方 API 与自部署端点。
+services:
+  anythingllm:
+    environment:
+      ANTHROPIC_BASE_URL: http://mock-llm-c:8080
+    depends_on:
+      mock-llm-b:
+        condition: service_healthy
+      mock-llm-c:
+        condition: service_healthy
+
+  mock-llm-b:
+    build: ../services/mock-llm
+    image: ckb/mock-llm:${CKB_IMAGE_TAG:-local}
+    container_name: ${CKB_PREFIX:-ckb}-mock-llm-b
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
+    environment:
+      MOCK_INSTANCE: beta
+      MOCK_MODELS: ckb-beta
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks: [ckb-net]
+
+  mock-llm-c:
+    build: ../services/mock-llm
+    image: ckb/mock-llm:${CKB_IMAGE_TAG:-local}
+    container_name: ${CKB_PREFIX:-ckb}-mock-llm-c
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
+    environment:
+      MOCK_INSTANCE: claude
+      MOCK_MODELS: claude-sonnet-4-6,claude-opus-4-6
+      MOCK_EMBED_MODEL: ckb-embed
+      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
+    init: true
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks: [ckb-net]

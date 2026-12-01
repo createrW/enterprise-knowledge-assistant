@@ -6,6 +6,7 @@
 # 与现场由调用方（CI workflow）上传 .research/_work 下的产物，本脚本不做清理。
 set -euo pipefail
 export CKB_RUNTIME=docker
+export CKB_STACK=test
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
 

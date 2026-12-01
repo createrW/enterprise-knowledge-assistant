@@ -164,8 +164,8 @@ describe("GET /v1/workspace/:slug/models", () => {
     expect(Object.keys(body).sort()).toEqual(["default", "models"]);
     expect(body.default).toEqual(A);
     expect(body.models).toEqual([
-      { ...A, default: true },
-      { ...B, default: false },
+      { ...A, label: "generic-openai", default: true },
+      { ...B, label: "litellm", default: false },
     ]);
     expect(body).not.toHaveProperty("allowlist");
     expect(body).not.toHaveProperty("providers");
@@ -178,6 +178,8 @@ describe("GET /v1/workspace/:slug/models", () => {
       allowedModels: null,
     });
 
-    expect(body.models).toEqual([{ ...A, default: true }]);
+    expect(body.models).toEqual([
+      { ...A, label: "generic-openai", default: true },
+    ]);
   });
 });

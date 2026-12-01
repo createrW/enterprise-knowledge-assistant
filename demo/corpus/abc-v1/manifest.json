@@ -1,0 +1,407 @@
+{
+  "corpus": "abc-v1",
+  "excluded": [
+    {
+      "file": "线上可观测性接入与告警分级治理指南.md",
+      "reason": "compliance_review_report legal blocker: 生产环境 Loki 结构化日志仅保留 30 个自然日，未设置不少于 6 个月留存归档（违反《网络安全法》第二十一条第（三）项）。"
+    }
+  ],
+  "documents": [
+    {
+      "id": "hr-onboarding",
+      "department": "abc-hr",
+      "file": "hr-onboarding.md",
+      "title": "ABCHR-1001 员工入职指引与双城协同落地指南.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1001": null
+      }
+    },
+    {
+      "id": "hr-offboarding",
+      "department": "abc-hr",
+      "file": "hr-offboarding.md",
+      "title": "ABCHR-1002 员工离职交接与资产权限回收规程.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1002": null
+      }
+    },
+    {
+      "id": "hr-performance-review",
+      "department": "abc-hr",
+      "file": "hr-performance-review.md",
+      "title": "ABCHR-1003 员工绩效考核（OKRs与KPIs）流转与反馈机制.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1003": null
+      }
+    },
+    {
+      "id": "hr-travel-expense",
+      "department": "abc-hr",
+      "file": "hr-travel-expense.md",
+      "title": "ABCHR-1004 差旅申请与因公费用报销规程.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1004": null
+      }
+    },
+    {
+      "id": "hr-overtime-leave",
+      "department": "abc-hr",
+      "file": "hr-overtime-leave.md",
+      "title": "ABCHR-1005 延时工作（加班）申报与调休核算管理细则.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1005": null
+      }
+    },
+    {
+      "id": "hr-wfh-policy",
+      "department": "abc-hr",
+      "file": "hr-wfh-policy.md",
+      "title": "ABCHR-1006 混合办公与远程办公（WFH）申请管理细则.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1006": null
+      }
+    },
+    {
+      "id": "hr-leave-policy",
+      "department": "abc-hr",
+      "file": "hr-leave-policy.md",
+      "title": "ABCHR-1007 请假与假期管理申报操作规程.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1007": null
+      }
+    },
+    {
+      "id": "hr-attendance-flextime",
+      "department": "abc-hr",
+      "file": "hr-attendance-flextime.md",
+      "title": "ABCHR-1008 飞书考勤打卡与弹性工时执行办法.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1008": null
+      }
+    },
+    {
+      "id": "sec-incident-sop",
+      "department": "abc-sec",
+      "file": "sec-incident-sop.md",
+      "title": "ABCSEC-1001 7×24 安全事件分级、应急响应与处置 SOP.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1001": null
+      }
+    },
+    {
+      "id": "sec-data-classification",
+      "department": "abc-sec",
+      "file": "sec-data-classification.md",
+      "title": "ABCSEC-1002 企业数据四级分类分级与处理矩阵.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1002": null
+      }
+    },
+    {
+      "id": "sec-trade-secrets",
+      "department": "abc-sec",
+      "file": "sec-trade-secrets.md",
+      "title": "ABCSEC-1003 商业秘密保护与保密行为准则.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1003": null
+      }
+    },
+    {
+      "id": "sec-crossborder-data",
+      "department": "abc-sec",
+      "file": "sec-crossborder-data.md",
+      "title": "ABCSEC-1004 涉外业务与境外客户数据合规交互指引.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1004": null
+      }
+    },
+    {
+      "id": "sec-devsecops-scanning",
+      "department": "abc-sec",
+      "file": "sec-devsecops-scanning.md",
+      "title": "ABCSEC-1005 研发安全（DevSecOps）与第三方依赖扫描规程.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1005": null
+      }
+    },
+    {
+      "id": "sec-vendor-assessment",
+      "department": "abc-sec",
+      "file": "sec-vendor-assessment.md",
+      "title": "ABCSEC-1006 第三方系统集成与供应链伙伴安全评估规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1006": null
+      }
+    },
+    {
+      "id": "sec-endpoint-baseline",
+      "department": "abc-sec",
+      "file": "sec-endpoint-baseline.md",
+      "title": "ABCSEC-1007 员工办公终端设备管理与安全基线.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1007": null
+      }
+    },
+    {
+      "id": "rnd-ai-output-review",
+      "department": "abc-rnd",
+      "file": "rnd-ai-output-review.md",
+      "title": "ABCRND-1001 AI 辅助产出物（代码与文案）审核与责任归属规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1001": null
+      }
+    },
+    {
+      "id": "rnd-pg-redis-spec",
+      "department": "abc-rnd",
+      "file": "rnd-pg-redis-spec.md",
+      "title": "ABCRND-1002 PostgreSQL 15 与 Redis 存储设计与变更规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1002": null
+      }
+    },
+    {
+      "id": "rnd-code-review",
+      "department": "abc-rnd",
+      "file": "rnd-code-review.md",
+      "title": "ABCRND-1003 代码评审（Code Review）与合并门禁规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1003": null
+      }
+    },
+    {
+      "id": "rnd-api-governance",
+      "department": "abc-rnd",
+      "file": "rnd-api-governance.md",
+      "title": "ABCRND-1004 内部 API 接口设计与安全治理指南.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1004": null
+      }
+    },
+    {
+      "id": "rnd-abc-gateway",
+      "department": "abc-rnd",
+      "file": "rnd-abc-gateway.md",
+      "title": "ABCRND-1005 内部企业 LLM 网关（abc-gateway）使用指引.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1005": null
+      }
+    },
+    {
+      "id": "rnd-dual-delivery",
+      "department": "abc-rnd",
+      "file": "rnd-dual-delivery.md",
+      "title": "ABCRND-1006 制造业供应链 SaaS 私有化与公有云双交付版本管理规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1006": null
+      }
+    },
+    {
+      "id": "rnd-arb-adr",
+      "department": "abc-rnd",
+      "file": "rnd-arb-adr.md",
+      "title": "ABCRND-1007 架构评审会（ARB）运转与技术决策记录（ADR）规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1007": null
+      }
+    },
+    {
+      "id": "rnd-shanghai-chengdu-collab",
+      "department": "abc-rnd",
+      "file": "rnd-shanghai-chengdu-collab.md",
+      "title": "ABCRND-1008 沪蓉双城研发跨地域协作约定.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1008": null
+      }
+    },
+    {
+      "id": "rnd-qa-quality-gate",
+      "department": "abc-rnd",
+      "file": "rnd-qa-quality-gate.md",
+      "title": "ABCRND-1009 测试平台与发布质量门禁管理规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1009": null
+      }
+    },
+    {
+      "id": "rnd-oncall-postmortem",
+      "department": "abc-rnd",
+      "file": "rnd-oncall-postmortem.md",
+      "title": "ABCRND-1010 生产事件值班、响应与复盘管理规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1010": null
+      }
+    },
+    {
+      "id": "rnd-release-sop",
+      "department": "abc-rnd",
+      "file": "rnd-release-sop.md",
+      "title": "ABCRND-1011 生产发布与变更管理操作规程（SOP）.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1011": null
+      }
+    },
+    {
+      "id": "rnd-prod-bug-escalation",
+      "department": "abc-rnd",
+      "file": "rnd-prod-bug-escalation.md",
+      "title": "ABCRND-1012 生产环境业务缺陷与客户工单协同升级机制.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1012": null
+      }
+    },
+    {
+      "id": "rnd-public-ai-redline",
+      "department": "abc-rnd",
+      "file": "rnd-public-ai-redline.md",
+      "title": "ABCRND-1013 研发代码与公网 AI 工具使用合规红线.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1013": null
+      }
+    },
+    {
+      "id": "rnd-env-no-backflow",
+      "department": "abc-rnd",
+      "file": "rnd-env-no-backflow.md",
+      "title": "ABCRND-1014 研发运行环境管理与数据防回灌规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1014": null
+      }
+    },
+    {
+      "id": "rnd-gitlab-branching",
+      "department": "abc-rnd",
+      "file": "rnd-gitlab-branching.md",
+      "title": "ABCRND-1015 自建 GitLab 分支管理与日常开发规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1015": null
+      }
+    },
+    {
+      "id": "rnd-feishu-jira-agile",
+      "department": "abc-rnd",
+      "file": "rnd-feishu-jira-agile.md",
+      "title": "ABCRND-1016 飞书与 Jira 敏捷项目协作指南.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1016": null
+      }
+    },
+    {
+      "id": "all-account-lifecycle",
+      "department": "abc-all",
+      "file": "all-account-lifecycle.md",
+      "title": "ABCALL-1001 企业系统统一账号生命周期与权限申请指南.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCALL-1001": null
+      }
+    },
+    {
+      "id": "all-office-network",
+      "department": "abc-all",
+      "file": "all-office-network.md",
+      "title": "ABCALL-1002 办公网络接入与双城研发专网访问规范.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCALL-1002": null
+      }
+    }
+  ]
+}

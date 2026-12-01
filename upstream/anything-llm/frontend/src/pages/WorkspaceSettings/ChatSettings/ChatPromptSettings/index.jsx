@@ -139,14 +139,14 @@ export default function ChatPromptSettings({ workspace }) {
 
           <div className="flex items-center justify-between">
             <p className="text-white text-opacity-60 text-xs font-medium">
-              You can insert{" "}
+              {t("chat.prompt.insert_prefix")}{" "}
               <Link
                 to={paths.settings.systemPromptVariables()}
                 className="text-primary-button"
               >
-                prompt variables
+                {t("chat.prompt.variables_link")}
               </Link>{" "}
-              like:{" "}
+              {t("chat.prompt.insert_like")}{" "}
               {availableVariables.slice(0, 3).map((v, i) => (
                 <Fragment key={v.key}>
                   <span className="bg-theme-settings-input-bg px-1 py-0.5 rounded">

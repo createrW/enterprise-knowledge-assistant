@@ -11,14 +11,15 @@
 
 | 层 | 工具 | 运行位置 | 规模（最近一次） | 证明什么 |
 |---|---|---|---|---|
-| L1 单元与集成 | jest（上游原有的测试，加上本项目新增的测试） | devbox | 2916 通过、5 跳过（上游基线为 2567 通过、5 跳过，本项目新增 349 项） | 中间件、模型层、切分与偏移、一致性、访问判定、MCP 授权、凭证、确认与审计的逻辑；路由清单测试保证每条 `/v1` 路由都声明了访问级别 |
-| L2 端到端 | `node:test`，零依赖（`tests/e2e`） | devbox → 运行中的应用栈 | 115 通过（13 个文件 83 项，加上验收矩阵 32 项）；另有重启恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为；借助 mock 模型记录的 prompt 和 mock MCP 记录的调用做断言 |
-| L3 界面运行验证 | agent-browser 脚本操作加截图 | 主机浏览器 → `127.0.0.1:13001` | 58 张截图（U9、U11、U12、U15、U16） | 索引进度、流式回答、引用定位、工具状态卡、确认卡、调用记录等界面状态，以及焦点、`role` 与 aria-live 等无障碍细节 |
-| 服务自测 | `node --test` | devbox | mock-llm 16 项、mock-mcp 7 项 | mock 服务自身协议正确（OpenAI 兼容子集、MCP 工具、故障注入） |
-| 补丁验证 | `scripts/verify-patches.sh` | devbox | — | 导出的补丁能在纯净上游副本上应用，并且 jest 通过 |
-| 隔离检查 | `env/bin/verify-isolation` | 主机 | — | VM、Docker context、卷与端口都在隔离边界之内 |
+| L1 单元与集成 | jest（上游原有的测试，加上本项目新增的测试） | devbox（`test` 栈） | 3,406 通过、5 跳过（167 个 suite 通过、1 个跳过，含模型统计与请求超时测试） | 中间件、模型层、切分与偏移、一致性、访问判定、模型白名单、MCP 授权、凭证、确认、审计与 TTFT 统计逻辑；路由清单测试保证每条 `/v1` 路由都声明了访问级别 |
+| L2 端到端 | `node:test`，零依赖（`tests/e2e`） | devbox → `test` 栈 | 152 通过（阶段一 148 项含 Anthropic 提供方测试 + 阶段二 `abc-v1` 语料跨部门隔离 4 项）；另有重启恢复、租约冲突、备份恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为；借助 mock 模型记录的 prompt 和 mock MCP 记录的调用做断言 |
+| L3 真浏览器 E2E | Playwright Chromium 容器（`tests/browser`） | Playwright 容器 → `test` 栈 | 7 通过（认证 setup + 6 个全链路端到端场景），自动采集 6 张 `v3-*.png` 界面截图（历史累计 70 张） | 真实浏览器下的部门隔离、流式回答与原文高亮、模型选择器切换与提供方徽标、MCP 确认审批、文档上传索引、`/settings/model-stats` 展示 |
+| L4 并发与 SSE 压测 | `perf/sse-bench.mjs` + `grafana/k6` | devbox + k6 容器 → `test` 栈 | `load` 报告（1/2/5/10/20 RPS + k6 10 RPS）与 `stress` 报告（拐点 10 RPS + k6 20 RPS），`perf/perf.test.mjs` 2/2 | 开环 SSE 流式 TTFT / E2E p50·p95·p99 分位数、最大可持续吞吐（5 RPS，0 泄漏）、429 限流与 SQLite busy retry 观测 |
+| 服务自测 | `node --test` | devbox | `mock-llm` 23 项（含 `/__latency` 模型）、`mock-mcp` 7 项、`perf.test.mjs` 2 项 | mock 服务自身协议正确（OpenAI / Anthropic 兼容子集、MCP 工具、故障与延迟注入）与压测脚本解析逻辑 |
+| 补丁验证 | `scripts/verify-patches.sh` | devbox | 2 个补丁（`0001` 冻结补丁 + `all.patch`） | 导出的补丁能在纯净上游副本上应用，并且 jest 通过 |
+| 隔离检查 | `env/bin/verify-isolation` | 主机 | 全部 3 栈 | VM、Docker context、卷、环境变量与端口都在隔离边界之内 |
 
-运行命令见 [docs/startup.md](startup.md#测试)；AE 与权限矩阵各行对应的测试和结果见 [validation/acceptance-report.md](validation/acceptance-report.md)。
+环境隔离与三栈操作见 [docs/operations/environments.md](operations/environments.md)；AE 与权限矩阵各行对应的测试和结果见 [validation/acceptance-report.md](validation/acceptance-report.md)。
 
 ## CI
 
@@ -29,7 +30,8 @@ GitHub Actions（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）在
 | lint | server、collector、frontend 的 eslint、翻译校验、shell 脚本检查（`scripts/lint-shell.sh`） | — |
 | unit（`scripts/ci/unit.sh`） | 上游与本项目新增的 jest | L1 |
 | patches（`scripts/ci/patches.sh`） | 冻结补丁的哈希不变、`all.patch` 与源码树一致、在纯净上游副本上应用并跑 jest | 补丁验证 |
-| e2e（`scripts/ci/e2e.sh`） | 构建镜像、启动应用栈、播种、端到端测试，加重启恢复、租约冲突、恢复演练 | L2 |
+| e2e（`scripts/ci/e2e.sh` + `env/bin/browser-e2e`） | 构建镜像、启动应用栈、播种、两阶段端到端测试、重启恢复/租约冲突/恢复演练与 Playwright 真浏览器 E2E | L2 + L3 |
+| perf（`perf.yml` 手动 / 定时触发） | 执行 `scripts/ci/perf.sh` 运行开环 SSE 与 k6 smoke 压测、校验 `perf/thresholds.json` 并上传压测报告 | L4 |
 
 只改动文档（`docs/`、`README.md`、`CHANGELOG.md`、`.github/` 下的 Markdown）时不触发 `e2e` 作业，其余作业仍然运行；无法判断改动范围时（例如首次推送的新分支）按运行 `e2e` 处理。`e2e` 失败时把应用日志与端到端测试现场作为 workflow 产物上传，保留 7 天。第三方 action 按提交哈希固定，`dependabot.yml` 只负责提醒更新这些哈希对应的版本。
 

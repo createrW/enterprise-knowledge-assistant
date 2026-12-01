@@ -16,6 +16,9 @@ const LATENCY_BUCKETS = [
   0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60,
 ];
 const LONG_BUCKETS = [0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600];
+const TTFT_BUCKETS = [
+  0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 13, 20,
+];
 
 /** 标签值：去掉控制字符，截断到 64 个字符；空值用 fallback。 */
 function label(value, fallback = "unknown") {
@@ -90,6 +93,12 @@ const llmDuration = histogram(
   "Model call duration by provider and model.",
   ["provider", "model"],
   LONG_BUCKETS
+);
+const llmTtft = histogram(
+  "ckb_llm_ttft_seconds",
+  "Time to first token for streaming model calls by provider and model.",
+  ["provider", "model"],
+  TTFT_BUCKETS
 );
 const llmTokens = counter(
   "ckb_llm_tokens_total",
@@ -260,6 +269,16 @@ function recordLlmCall({
   recordLlmTokens({ provider, model, promptTokens, completionTokens });
 }
 
+function recordLlmTtft({ provider, model, ttftSeconds }) {
+  safely(() => {
+    if (!Number.isFinite(ttftSeconds) || ttftSeconds < 0) return;
+    llmTtft.observe(
+      { provider: label(provider), model: label(model) },
+      ttftSeconds
+    );
+  });
+}
+
 function recordRetrieval({ mode, durationSeconds, results }) {
   safely(() => {
     const labels = { mode: label(mode) };
@@ -367,6 +386,7 @@ module.exports = {
   recordAuthFailure,
   recordIndexAttempt,
   recordLlmCall,
+  recordLlmTtft,
   recordLlmTokens,
   recordRetrieval,
   recordToolCall,

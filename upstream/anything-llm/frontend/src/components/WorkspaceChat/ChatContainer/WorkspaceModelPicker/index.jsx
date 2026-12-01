@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { isMobile } from "react-device-detect";
 import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
 import useUser from "@/hooks/useUser";
 import Workspace from "@/models/workspace";
@@ -19,8 +18,10 @@ import {
 const PROVIDER_NAMES = {
   "generic-openai": "Generic OpenAI",
   litellm: "LiteLLM",
+  anthropic: "Anthropic (Claude)",
 };
-const providerName = (id) => PROVIDER_NAMES[id] ?? id;
+const providerLabel = (model) =>
+  model?.label || PROVIDER_NAMES[model?.provider] || model?.provider || "";
 
 /**
  * 工作区聊天的模型选择器。只列出工作区
@@ -105,7 +106,7 @@ export default function WorkspaceModelPicker({
     if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
   }, [open]);
 
-  if (!slug || isMobile || !options?.models?.length) return null;
+  if (!slug || !options?.models?.length) return null;
   const models = options.models;
   const current =
     models.find((m) => sameModel(m, choice)) ??
@@ -124,18 +125,21 @@ export default function WorkspaceModelPicker({
     close();
   }
 
-  const position = `hidden md:block absolute top-2 z-30 transition-all duration-500 ${
-    sidebarOpen ? "left-3" : "left-11"
+  const position = `block absolute top-2 z-30 max-w-[calc(100vw-6rem)] transition-all duration-500 left-12 ${
+    sidebarOpen ? "md:left-3" : "md:left-11"
   }`;
 
   if (models.length === 1)
     return (
       <div className={position}>
         <span
-          className="block px-2.5 py-1 text-xs text-zinc-500 light:text-slate-500"
+          className="inline-flex items-center gap-x-1.5 px-2.5 py-1 text-xs text-zinc-400 light:text-slate-600"
           title={t("chat_window.model.only_model")}
         >
-          {current.model}
+          <span className="truncate">{current.model}</span>
+          <span className="shrink-0 rounded-full bg-white/10 light:bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-700">
+            {providerLabel(current)}
+          </span>
         </span>
       </div>
     );
@@ -155,25 +159,28 @@ export default function WorkspaceModelPicker({
           })}
           title={disabled ? t("chat_window.model.locked") : undefined}
           onClick={() => setOpen(!open)}
-          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center gap-x-1 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center gap-x-1.5 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-50 max-w-full ${
             open
               ? "bg-zinc-700 light:bg-slate-200"
               : "hover:bg-zinc-700 light:hover:bg-slate-200"
           }`}
         >
           <span
-            className={`text-xs ${
+            className={`text-xs truncate ${
               open
                 ? "text-white light:text-slate-800"
-                : "text-zinc-500 light:text-slate-500 group-hover:text-white light:group-hover:text-slate-800"
+                : "text-zinc-400 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-800"
             }`}
           >
             {current.model}
           </span>
+          <span className="hidden sm:inline-block shrink-0 rounded-full bg-white/10 light:bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-700">
+            {providerLabel(current)}
+          </span>
           <CaretDown
             size={10}
             weight="bold"
-            className="text-zinc-500 light:text-slate-500"
+            className="shrink-0 text-zinc-500 light:text-slate-500"
           />
         </button>
 
@@ -204,7 +211,7 @@ export default function WorkspaceModelPicker({
                       {model.model}
                     </span>
                     <span className="text-[11px] text-zinc-400 light:text-slate-500">
-                      {providerName(model.provider)}
+                      {providerLabel(model)}
                       {model.default
                         ? ` · ${t("chat_window.model.default")}`
                         : ""}

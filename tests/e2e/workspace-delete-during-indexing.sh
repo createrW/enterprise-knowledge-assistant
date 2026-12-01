@@ -8,21 +8,23 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
+export CKB_STACK="${CKB_STACK:-test}"
 # shellcheck source=env/bin/_ckb_env.sh
 source env/bin/_ckb_env.sh
 ckb_require_vm
+ckb_require_destructive_stack
 ckb_lock
-ckb_check_ckb_env env/ckb.env
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
 set -a
 # shellcheck source=/dev/null
-source env/ckb.env
+source "$CKB_CKB_ENV_FILE"
 set +a
 export CKB_BASE_URL="${CKB_BASE_URL:-http://anythingllm:3001}"
 export CKB_MOCK_A_URL="${CKB_MOCK_A_URL:-http://mock-llm-a:8080}"
 export CKB_MOCK_B_URL="${CKB_MOCK_B_URL:-http://mock-llm-b:8080}"
-export CKB_DX_PASSENV="CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD"
+export CKB_DX_PASSENV="CKB_STACK CKB_BASE_URL CKB_MOCK_A_URL CKB_MOCK_B_URL CKB_MOCK_TEST_TOKEN CKB_ADMIN_USERNAME CKB_ADMIN_PASSWORD CKB_ALICE_PASSWORD CKB_BOB_PASSWORD"
 
-APP=ckb-anythingllm
+APP="$CKB_APP_CONTAINER"
 MODE="${1:-delete}"
 case "$MODE" in
   delete | v1 | admin | reset) ;;

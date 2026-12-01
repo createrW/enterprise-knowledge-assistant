@@ -298,6 +298,66 @@ describe("model calls on the chat paths", () => {
     await connector.getChatCompletion([]);
     expect(await count("success")).toBe(success + 1);
   });
+
+  it("records ckb_llm_ttft_seconds once for asyncIterator and EventEmitter streams, but never for sync calls", async () => {
+    const syncBefore = await sample("ckb_llm_ttft_seconds", labels, "_count");
+    const syncConn = instrumentChatConnector(
+      { getChatCompletion: async () => ({ textResponse: "ok", metrics: {} }) },
+      labels
+    );
+    await syncConn.getChatCompletion([]);
+    expect(await sample("ckb_llm_ttft_seconds", labels, "_count")).toBe(
+      syncBefore
+    );
+
+    // 1) asyncIterator 流（OpenAI / generic-openai / litellm）
+    const iterConn = streamingConnector(["hello", " world"]);
+    await iterConn.handleStream(
+      new EventEmitter(),
+      await iterConn.streamGetChatCompletion([])
+    );
+    expect(await sample("ckb_llm_ttft_seconds", labels, "_count")).toBe(
+      syncBefore + 1
+    );
+
+    // 2) EventEmitter streamEvent 流（Anthropic MessageStream）
+    const claudeLabels = {
+      provider: "anthropic",
+      model: "claude-sonnet-4-6",
+    };
+    const claudeBefore = await sample(
+      "ckb_llm_ttft_seconds",
+      claudeLabels,
+      "_count"
+    );
+    const eeConn = instrumentChatConnector(
+      {
+        streamGetChatCompletion: async () =>
+          Object.assign(new EventEmitter(), { metrics: {} }),
+        handleStream: async (_response, stream) => {
+          stream.emit("streamEvent", { type: "message_start" });
+          stream.emit("streamEvent", {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "hi" },
+          });
+          stream.emit("streamEvent", {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "!" },
+          });
+          stream.emit("streamEvent", { type: "message_stop" });
+          return "hi!";
+        },
+      },
+      claudeLabels
+    );
+    await eeConn.handleStream(
+      new EventEmitter(),
+      await eeConn.streamGetChatCompletion([])
+    );
+    expect(await sample("ckb_llm_ttft_seconds", claudeLabels, "_count")).toBe(
+      claudeBefore + 1
+    );
+  });
 });
 
 describe("metrics endpoint", () => {

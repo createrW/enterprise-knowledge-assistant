@@ -1,0 +1,29 @@
+name: Perf Smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  CKB_RUNTIME: docker
+  CKB_STACK: test
+
+jobs:
+  perf-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 运行烟雾压测与门禁校验
+        run: scripts/ci/perf.sh
+      - name: 上传压测报告产物
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-smoke-reports
+          path: perf/reports/
+          if-no-files-found: ignore
+          retention-days: 14

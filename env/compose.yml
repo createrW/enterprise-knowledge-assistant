@@ -1,4 +1,4 @@
-# ckb 隔离环境：独立 compose 项目名、独立网络、独立命名卷。
+# ckb 隔离环境：按栈区分 compose 项目名（dev=ckb、test=ckb-test、live=ckb-live）、网络与应用数据卷。
 # devbox 不发布端口；应用栈另见 compose.app.yml，只允许以 127.0.0.1:13000-13009 暴露。
 name: ckb
 
@@ -11,7 +11,9 @@ services:
         DEV_UID: "${CKB_UID:-501}"
         DEV_GID: "${CKB_GID:-501}"
     image: ckb/devbox:node24
-    container_name: ckb-devbox
+    container_name: ${CKB_PREFIX:-ckb}-devbox
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
     init: true
     security_opt:
       - no-new-privileges:true
@@ -25,7 +27,7 @@ services:
       - ..:/workspace            # 仓库源码（唯一与主机共享的目录）
       - research:/research       # 备用调研卷
       - devhome:/home/dev        # npm/yarn/pip 缓存与容器内"全局"工具
-      # 上游依赖装在命名卷里：不写入主机工作树，也避免 macOS 与 Linux 原生模块混用
+      # 上游依赖装在命名卷里：不写入主机工作树，也避免 macOS 与 Linux 原生模块混用；跨栈共享
       - upstream_nm_root:/workspace/upstream/anything-llm/node_modules
       - upstream_nm_server:/workspace/upstream/anything-llm/server/node_modules
       - upstream_nm_collector:/workspace/upstream/anything-llm/collector/node_modules
@@ -38,13 +40,25 @@ services:
 volumes:
   research:
   devhome:
+    name: ckb_devhome
+    external: true
   upstream_nm_root:
+    name: ckb_upstream_nm_root
+    external: true
   upstream_nm_server:
+    name: ckb_upstream_nm_server
+    external: true
   upstream_nm_collector:
+    name: ckb_upstream_nm_collector
+    external: true
   upstream_nm_frontend:
+    name: ckb_upstream_nm_frontend
+    external: true
   mock_mcp_nm:
+    name: ckb_mock_mcp_nm
+    external: true
   backups:
 
 networks:
   ckb-net:
-    name: ckb-net
+    name: ${CKB_PREFIX:-ckb}-net
