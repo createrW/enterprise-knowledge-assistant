@@ -27,7 +27,8 @@ done
 
 ckb_require_vm
 ckb_lock
-ckb_check_app_env "$CKB_ENV_DIR/app.env"
+ckb_verify_container_stack
+ckb_check_app_env "$CKB_APP_ENV_FILE"
 
 if ! docker inspect "$CKB_APP_CONTAINER" >/dev/null 2>&1; then
   echo "没有找到容器 ${CKB_APP_CONTAINER}：先运行 env/bin/app-up" >&2
@@ -56,7 +57,7 @@ fi
 
 echo "打包到备份卷 ${CKB_BACKUP_VOLUME}：${backup_id}"
 ckb_oneoff -v "$CKB_APP_VOLUME:/data:ro" -v "$CKB_BACKUP_VOLUME:/backups" \
-  -v "$CKB_ENV_DIR/app.env:/run/ckb/app.env:ro" \
+  -v "$CKB_APP_ENV_FILE:/run/ckb/app.env:ro" \
   -e BACKUP_ID="$backup_id" -e IMAGE_ID="$image_id" -e INCLUDE_SECRETS="$include_secrets" \
   "$CKB_DEVBOX_IMAGE" bash -s <<'INNER'
 set -euo pipefail

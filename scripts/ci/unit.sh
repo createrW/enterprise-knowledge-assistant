@@ -3,6 +3,7 @@
 # 本地等价命令见 docs/testing.md；用法见 .github/workflows/ci.yml。
 set -euo pipefail
 export CKB_RUNTIME=docker
+export CKB_STACK=test
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
 

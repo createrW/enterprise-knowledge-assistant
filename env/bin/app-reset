@@ -1,13 +1,30 @@
 #!/usr/bin/env bash
 # 清空应用存储卷（数据库、向量库、上传文件、原件），重新启动并播种演示数据。
-# env/app.env 中的密钥保持不变。用法：env/bin/app-reset [--no-build]
+# app.env 中的密钥保持不变。用法：env/bin/app-reset [--no-build] [--yes-reset-live]
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
 ckb_lock
-echo "将清空应用存储卷 ckb_app_storage（数据库、向量库、上传文件、原件），然后重建并播种演示数据"
+ckb_verify_container_stack
+
+yes_live=0
+pass_args=()
+for arg in "$@"; do
+  if [ "$arg" = "--yes-reset-live" ]; then
+    yes_live=1
+  else
+    pass_args+=("$arg")
+  fi
+done
+
+if [ "$CKB_STACK" = live ] && [ "$yes_live" != 1 ]; then
+  echo "拒绝重置 live 栈：必须显式传入 --yes-reset-live" >&2
+  exit 2
+fi
+
+echo "将清空应用存储卷 ${CKB_APP_VOLUME}（栈：${CKB_STACK}），然后重建并播种数据"
 "$CKB_ENV_DIR/bin/app-down"
-docker volume rm -f ckb_app_storage >/dev/null
-"$CKB_ENV_DIR/bin/app-up" "$@"
+docker volume rm -f "$CKB_APP_VOLUME" >/dev/null
+"$CKB_ENV_DIR/bin/app-up" ${pass_args[@]+"${pass_args[@]}"}
 "$CKB_ENV_DIR/bin/seed"

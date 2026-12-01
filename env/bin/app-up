@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # 构建并启动应用栈（anythingllm + mock 服务），等待 AnythingLLM 健康检查通过，随即启用多用户模式。
 # 用法：env/bin/app-up [--no-build]
-# 新实例在启用多用户模式之前处于单用户无口令状态：就绪后立刻启用，缩短这个窗口；
-# 启用失败时停止 anythingllm 并以非 0 退出，不留下无口令的实例。
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
 ckb_lock
+ckb_verify_container_stack
 
-# 每次都运行 app-init：已有文件保持不变，只补齐后来新增的项（例如指标令牌）
 "$CKB_ENV_DIR/bin/app-init"
-ckb_check_app_env "$CKB_ENV_DIR/app.env"
-ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"
+ckb_check_app_env "$CKB_APP_ENV_FILE"
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"
 
 BUILD=(--build)
 case "${1:-}" in
@@ -29,7 +27,7 @@ esac
 ckb_load_app_services
 ckb_app_compose up -d ${BUILD[@]+"${BUILD[@]}"} "${CKB_APP_SERVICES[@]}"
 
-echo "等待 AnythingLLM 就绪（$CKB_APP_HOST_URL/api/ping）..."
+echo "等待 AnythingLLM 就绪（${CKB_STACK} 栈：$CKB_APP_HOST_URL/api/ready）..."
 if ! ckb_wait_app_ready 180; then
   echo "AnythingLLM 在 180 秒内未就绪，最近日志：" >&2
   ckb_app_compose logs --tail 60 anythingllm >&2
@@ -42,4 +40,4 @@ if ! "$CKB_ENV_DIR/bin/seed" --multi-user-only; then
   ckb_app_compose stop anythingllm >&2 || true
   exit 1
 fi
-echo "AnythingLLM 已就绪：$CKB_APP_HOST_URL"
+echo "AnythingLLM（${CKB_STACK} 栈）已就绪：$CKB_APP_HOST_URL"

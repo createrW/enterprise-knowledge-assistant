@@ -13,7 +13,7 @@ ckb_require_vm
 ckb_lock
 set -a
 # shellcheck source=/dev/null
-source env/ckb.env
+source "$CKB_CKB_ENV_FILE"
 set +a
 export CKB_DX_PASSENV="CKB_MOCK_TEST_TOKEN"
 target="${1:-}"

@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# 一次性生成应用栈的本地配置（已存在则不覆盖）：
-#   env/app.env  AnythingLLM 配置（随机 JWT_SECRET / SIG_KEY / SIG_SALT）
-#   env/ckb.env  本项目工具变量（mock 测试令牌、演示账号口令）
-# 随机值在 ckb 容器内生成。两个文件都已 gitignore，权限 600。
-# 所有写入都先写同目录临时文件，校验通过后再改名：失败时不会留下残缺或带占位符的文件。
+# 一次性生成当前栈（CKB_STACK=dev|test|live）的本地配置（已存在则不覆盖）：
+#   app.env  AnythingLLM 配置（随机 JWT_SECRET / SIG_KEY / SIG_SALT）
+#   ckb.env  本项目工具变量（mock 测试令牌、演示账号口令）
+# live 栈会读取 env/stacks/live/secrets.env 渲染 app.env.live.example；绝不打印密钥。
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
 ckb_require_vm
 ckb_lock
+ckb_ensure_shared_volumes
+mkdir -p "$CKB_STACK_DIR"
+if [ "$CKB_STACK" != dev ]; then
+  chmod 700 "$CKB_STACK_DIR"
+fi
 
 rand() { "$CKB_ENV_DIR/bin/dx" node -e 'process.stdout.write(require("crypto").randomBytes(Number(process.argv[1])).toString("hex"))' "$1" </dev/null; }
 
-# 随机值必须非空且长度为 2*字节数；独立赋值语句中命令替换失败会触发 set -e
 rand_checked() {
   local v
   v="$(rand "$1")"
@@ -27,75 +30,146 @@ tmp_file=""
 cleanup_tmp() { [ -z "$tmp_file" ] || rm -f "$tmp_file"; }
 trap cleanup_tmp EXIT
 
-if [ -f "$CKB_ENV_DIR/app.env" ]; then
-  echo "env/app.env 已存在，保持不变"
+if [ -f "$CKB_APP_ENV_FILE" ]; then
+  echo "$CKB_APP_ENV_FILE 已存在，保持不变"
 else
   jwt_secret="$(rand_checked 32)"
   sig_key="$(rand_checked 32)"
   sig_salt="$(rand_checked 32)"
-  tmp_file="$(mktemp "$CKB_ENV_DIR/.app.env.XXXXXX")"
+  tmp_file="$(mktemp "$CKB_STACK_DIR/.app.env.XXXXXX")"
   chmod 600 "$tmp_file"
-  sed -e "s/^JWT_SECRET=\"__GENERATE__\"/JWT_SECRET=\"$jwt_secret\"/" \
-    -e "s/^SIG_KEY=\"__GENERATE__\"/SIG_KEY=\"$sig_key\"/" \
-    -e "s/^SIG_SALT=\"__GENERATE__\"/SIG_SALT=\"$sig_salt\"/" \
-    "$CKB_ENV_DIR/app.env.example" >"$tmp_file"
-  # 模板格式一旦改变，sed 会静默地不替换：字面量 __GENERATE__ 就会成为 JWT 签名密钥
+  if [ "$CKB_STACK" = live ]; then
+    secrets_file="$CKB_STACK_DIR/secrets.env"
+    ANTHROPIC_API_KEY=""
+    SELF_HOSTED_BASE_URL=""
+    SELF_HOSTED_API_KEY=""
+    SELF_HOSTED_MODEL=""
+    if [ -f "$secrets_file" ]; then
+      set -a
+      # shellcheck source=/dev/null
+      source "$secrets_file"
+      set +a
+    else
+      echo "提示：未找到 ${secrets_file}（可参考 env/stacks/live/secrets.env.example 填写后再重建 app.env）" >&2
+    fi
+    llm_provider="anthropic"
+    if [ -n "${SELF_HOSTED_BASE_URL:-}" ]; then
+      llm_provider="generic-openai"
+    fi
+    export JWT_SECRET_GEN="$jwt_secret" SIG_KEY_GEN="$sig_key" SIG_SALT_GEN="$sig_salt" \
+      LLM_PROVIDER_GEN="$llm_provider" \
+      ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
+      SELF_HOSTED_BASE_URL="${SELF_HOSTED_BASE_URL:-}" \
+      SELF_HOSTED_API_KEY="${SELF_HOSTED_API_KEY:-}" \
+      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL:-}"
+    python3 - "$CKB_ENV_DIR/app.env.live.example" "$tmp_file" <<'PY'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src, encoding="utf-8").read()
+repl = {
+    "__GENERATE__": None,
+    "__LLM_PROVIDER__": os.environ["LLM_PROVIDER_GEN"],
+    "__ANTHROPIC_API_KEY__": os.environ["ANTHROPIC_API_KEY"],
+    "__SELF_HOSTED_BASE_URL__": os.environ["SELF_HOSTED_BASE_URL"],
+    "__SELF_HOSTED_MODEL__": os.environ["SELF_HOSTED_MODEL"],
+    "__SELF_HOSTED_API_KEY__": os.environ["SELF_HOSTED_API_KEY"],
+}
+lines = []
+for line in text.splitlines(True):
+    if line.startswith('JWT_SECRET="__GENERATE__"'):
+        line = f'JWT_SECRET="{os.environ["JWT_SECRET_GEN"]}"\n'
+    elif line.startswith('SIG_KEY="__GENERATE__"'):
+        line = f'SIG_KEY="{os.environ["SIG_KEY_GEN"]}"\n'
+    elif line.startswith('SIG_SALT="__GENERATE__"'):
+        line = f'SIG_SALT="{os.environ["SIG_SALT_GEN"]}"\n'
+    else:
+        for k, v in repl.items():
+            if v is not None and k in line:
+                line = line.replace(k, v.replace('"', '\\"'))
+    lines.append(line)
+open(dst, "w", encoding="utf-8").write("".join(lines))
+PY
+  else
+    sed -e "s/^JWT_SECRET=\"__GENERATE__\"/JWT_SECRET=\"$jwt_secret\"/" \
+      -e "s/^SIG_KEY=\"__GENERATE__\"/SIG_KEY=\"$sig_key\"/" \
+      -e "s/^SIG_SALT=\"__GENERATE__\"/SIG_SALT=\"$sig_salt\"/" \
+      "$CKB_ENV_DIR/app.env.example" >"$tmp_file"
+  fi
   if ! ckb_check_app_env "$tmp_file"; then
-    echo "没有生成 env/app.env" >&2
+    echo "没有生成 $CKB_APP_ENV_FILE" >&2
     exit 1
   fi
-  mv "$tmp_file" "$CKB_ENV_DIR/app.env"
+  mv "$tmp_file" "$CKB_APP_ENV_FILE"
   tmp_file=""
-  echo "已生成 env/app.env"
+  echo "已生成 ${CKB_APP_ENV_FILE}（栈：${CKB_STACK}）"
 fi
 
-if [ -f "$CKB_ENV_DIR/ckb.env" ]; then
-  echo "env/ckb.env 已存在，保持不变"
+# 已有 dev/test app.env 补齐 mock Anthropic 配置（live 栈不做此补齐）
+if [ "${CKB_WITH_MOCKS:-0}" = 1 ] && [ -f "$CKB_APP_ENV_FILE" ]; then
+  app_missing=""
+  for key in ANTHROPIC_API_KEY ANTHROPIC_MODEL_PREF; do
+    grep -q "^${key}=" "$CKB_APP_ENV_FILE" || app_missing="$app_missing $key"
+  done
+  if [ -n "$app_missing" ]; then
+    tmp_file="$(mktemp "$CKB_STACK_DIR/.app.env.XXXXXX")"
+    chmod 600 "$tmp_file"
+    cat "$CKB_APP_ENV_FILE" >"$tmp_file"
+    grep -q "^ANTHROPIC_API_KEY=" "$tmp_file" || echo 'ANTHROPIC_API_KEY="mock-key"' >>"$tmp_file"
+    grep -q "^ANTHROPIC_MODEL_PREF=" "$tmp_file" || echo 'ANTHROPIC_MODEL_PREF="claude-sonnet-4-6"' >>"$tmp_file"
+    mv "$tmp_file" "$CKB_APP_ENV_FILE"
+    tmp_file=""
+    echo "已在 $CKB_APP_ENV_FILE 中补充：${app_missing# }"
+  fi
+fi
+
+if [ -f "$CKB_CKB_ENV_FILE" ]; then
+  echo "$CKB_CKB_ENV_FILE 已存在，保持不变"
 else
   mock_token="$(rand_checked 16)"
   admin_rand="$(rand_checked 8)"
   alice_rand="$(rand_checked 8)"
   bob_rand="$(rand_checked 8)"
-  tmp_file="$(mktemp "$CKB_ENV_DIR/.ckb.env.XXXXXX")"
+  carol_rand="$(rand_checked 8)"
+  dave_rand="$(rand_checked 8)"
+  tmp_file="$(mktemp "$CKB_STACK_DIR/.ckb.env.XXXXXX")"
   chmod 600 "$tmp_file"
   cat >"$tmp_file" <<EOF
-# 本项目工具变量（不进入 AnythingLLM 容器）
+# 本项目工具变量（栈：${CKB_STACK}，不进入 AnythingLLM 容器）
 CKB_MOCK_TEST_TOKEN=$mock_token
 CKB_ADMIN_USERNAME=admin
 CKB_ADMIN_PASSWORD=Adm-$admin_rand
 CKB_ALICE_PASSWORD=Alice-$alice_rand
 CKB_BOB_PASSWORD=Bob-$bob_rand
+CKB_CAROL_PASSWORD=Carol-$carol_rand
+CKB_DAVE_PASSWORD=Dave-$dave_rand
 EOF
-  mv "$tmp_file" "$CKB_ENV_DIR/ckb.env"
+  mv "$tmp_file" "$CKB_CKB_ENV_FILE"
   tmp_file=""
-  echo "已生成 env/ckb.env（演示账号口令见此文件）"
+  echo "已生成 ${CKB_CKB_ENV_FILE}（演示账号口令见此文件）"
 fi
 
-# 后来新增的项：已有的 ckb.env 也补齐缺少的部分。
-#   CKB_MCP_TOKEN_ALICE / _BOB  演示用户在 mock 工单系统（MCP）中的凭证
-#   CKB_METRICS_TOKEN           抓取内部指标端点的 Bearer 令牌（U10）
-# 追加同样先写副本再改名，中途失败时原文件保持完整。
 missing=""
-for name in CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
-  grep -q "^$name=" "$CKB_ENV_DIR/ckb.env" || missing="$missing $name"
+for name in CKB_CAROL_PASSWORD CKB_DAVE_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
+  grep -q "^$name=" "$CKB_CKB_ENV_FILE" || missing="$missing $name"
 done
 if [ -n "$missing" ]; then
-  tmp_file="$(mktemp "$CKB_ENV_DIR/.ckb.env.XXXXXX")"
+  tmp_file="$(mktemp "$CKB_STACK_DIR/.ckb.env.XXXXXX")"
   chmod 600 "$tmp_file"
-  cat "$CKB_ENV_DIR/ckb.env" >"$tmp_file"
-  for name in CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
+  cat "$CKB_CKB_ENV_FILE" >"$tmp_file"
+  for name in CKB_CAROL_PASSWORD CKB_DAVE_PASSWORD CKB_MCP_TOKEN_ALICE CKB_MCP_TOKEN_BOB CKB_METRICS_TOKEN; do
     grep -q "^$name=" "$tmp_file" && continue
-    # 单独赋值：生成失败时 set -e 立即退出，不会写入空值
     case "$name" in
+      CKB_CAROL_PASSWORD) value="Carol-$(rand_checked 8)" ;;
+      CKB_DAVE_PASSWORD) value="Dave-$(rand_checked 8)" ;;
       CKB_METRICS_TOKEN) value="mtr-$(rand_checked 16)" ;;
       *) value="tkt-$(rand_checked 12)" ;;
     esac
     echo "$name=$value" >>"$tmp_file"
   done
-  mv "$tmp_file" "$CKB_ENV_DIR/ckb.env"
+  mv "$tmp_file" "$CKB_CKB_ENV_FILE"
   tmp_file=""
-  echo "已在 env/ckb.env 中补充：${missing# }"
+  echo "已在 $CKB_CKB_ENV_FILE 中补充：${missing# }"
 fi
 
-ckb_check_app_env "$CKB_ENV_DIR/app.env"
-ckb_check_ckb_env "$CKB_ENV_DIR/ckb.env"
+ckb_check_app_env "$CKB_APP_ENV_FILE"
+ckb_check_ckb_env "$CKB_CKB_ENV_FILE"

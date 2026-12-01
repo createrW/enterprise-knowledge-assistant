@@ -45,6 +45,9 @@ env/.ckb-env.lock.owner
 env/.app.env.*
 env/.ckb.env.*
 env/demo-keys.env.*.tmp
+# 多栈配置与密钥（test/live 运行时文件与临时文件不入库，只保留 *.example）
+env/stacks/*/*
+!env/stacks/*/*.example
 patches/.*.patch.*
 
 # 官方 CLI 的构建产物（cli/build.sh 生成）

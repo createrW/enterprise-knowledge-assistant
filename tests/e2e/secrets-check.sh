@@ -11,13 +11,14 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_DIR"
+export CKB_STACK="${CKB_STACK:-test}"
 # shellcheck source=env/bin/_ckb_env.sh
 source env/bin/_ckb_env.sh
 ckb_require_vm
 
-IMAGE=ckb/anythingllm:local
+IMAGE="$CKB_APP_IMAGE"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-  echo "缺少应用镜像 $IMAGE：先运行 env/bin/app-up" >&2
+  echo "缺少应用镜像 ${IMAGE}：先运行 env/bin/app-up" >&2
   exit 1
 fi
 

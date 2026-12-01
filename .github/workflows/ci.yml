@@ -13,6 +13,7 @@ permissions:
 
 env:
   CKB_RUNTIME: docker
+  CKB_STACK: test
 
 jobs:
   changes:
@@ -96,8 +97,11 @@ jobs:
         with:
           name: e2e-logs
           path: |
+            .research/_work/ckb-test-e2e-app.log
             .research/_work/e2e-app.log
+            .research/_work/ckb-test-backup-restore/
             .research/_work/backup-restore/
+            .research/_work/ckb-test-restart-recovery-state.json
             .research/_work/restart-recovery-state.json
           if-no-files-found: ignore
           retention-days: 7

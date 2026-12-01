@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 输出 ckb 隔离边界的可回源事实，并做机械检查：
 #   1) docker 调用落在专属 VM（context=colima-ckb），且主机全局 context 未被切换；
-#   2) VM 只挂载本仓库目录；
-#   3) ckb 容器只允许发布 127.0.0.1:13000-13009 端口。
-# 任一检查失败则退出码非 0。
+#   2) VM 只挂载本仓库及其 git worktree；
+#   3) 三栈端口配置（13000-13009）无冲突，运行中容器只允许发布 127.0.0.1:13000-13009；
+#   4) env/stacks/live/secrets.env 若存在则权限必须为 600 且已被 git 忽略。
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
@@ -23,21 +23,78 @@ if [ "$global_ctx" = "$DOCKER_CONTEXT" ]; then
   echo "提示: 主机全局 context 指向 ckb（非本脚本设置，可能是人工切换）"
 fi
 
-echo "== VM 挂载 =="
+echo "== VM 挂载（允许本仓库及其 git worktree）=="
 cfg="$HOME/.colima/$CKB_COLIMA_PROFILE/colima.yaml"
 if [ -f "$cfg" ]; then
+  worktree_list="$(git -C "$CKB_REPO_DIR" worktree list --porcelain | sed -n 's/^worktree //p')"
   awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print "  " $0}' "$cfg"
-  extra="$(awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print $NF}' "$cfg" | grep -v -x "$CKB_REPO_DIR" || true)"
-  if [ -n "$extra" ]; then echo "违规: VM 挂载了仓库以外的目录: $extra"; fail=1; else echo "通过：VM 仅挂载本仓库"; fi
+  extra=""
+  while IFS= read -r loc; do
+    [ -z "$loc" ] && continue
+    if ! grep -qxF "$loc" <<<"$worktree_list"; then
+      extra="${extra:+$extra }$loc"
+    fi
+  done < <(awk '/^mounts:/{f=1;next} f&&/^[^ -]/{f=0} f&&/location:/{print $NF}' "$cfg")
+  if [ -n "$extra" ]; then
+    echo "违规: VM 挂载了仓库及 worktree 以外的目录: $extra"
+    fail=1
+  else
+    echo "通过：VM 仅挂载本仓库及其 git worktree"
+  fi
 else
-  echo "未找到 $cfg"; fail=1
+  echo "未找到 $cfg"
+  fail=1
 fi
 
-echo "== ckb 容器 =="
-docker ps -a --filter "label=com.docker.compose.project=ckb" --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-echo "== ckb 网络 / 卷 =="
-docker network ls --filter "label=com.docker.compose.project=ckb" --format 'net: {{.Name}}'
-docker volume ls --filter "label=com.docker.compose.project=ckb" --format 'vol: {{.Name}}'
+echo "== 三栈端口分配校验（13000-13009，互不重复）=="
+seen_app_ports=""
+for s in dev test live; do
+  conf="$CKB_ENV_DIR/stacks/${s}.conf"
+  if [ ! -f "$conf" ]; then
+    echo "违规: 缺少 $conf"
+    fail=1
+    continue
+  fi
+  app_p="$(bash -c "CKB_ENV_DIR='$CKB_ENV_DIR'; source '$conf'; echo \"\$CKB_APP_PORT\"")"
+  jg_p="$(bash -c "CKB_ENV_DIR='$CKB_ENV_DIR'; source '$conf'; echo \"\$CKB_JAEGER_PORT\"")"
+  echo "  ${s}: app=127.0.0.1:${app_p}, jaeger=127.0.0.1:${jg_p}"
+  for p in "$app_p" "$jg_p"; do
+    if [ "$p" -lt 13000 ] || [ "$p" -gt 13009 ]; then
+      echo "违规: ${s} 端口 ${p} 超出 13000-13009"
+      fail=1
+    fi
+    if grep -qw "$p" <<<"$seen_app_ports"; then
+      echo "违规: 端口 ${p} 在多个栈中重复"
+      fail=1
+    fi
+    seen_app_ports="$seen_app_ports $p"
+  done
+done
+
+echo "== live 密钥文件校验 =="
+live_secrets="$CKB_ENV_DIR/stacks/live/secrets.env"
+if [ -e "$live_secrets" ]; then
+  mode="$(stat -f '%Lp' "$live_secrets" 2>/dev/null || stat -c '%a' "$live_secrets")"
+  if [ "$mode" != 600 ]; then
+    echo "违规: $live_secrets 权限为 ${mode}，必须为 600"
+    fail=1
+  else
+    echo "通过: $live_secrets 权限为 600"
+  fi
+  if ! git -C "$CKB_REPO_DIR" check-ignore -q env/stacks/live/secrets.env; then
+    echo "违规: env/stacks/live/secrets.env 未被 .gitignore 忽略"
+    fail=1
+  else
+    echo "通过: env/stacks/live/secrets.env 已被 git 忽略"
+  fi
+else
+  echo "提示: $live_secrets 尚未创建（使用 live 栈时按 secrets.env.example 填写）"
+fi
+
+echo "== ckb 容器（dev / test / live）=="
+for p in ckb ckb-test ckb-live; do
+  docker ps -a --filter "label=com.docker.compose.project=${p}" --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
+done
 
 echo "== 端口策略 =="
 violations=0
@@ -47,12 +104,19 @@ while IFS=$'\t' read -r name ports; do
   for m in "${maps[@]}"; do
     m="$(echo "$m" | xargs)"
     case "$m" in *"->"*) ;; *) continue ;; esac
-    host_part="${m%%->*}"; ip="${host_part%:*}"; port="${host_part##*:}"
+    host_part="${m%%->*}"
+    ip="${host_part%:*}"
+    port="${host_part##*:}"
     if [ "$ip" != "127.0.0.1" ] || [ "$port" -lt 13000 ] || [ "$port" -gt 13009 ]; then
-      echo "违规: $name 发布了 $m"; violations=$((violations+1))
+      echo "违规: $name 发布了 $m"
+      violations=$((violations + 1))
     fi
   done
 done < <(docker ps --format '{{.Names}}\t{{.Ports}}')
-if [ "$violations" -eq 0 ]; then echo "通过：未发布超出 127.0.0.1:13000-13009 的端口"; else fail=1; fi
+if [ "$violations" -eq 0 ]; then
+  echo "通过：未发布超出 127.0.0.1:13000-13009 的端口"
+else
+  fail=1
+fi
 
 exit "$fail"

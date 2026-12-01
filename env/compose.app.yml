@@ -1,6 +1,6 @@
-# 应用栈：与 compose.yml 合并使用（同一 compose 项目 ckb、同一网络 ckb-net）。
-# 只有 anythingllm 向主机发布端口，且只绑定 127.0.0.1:13001；mock 服务只在内网可达。
-# 用法见 env/bin/app-up；变量插值来自 env/ckb.env（--env-file）。
+# 应用栈：与 compose.yml 合并使用（同一 compose 项目 ${CKB_PREFIX}、同一网络 ${CKB_PREFIX}-net）。
+# 只有 anythingllm 向主机发布端口，且只绑定 127.0.0.1:${CKB_APP_PORT}（13000-13009）；mock 服务只在内网可达。
+# 用法见 env/bin/app-up；变量插值来自对应栈的 ckb.env（--env-file）。
 # 生产运行约束（KTD15）：重启策略、内存上限、no-new-privileges、mock 服务去掉全部 capability、
 # 按健康检查的依赖。anythingllm 的镜像由上游 Dockerfile 构建（基础镜像 ubuntu:noble-20251013
 # 按日期标签引用，上游文件不改，见 docs/startup.md）；本项目自有的 Dockerfile 按摘要固定基础镜像。
@@ -13,8 +13,10 @@ services:
         # 与主机 uid 对齐，避免可写挂载的 app.env 出现权限问题
         ARG_UID: "${CKB_UID:-501}"
         ARG_GID: "${CKB_GID:-501}"
-    image: ckb/anythingllm:local
-    container_name: ckb-anythingllm
+    image: ckb/anythingllm:${CKB_IMAGE_TAG:-local}
+    container_name: ${CKB_PREFIX:-ckb}-anythingllm
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
     user: "${CKB_UID:-501}:${CKB_GID:-501}"
     # 项目自有入口（KTD15）：迁移后启动服务端与 collector，转发停止信号，任一子进程退出即整体退出。
     # tini（init: true）作为 1 号进程回收僵尸进程并把信号转给入口脚本
@@ -38,14 +40,16 @@ services:
       TRUST_PROXY: ${CKB_TRUST_PROXY:-1}
       # 允许跨域访问 /api 的来源（KTD18），逗号分隔；为空时不返回跨域头（同源的前端不受影响）
       CORS_ALLOWED_ORIGINS: ${CKB_CORS_ALLOWED_ORIGINS:-}
+      # 各 provider 的中文展示名（放在 compose environment，避免被 AnythingLLM 回写 app.env 时删除）
+      CKB_MODEL_LABELS: ${CKB_MODEL_LABELS:-}
     volumes:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
-      - ./app.env:/app/server/.env
+      - ${CKB_APP_ENV_MOUNT:-./app.env}:/app/server/.env
       - app_storage:/app/server/storage
       # 项目自有的入口脚本与迁移前快照脚本（只读）
       - ./app:/app/ckb:ro
     ports:
-      - "127.0.0.1:13001:3001"
+      - "127.0.0.1:${CKB_APP_PORT:-13001}:3001"
     # 健康检查用就绪检查（KTD8）：数据库、向量库与索引 worker 都正常才算健康
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/ready').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -57,16 +61,16 @@ services:
     depends_on:
       mock-llm-a:
         condition: service_healthy
-      mock-llm-b:
-        condition: service_healthy
       mock-mcp:
         condition: service_healthy
     networks: [ckb-net]
 
   mock-llm-a:
     build: ../services/mock-llm
-    image: ckb/mock-llm:local
-    container_name: ckb-mock-llm-a
+    image: ckb/mock-llm:${CKB_IMAGE_TAG:-local}
+    container_name: ${CKB_PREFIX:-ckb}-mock-llm-a
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
     environment:
       MOCK_INSTANCE: alpha
       MOCK_MODELS: ckb-alpha
@@ -86,33 +90,12 @@ services:
       start_period: 5s
     networks: [ckb-net]
 
-  mock-llm-b:
-    build: ../services/mock-llm
-    image: ckb/mock-llm:local
-    container_name: ckb-mock-llm-b
-    environment:
-      MOCK_INSTANCE: beta
-      MOCK_MODELS: ckb-beta
-      MOCK_EMBED_MODEL: ckb-embed
-      MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
-    init: true
-    restart: unless-stopped
-    mem_limit: 128m
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-      start_period: 5s
-    networks: [ckb-net]
-
   mock-mcp:
     build: ../services/mock-mcp
-    image: ckb/mock-mcp:local
-    container_name: ckb-mock-mcp
+    image: ckb/mock-mcp:${CKB_IMAGE_TAG:-local}
+    container_name: ${CKB_PREFIX:-ckb}-mock-mcp
+    labels:
+      ckb.stack: ${CKB_STACK:-dev}
     environment:
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
       # 演示用户在工单系统中的凭证（各用户在个人设置里填写自己的那一个）

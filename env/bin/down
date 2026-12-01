@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 停止 ckb compose 项目（VM 保持运行）。加 --purge 同时删除 ckb 的命名卷（调研 clone、缓存、应用数据）。
+# 停止当前栈的 compose 项目（VM 保持运行）。加 --purge 同时删除该栈的私有命名卷（不影响跨栈共享的缓存卷）。
 set -euo pipefail
 # shellcheck source=env/bin/_ckb_env.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_ckb_env.sh"
@@ -14,4 +14,4 @@ case "${1:-}" in
     exit 2
     ;;
 esac
-docker compose -f "$CKB_ENV_DIR/compose.yml" "${ARGS[@]}"
+ckb_dx_compose "${ARGS[@]}"

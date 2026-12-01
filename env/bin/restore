@@ -83,7 +83,8 @@ PY
 fi
 
 ckb_lock
-ckb_check_app_env "$CKB_ENV_DIR/app.env"
+ckb_verify_container_stack
+ckb_check_app_env "$CKB_APP_ENV_FILE"
 
 start_and_wait() {
   docker start "$CKB_APP_CONTAINER" >/dev/null
@@ -205,7 +206,7 @@ else:
                 jwt_match=str(current.get("JWT_SECRET") == saved.get("JWT_SECRET")).lower(),
                 latest_migration=m.get("latest_migration"), created_at=m.get("created_at"))
 PY
-precheck="$(ckb_oneoff -v "$CKB_BACKUP_VOLUME:/backups:ro" -v "$CKB_ENV_DIR/app.env:/run/ckb/app.env:ro" \
+precheck="$(ckb_oneoff -v "$CKB_BACKUP_VOLUME:/backups:ro" -v "$CKB_APP_ENV_FILE:/run/ckb/app.env:ro" \
   -e BACKUP_ID="$backup_id" "$CKB_DEVBOX_IMAGE" python3 -c "$precheck_program")"
 kv() { grep -m1 "^$1=" <<<"$precheck" | cut -d= -f2-; }
 case "$(kv status)" in
