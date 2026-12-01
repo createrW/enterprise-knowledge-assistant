@@ -24,7 +24,7 @@ It targets three questions a company has to answer before handing internal docum
 
 | At a glance | Details |
 |---|---|
-| Change size | 291 files changed relative to upstream, 43,331 lines added, 1,741 removed, 9 database migrations |
+| Change size | 291 files changed relative to upstream, 43,335 lines added, 1,741 removed, 9 database migrations |
 | Tests | 3,406 jest tests pass (5 skipped, matching upstream baseline); 152 `node:test` E2E tests pass (148 core + 4 corpus isolation); 7 Playwright browser E2E tests pass |
 | Concurrency & latency | Open-loop SSE `load`/`stress` max sustainable throughput 5 RPS (knee at 10 RPS), 0 cross-dept leaks; k6 10 RPS mixed API p95 = `446.50 ms` (0% err) |
 | Verification | 27-row access-control regression matrix, 19 threats each mapped to tests, recorded in the [acceptance report][acceptance] |

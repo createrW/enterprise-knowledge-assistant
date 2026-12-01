@@ -9,7 +9,11 @@ jest.mock("../../../models/user", () => ({
   User: { get: jest.fn() },
 }));
 
+const os = require("os");
 const client = require("prom-client");
+
+process.env.STORAGE_DIR = process.env.STORAGE_DIR || os.tmpdir();
+
 const {
   histogramQuantile,
   collectModelStats,
