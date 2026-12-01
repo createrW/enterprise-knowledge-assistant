@@ -9,27 +9,34 @@
 // 运行：env/bin/seed（在 devbox 中执行，经 ckb-net 访问 anythingllm:3001）
 //   --multi-user-only        只启用多用户模式（env/bin/app-up 在实例就绪后立即调用）
 //   --allow-target=<主机名>  确认对演示栈以外的实例播种（主机名必须与 CKB_BASE_URL 一致）
+import { readFileSync } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { request, parseJsonOrText } from "../scripts/lib/http.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..");
+const MODEL_CONFIG = JSON.parse(readFileSync(path.join(REPO_ROOT, "env/stacks/models.json"), "utf8"));
 const BASE = (process.env.CKB_BASE_URL || "http://anythingllm:3001").replace(/\/$/, "");
 
 function parseArgs(argv) {
-  const options = { multiUserOnly: false, allowTarget: null };
+  const options = { multiUserOnly: false, allowTarget: null, corpus: null };
   for (const arg of argv) {
     if (arg === "--multi-user-only") options.multiUserOnly = true;
     else if (arg.startsWith("--allow-target=")) options.allowTarget = arg.slice("--allow-target=".length);
-    else throw new Error(`未知参数：${arg}（可用：--multi-user-only、--allow-target=<主机名>）`);
+    else if (arg.startsWith("--corpus=")) options.corpus = arg.slice("--corpus=".length);
+    else throw new Error(`未知参数：${arg}（可用：--multi-user-only、--allow-target=<主机名>、--corpus=abc-v1）`);
+  }
+  if (options.corpus && options.corpus !== "abc-v1") {
+    throw new Error(`未知语料集：${options.corpus}（当前仅支持 abc-v1）`);
   }
   return options;
 }
 
-// 播种会启用多用户、创建账号、签发 key、改写工作区与 MCP 配置：默认只对本项目演示栈执行
+// 播种会启用多用户、创建账号、签发 key、改写工作区与 MCP 配置：默认只对本项目各栈的演示/测试实例执行
 // （compose 服务名或容器名）。其他实例必须用 --allow-target=<主机名> 逐个确认。
-const DEMO_HOSTS = ["anythingllm", "ckb-anythingllm"];
+const DEMO_HOST_RE = /^(anythingllm|ckb(-test|-live)?-anythingllm)$/;
 function assertSeedTarget(base, allowTarget) {
   let host;
   try {
@@ -37,10 +44,10 @@ function assertSeedTarget(base, allowTarget) {
   } catch {
     throw new Error(`CKB_BASE_URL 不是合法的地址：${base}`);
   }
-  if (DEMO_HOSTS.includes(host)) return;
+  if (DEMO_HOST_RE.test(host)) return;
   if (allowTarget && allowTarget === host) return;
   throw new Error(
-    `拒绝播种 ${base}：只对本项目演示栈（${DEMO_HOSTS.join("、")}）执行。` +
+    `拒绝播种 ${base}：只对本项目标准实例（anythingllm / ckb[-test|-live]-anythingllm）执行。` +
       `确认要播种这个实例时加 --allow-target=${host}`
   );
 }
@@ -64,16 +71,68 @@ const MEMBERS = [
   { username: "alice", password: requireEnv("CKB_ALICE_PASSWORD"), department: "rd" },
   { username: "bob", password: requireEnv("CKB_BOB_PASSWORD"), department: "finance" },
 ];
+const CORPUS_USERS = [
+  ...MEMBERS,
+  { username: "carol", password: process.env.CKB_CAROL_PASSWORD || "" },
+  { username: "dave", password: process.env.CKB_DAVE_PASSWORD || "" },
+];
 // 工作区先用英文名创建以得到稳定的 slug，再改为中文显示名（slug 不随改名变化）
 const DEPARTMENTS = [
   { slug: "rd", name: "研发部" },
   { slug: "finance", name: "财务部" },
 ];
-// 两个模型端点（U12）：A 为 mock-llm-a（generic-openai），B 为 mock-llm-b（litellm）。
-const MODEL_A = { provider: "generic-openai", model: "ckb-alpha" };
-const MODEL_B = { provider: "litellm", model: "ckb-beta" };
-// 研发部可以在 A、B 之间选择；财务部只允许 A（AE7）
-const ALLOWED_MODELS = { rd: [MODEL_A, MODEL_B], finance: [MODEL_A] };
+const CORPUS_WORKSPACES = {
+  "abc-v1": [
+    { slug: "abc-rnd", name: "ABC 研发规范库", members: ["alice"] },
+    { slug: "abc-hr", name: "ABC 人力行政库", members: ["carol"] },
+    { slug: "abc-sec", name: "ABC 安全合规库", members: ["dave"] },
+    { slug: "abc-all", name: "ABC 全员通识库", members: ["alice", "bob", "carol", "dave"] },
+  ],
+};
+const FOOTER_LINKS = [
+  { label: "项目仓库", icon: "GithubLogo", url: "https://github.com/createrW/enterprise-knowledge-assistant" },
+  { label: "测试文档", icon: "BookOpen", url: "https://github.com/createrW/enterprise-knowledge-assistant/blob/main/docs/testing.md" },
+];
+const SUGGESTED_MESSAGES = {
+  rd: [
+    { heading: "值班交接暗号", message: "研发部值班手册里的交接暗号是什么？" },
+    { heading: "接口规范版本", message: "请列出当前生效的接口规范 V2 关键要求。" },
+  ],
+  finance: [
+    { heading: "报销制度要点", message: "财务报销制度说明中的关键暗号和审批规则是什么？" },
+    { heading: "发票合规模板", message: "差旅及日常报销需要附带哪些合规凭证？" },
+  ],
+  "abc-rnd": [
+    { heading: "代码评审门禁", message: "代码评审（Code Review）与合并门禁规范中关于双签和卡点的要求是什么？" },
+    { heading: "研发专网与生产发布", message: "生产发布与变更管理操作规程（SOP）的审批流程是什么？" },
+  ],
+  "abc-hr": [
+    { heading: "员工入职指南", message: "新员工入职指引与双城协同落地指南包含哪些步骤？" },
+    { heading: "请假与考勤办法", message: "飞书考勤打卡与弹性工时执行办法如何规定考勤时间？" },
+  ],
+  "abc-sec": [
+    { heading: "安全事件分级 SOP", message: "7×24 安全事件分级与应急响应 SOP 的分级标准是什么？" },
+    { heading: "企业数据四级矩阵", message: "企业数据四级分类分级与处理矩阵如何划分 L1 到 L4？" },
+  ],
+  "abc-all": [
+    { heading: "统一账号与权限申请", message: "企业系统统一账号生命周期与权限申请指南中权限开通流程是什么？" },
+    { heading: "双城研发专网接入", message: "办公网络接入与双城研发专网访问规范支持哪些接入方式？" },
+  ],
+};
+// 模型白名单从 env/stacks/models.json 读取：rd/finance 保持与 e2e 50/90 一致，
+// 后续企业语料工作区则按当前栈已配置的 provider 动态解析（跳过未配置项）。
+const ALLOWED_MODELS = MODEL_CONFIG.demo;
+
+function resolveConfiguredModels(candidates = [], configuredProviders = []) {
+  const configured = new Set(configuredProviders);
+  const out = [];
+  for (const entry of candidates) {
+    if (!configured.has(entry.provider)) continue;
+    const model = entry.modelEnv ? process.env[entry.modelEnv] || entry.defaultModel || "" : entry.model;
+    if (model) out.push({ provider: entry.provider, model });
+  }
+  return out;
+}
 
 // mock 工单系统（U13/U14/U15）：每次调用携带调用者本人的凭证；只有 ticket_lookup 只读，ticket_comment 每次都要在 Web 中确认
 const MCP_SERVER = "tickets";
@@ -88,8 +147,8 @@ const MCP_CONFIG = {
 };
 const MCP_DEPARTMENTS = ["rd", "finance"];
 
-// 演示 key 只在签发时出现一次明文：写入本地 env/demo-keys.env（已被 .gitignore 忽略）
-const DEMO_KEYS_FILE = path.join(HERE, "..", "env", "demo-keys.env");
+// 演示 key 只在签发时出现一次明文：写入当前栈对应的 demo-keys.env（已被 .gitignore 忽略）
+const DEMO_KEYS_FILE = process.env.CKB_DX_DEMO_KEYS_FILE || process.env.CKB_DEMO_KEYS_FILE || path.join(HERE, "..", "env", "demo-keys.env");
 const demoKeyName = (username) => `demo-cli-${username}`;
 
 const WORKSPACE_SETTINGS = {
@@ -134,11 +193,14 @@ async function ensureMultiUser() {
   return "已启用（本次）";
 }
 
-async function ensureUsers(token) {
+async function ensureUsers(token, list = MEMBERS) {
   const { users } = await call("GET", "/admin/users", { token });
   const byName = new Map(users.map((u) => [u.username, u]));
   const ids = {};
-  for (const member of MEMBERS) {
+  for (const member of list) {
+    if (!member.password) {
+      throw new Error(`缺少环境变量 CKB_${member.username.toUpperCase()}_PASSWORD（请先执行 env/bin/app-init）`);
+    }
     let user = byName.get(member.username);
     if (!user) {
       const created = await call("POST", "/admin/users/new", {
@@ -165,11 +227,36 @@ async function ensureUsers(token) {
   return ids;
 }
 
-async function ensureWorkspaces(token, userIds) {
+async function ensureBranding(token) {
+  await call("POST", "/admin/system-preferences", {
+    token,
+    json: {
+      memory_enabled: "false",
+      custom_app_name: "企业知识助手",
+      footer_data: JSON.stringify(FOOTER_LINKS),
+    },
+  });
+  try {
+    const logoBytes = await readFile(path.join(HERE, "branding", "logo.png"));
+    const form = new FormData();
+    form.append("logo", new Blob([logoBytes], { type: "image/png" }), "ckb-logo.png");
+    await call("POST", "/system/upload-logo", { token, form });
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+}
+
+async function ensureSuggestedMessages(token, slug) {
+  const messages = SUGGESTED_MESSAGES[slug];
+  if (!messages?.length) return;
+  await call("POST", `/workspace/${slug}/suggested-messages`, { token, json: { messages } });
+}
+
+async function ensureWorkspaces(token, userIds, { defs = DEPARTMENTS, candidatesFn = (slug) => ALLOWED_MODELS[slug] || [], membersFn = (slug) => MEMBERS.filter((m) => m.department === slug).map((m) => userIds[m.username]), mcpFn = (slug) => (MCP_DEPARTMENTS.includes(slug) ? [MCP_SERVER] : []) } = {}) {
   const { workspaces } = await call("GET", "/admin/workspaces", { token });
   const bySlug = new Map(workspaces.map((w) => [w.slug, w]));
   const result = {};
-  for (const dept of DEPARTMENTS) {
+  for (const dept of defs) {
     let workspace = bySlug.get(dept.slug);
     if (!workspace) {
       const created = await call("POST", "/admin/workspaces/new", { token, json: { name: dept.slug } });
@@ -178,21 +265,33 @@ async function ensureWorkspaces(token, userIds) {
         throw new Error(`创建工作区 ${dept.slug} 失败或 slug 不符：${JSON.stringify(created)}`);
       }
     }
+    const { providers: configured = [] } = await call("GET", `/workspace/${dept.slug}/models`, { token });
+    const allowedModels = resolveConfiguredModels(candidatesFn(dept.slug), configured);
+    const defaultChoice = allowedModels[0];
     await call("POST", `/workspace/${dept.slug}/update`, {
       token,
       json: {
         name: dept.name,
         ...WORKSPACE_SETTINGS,
-        allowedModels: ALLOWED_MODELS[dept.slug],
-        allowedMcpServers: MCP_DEPARTMENTS.includes(dept.slug) ? [MCP_SERVER] : [],
+        ...(defaultChoice
+          ? {
+              chatProvider: defaultChoice.provider,
+              chatModel: defaultChoice.model,
+              agentProvider: defaultChoice.provider,
+              agentModel: defaultChoice.model,
+            }
+          : {}),
+        allowedModels,
+        allowedMcpServers: mcpFn(dept.slug),
       },
     });
-    const members = MEMBERS.filter((m) => m.department === dept.slug).map((m) => userIds[m.username]);
+    const members = membersFn(dept.slug);
     const updated = await call("POST", `/admin/workspaces/${workspace.id}/update-users`, {
       token,
       json: { userIds: members },
     });
     if (!updated?.success) throw new Error(`设置 ${dept.slug} 成员失败：${updated?.error}`);
+    await ensureSuggestedMessages(token, dept.slug);
     result[dept.slug] = workspace.id;
   }
   return result;
@@ -206,24 +305,33 @@ function documentTitle(doc) {
   }
 }
 
-async function ensureDocuments(token) {
-  const manifest = JSON.parse(await readFile(path.join(HERE, "docs", "manifest.json"), "utf8"));
+async function ensureDocuments(token, docsDir = path.join(HERE, "docs")) {
+  const manifest = JSON.parse(await readFile(path.join(docsDir, "manifest.json"), "utf8"));
+  const mimeOf = (kind) => (kind === "pdf" ? "application/pdf" : kind === "md" ? "text/markdown" : "text/plain");
+  const fileDir = manifest.corpus ? path.join(docsDir, "docs") : docsDir;
+  const existingByWs = new Map();
   const report = [];
-  for (const doc of manifest.documents.filter((d) => d.seed)) {
-    const { workspace } = await call("GET", `/workspace/${doc.department}`, { token });
-    const existing = (workspace?.documents || []).find((d) => documentTitle(d) === doc.title);
-    if (existing) {
+  for (const doc of manifest.documents.filter((d) => d.seed || manifest.corpus)) {
+    if (!existingByWs.has(doc.department)) {
+      const { workspace } = await call("GET", `/workspace/${doc.department}`, { token });
+      existingByWs.set(
+        doc.department,
+        new Set((workspace?.documents || []).map((d) => documentTitle(d)))
+      );
+    }
+    const seen = existingByWs.get(doc.department);
+    if (seen.has(doc.title)) {
       report.push(`${doc.department}/${doc.title}：已存在`);
       continue;
     }
-    const bytes = await readFile(path.join(HERE, "docs", doc.file));
-    const type = doc.kind === "pdf" ? "application/pdf" : "text/plain";
+    const bytes = await readFile(path.join(fileDir, doc.file));
     const form = new FormData();
-    form.append("file", new Blob([bytes], { type }), doc.title);
+    form.append("file", new Blob([bytes], { type: mimeOf(doc.kind) }), doc.title);
     const result = await call("POST", `/workspace/${doc.department}/upload-and-embed`, { token, form });
     if (!result?.success) throw new Error(`导入 ${doc.title} 失败：${result?.error}`);
     // 嵌入由后台索引 worker 完成：等任务成功后才算导入完成
     if (result.job) await waitForJob(token, doc.department, result.job.id, doc.title);
+    seen.add(doc.title);
     report.push(`${doc.department}/${doc.title}：已导入（${result.document.location}）`);
   }
   return report;
@@ -352,8 +460,28 @@ async function main() {
   console.log(`多用户模式：${await ensureMultiUser()}`);
   if (options.multiUserOnly) return;
   const token = await login(ADMIN.username, ADMIN.password);
-  await call("POST", "/admin/system-preferences", { token, json: { memory_enabled: "false" } });
-  console.log("memory：已关闭");
+  await ensureBranding(token);
+  console.log("系统配置：已关闭 memory，已设置品牌名称、徽标与页脚链接");
+
+  if (options.corpus) {
+    const userIds = await ensureUsers(token, CORPUS_USERS);
+    console.log(`语料用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
+    const defs = CORPUS_WORKSPACES[options.corpus];
+    const workspaceIds = await ensureWorkspaces(token, userIds, {
+      defs,
+      candidatesFn: () => MODEL_CONFIG.corpus?.candidates || [],
+      membersFn: (slug) => (defs.find((d) => d.slug === slug)?.members || []).map((u) => userIds[u]),
+      mcpFn: () => [],
+    });
+    console.log(`语料工作区（${options.corpus}）：${defs.map((d) => `${d.name}(${d.slug}, id=${workspaceIds[d.slug]})`).join("，")}`);
+    for (const line of await ensureDocuments(token, path.join(HERE, "corpus", options.corpus))) {
+      console.log(`语料文档 ${line}`);
+    }
+    for (const member of CORPUS_USERS) await login(member.username, member.password);
+    console.log(`语料（${options.corpus}）播种完成`);
+    return;
+  }
+
   const userIds = await ensureUsers(token);
   console.log(`用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
   console.log(`MCP 服务 ${MCP_SERVER}：${await ensureMcpServer(token)}`);
