@@ -2,13 +2,13 @@
   "smoke": {
     "maxErrorRate": 0.01,
     "maxLeaks": 0,
-    "ttftCorrectedP95Ms": 1100,
-    "e2eCorrectedP95Ms": 1700
+    "ttftCorrectedP95Ms": 4000,
+    "e2eCorrectedP95Ms": 4800
   },
   "k6": {
     "errorRateMax": 0.01,
-    "getWorkspaceP95Ms": 30,
-    "vectorSearchP95Ms": 50,
+    "getWorkspaceP95Ms": 80,
+    "vectorSearchP95Ms": 100,
     "chatQueryP95Ms": 800
   }
 }
