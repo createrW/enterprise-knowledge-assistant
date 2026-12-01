@@ -71,14 +71,14 @@ test("选择 claude-sonnet-4-6 与 claude-opus-4-6：Web 与 /v1 均落到 mock-
   const webSonnet = await webStreamChat(aliceToken, ws.slug, `Question ${m1}`, { model: SONNET });
   assert.equal(webSonnet.status, 200);
   assert.equal(webSonnet.error, null);
-  assert.match(webSonnet.text, /【mock:claude\/claude-sonnet-4-6】/);
+  assert.match(webSonnet.text, /[【[]mock:claude\/claude-sonnet-4-6[】\]]/);
 
   // 2) Web stream-chat 选择 opus
   const m2 = `CLAUDEW${tag}2`;
   const webOpus = await webStreamChat(aliceToken, ws.slug, `Question ${m2}`, { model: OPUS });
   assert.equal(webOpus.status, 200);
   assert.equal(webOpus.error, null);
-  assert.match(webOpus.text, /【mock:claude\/claude-opus-4-6】/);
+  assert.match(webOpus.text, /[【[]mock:claude\/claude-opus-4-6[】\]]/);
 
   // 3) /v1 stream-chat 选择 sonnet
   const m3 = `CLAUDEV1S${tag}`;
@@ -89,13 +89,13 @@ test("选择 claude-sonnet-4-6 与 claude-opus-4-6：Web 与 /v1 均落到 mock-
   assert.equal(v1Stream.status, 200);
   const summary = summarizeChatEvents(parseSse(v1Stream.text));
   assert.equal(summary.error, null);
-  assert.match(summary.text, /【mock:claude\/claude-sonnet-4-6】/);
+  assert.match(summary.text, /[【[]mock:claude\/claude-sonnet-4-6[】\]]/);
 
   // 4) /v1 同步 chat 选择 opus
   const m4 = `CLAUDEV1C${tag}`;
   const v1Sync = await v1Chat(aliceKey.secret, ws.slug, `Sync ${m4}`, { model: OPUS });
   assert.equal(v1Sync.status, 200, v1Sync.text);
-  assert.match(v1Sync.data.textResponse, /【mock:claude\/claude-opus-4-6】/);
+  assert.match(v1Sync.data.textResponse, /[【[]mock:claude\/claude-opus-4-6[】\]]/);
 
   // 核实 mock-llm-c 收到的请求与 model 字段（按最后一条消息区分，避免历史上下文包含前轮标记）
   const modelsForPrompt = async (marker) =>

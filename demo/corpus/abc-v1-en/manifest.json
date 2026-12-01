@@ -1,0 +1,407 @@
+{
+  "corpus": "abc-v1-en",
+  "excluded": [
+    {
+      "file": "线上可观测性接入与告警分级治理指南.md",
+      "reason": "Excluded per compliance_review_report legal blocker (30-day Loki retention < mandatory 6-month minimum)."
+    }
+  ],
+  "documents": [
+    {
+      "id": "hr-onboarding-en",
+      "department": "abc-hr",
+      "file": "hr-onboarding.md",
+      "title": "ABCHR-1001 Employee Onboarding Guide and Dual-Site Integration Playbook.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1001": null
+      }
+    },
+    {
+      "id": "hr-offboarding-en",
+      "department": "abc-hr",
+      "file": "hr-offboarding.md",
+      "title": "ABCHR-1002 Employee Offboarding Handover and Asset-Access Revocation Procedures.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1002": null
+      }
+    },
+    {
+      "id": "hr-performance-review-en",
+      "department": "abc-hr",
+      "file": "hr-performance-review.md",
+      "title": "ABCHR-1003 Employee Performance Evaluation (OKRs-KPIs) Workflow and Feedback Mechanism.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1003": null
+      }
+    },
+    {
+      "id": "hr-travel-expense-en",
+      "department": "abc-hr",
+      "file": "hr-travel-expense.md",
+      "title": "ABCHR-1004 Business Travel Application and Corporate Expense Reimbursement Procedures.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1004": null
+      }
+    },
+    {
+      "id": "hr-overtime-leave-en",
+      "department": "abc-hr",
+      "file": "hr-overtime-leave.md",
+      "title": "ABCHR-1005 Overtime (Extended Work) Application and Comp Time Reconciliation Rules.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1005": null
+      }
+    },
+    {
+      "id": "hr-wfh-policy-en",
+      "department": "abc-hr",
+      "file": "hr-wfh-policy.md",
+      "title": "ABCHR-1006 Hybrid Work and Work-From-Home (WFH) Application Management Rules.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1006": null
+      }
+    },
+    {
+      "id": "hr-leave-policy-en",
+      "department": "abc-hr",
+      "file": "hr-leave-policy.md",
+      "title": "ABCHR-1007 Leave Application and Time-Off Management Operating Procedures.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1007": null
+      }
+    },
+    {
+      "id": "hr-attendance-flextime-en",
+      "department": "abc-hr",
+      "file": "hr-attendance-flextime.md",
+      "title": "ABCHR-1008 Feishu Attendance Clock-In and Flexible Working Hours Implementation Rules.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCHR-1008": null
+      }
+    },
+    {
+      "id": "sec-incident-sop-en",
+      "department": "abc-sec",
+      "file": "sec-incident-sop.md",
+      "title": "ABCSEC-1001 24-7 Security Incident Classification, Emergency Response, and Handling SOP.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1001": null
+      }
+    },
+    {
+      "id": "sec-data-classification-en",
+      "department": "abc-sec",
+      "file": "sec-data-classification.md",
+      "title": "ABCSEC-1002 Enterprise Four-Tier Data Classification and Handling Matrix.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1002": null
+      }
+    },
+    {
+      "id": "sec-trade-secrets-en",
+      "department": "abc-sec",
+      "file": "sec-trade-secrets.md",
+      "title": "ABCSEC-1003 Trade Secret Protection and Confidentiality Code of Conduct.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1003": null
+      }
+    },
+    {
+      "id": "sec-crossborder-data-en",
+      "department": "abc-sec",
+      "file": "sec-crossborder-data.md",
+      "title": "ABCSEC-1004 Cross-Border Business and Overseas Customer Data Compliance Interaction Guide.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1004": null
+      }
+    },
+    {
+      "id": "sec-devsecops-scanning-en",
+      "department": "abc-sec",
+      "file": "sec-devsecops-scanning.md",
+      "title": "ABCSEC-1005 R&D Security (DevSecOps) and Third-Party Dependency Scanning Policy.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1005": null
+      }
+    },
+    {
+      "id": "sec-vendor-assessment-en",
+      "department": "abc-sec",
+      "file": "sec-vendor-assessment.md",
+      "title": "ABCSEC-1006 Third-Party System Integration and Supply Chain Partner Security Assessment Policy.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1006": null
+      }
+    },
+    {
+      "id": "sec-endpoint-baseline-en",
+      "department": "abc-sec",
+      "file": "sec-endpoint-baseline.md",
+      "title": "ABCSEC-1007 Employee Corporate Endpoint Device Management and Security Baseline.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCSEC-1007": null
+      }
+    },
+    {
+      "id": "rnd-ai-output-review-en",
+      "department": "abc-rnd",
+      "file": "rnd-ai-output-review.md",
+      "title": "ABCRND-1001 AI-Assisted Outputs (Code & Copy) Review and Accountability Policy.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1001": null
+      }
+    },
+    {
+      "id": "rnd-pg-redis-spec-en",
+      "department": "abc-rnd",
+      "file": "rnd-pg-redis-spec.md",
+      "title": "ABCRND-1002 PostgreSQL 15 and Redis Storage Design and Change Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1002": null
+      }
+    },
+    {
+      "id": "rnd-code-review-en",
+      "department": "abc-rnd",
+      "file": "rnd-code-review.md",
+      "title": "ABCRND-1003 Code Review and Merge Gate Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1003": null
+      }
+    },
+    {
+      "id": "rnd-api-governance-en",
+      "department": "abc-rnd",
+      "file": "rnd-api-governance.md",
+      "title": "ABCRND-1004 Internal API Design and Security Governance Guide.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1004": null
+      }
+    },
+    {
+      "id": "rnd-abc-gateway-en",
+      "department": "abc-rnd",
+      "file": "rnd-abc-gateway.md",
+      "title": "ABCRND-1005 Internal Enterprise LLM Gateway (abc-gateway) Usage Guide.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1005": null
+      }
+    },
+    {
+      "id": "rnd-dual-delivery-en",
+      "department": "abc-rnd",
+      "file": "rnd-dual-delivery.md",
+      "title": "ABCRND-1006 Manufacturing Supply Chain SaaS On-Premises and Public Cloud Dual-Delivery Release Management Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1006": null
+      }
+    },
+    {
+      "id": "rnd-arb-adr-en",
+      "department": "abc-rnd",
+      "file": "rnd-arb-adr.md",
+      "title": "ABCRND-1007 Architecture Review Board (ARB) Operations and Architecture Decision Record (ADR) Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1007": null
+      }
+    },
+    {
+      "id": "rnd-shanghai-chengdu-collab-en",
+      "department": "abc-rnd",
+      "file": "rnd-shanghai-chengdu-collab.md",
+      "title": "ABCRND-1008 Shanghai–Chengdu Dual-Site R&D Cross-Regional Collaboration Charter.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1008": null
+      }
+    },
+    {
+      "id": "rnd-qa-quality-gate-en",
+      "department": "abc-rnd",
+      "file": "rnd-qa-quality-gate.md",
+      "title": "ABCRND-1009 Testing Platform and Release Quality Gate Policy.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1009": null
+      }
+    },
+    {
+      "id": "rnd-oncall-postmortem-en",
+      "department": "abc-rnd",
+      "file": "rnd-oncall-postmortem.md",
+      "title": "ABCRND-1010 Production Incident On-Call, Response, and Postmortem Management Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1010": null
+      }
+    },
+    {
+      "id": "rnd-release-sop-en",
+      "department": "abc-rnd",
+      "file": "rnd-release-sop.md",
+      "title": "ABCRND-1011 Production Release and Change Management SOP.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1011": null
+      }
+    },
+    {
+      "id": "rnd-prod-bug-escalation-en",
+      "department": "abc-rnd",
+      "file": "rnd-prod-bug-escalation.md",
+      "title": "ABCRND-1012 Production Business Defect and Customer Ticket Escalation Mechanism.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1012": null
+      }
+    },
+    {
+      "id": "rnd-public-ai-redline-en",
+      "department": "abc-rnd",
+      "file": "rnd-public-ai-redline.md",
+      "title": "ABCRND-1013 R&D Code and Public AI Tool Compliance Redlines.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1013": null
+      }
+    },
+    {
+      "id": "rnd-env-no-backflow-en",
+      "department": "abc-rnd",
+      "file": "rnd-env-no-backflow.md",
+      "title": "ABCRND-1014 R&D Runtime Environment Management and Data Backflow Prevention Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1014": null
+      }
+    },
+    {
+      "id": "rnd-gitlab-branching-en",
+      "department": "abc-rnd",
+      "file": "rnd-gitlab-branching.md",
+      "title": "ABCRND-1015 Self-Hosted GitLab Branching Management and Daily Development Standard.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1015": null
+      }
+    },
+    {
+      "id": "rnd-feishu-jira-agile-en",
+      "department": "abc-rnd",
+      "file": "rnd-feishu-jira-agile.md",
+      "title": "ABCRND-1016 Feishu and Jira Agile Project Collaboration Guide.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCRND-1016": null
+      }
+    },
+    {
+      "id": "all-account-lifecycle-en",
+      "department": "abc-all",
+      "file": "all-account-lifecycle.md",
+      "title": "ABCALL-1001 Enterprise System Unified Account Lifecycle and Access Request Guide.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCALL-1001": null
+      }
+    },
+    {
+      "id": "all-office-network-en",
+      "department": "abc-all",
+      "file": "all-office-network.md",
+      "title": "ABCALL-1002 Office Network Access and Dual-Site R&D Private Network Specification.md",
+      "kind": "md",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "ABCALL-1002": null
+      }
+    }
+  ]
+}

@@ -102,6 +102,7 @@ services:
       MOCK_MCP_CREDENTIALS: '{"${CKB_MCP_TOKEN_ALICE:?先运行 env/bin/app-init}":"alice","${CKB_MCP_TOKEN_BOB:?先运行 env/bin/app-init}":"bob"}'
       # 非只读的 ticket_comment 只在测试与演示环境启用，用于验证写操作确认
       MOCK_MCP_ENABLE_WRITE: ${CKB_MCP_ENABLE_WRITE:-1}
+      MOCK_MCP_LANG: ${CKB_MCP_LANG:-zh}
     init: true
     restart: unless-stopped
     mem_limit: 128m

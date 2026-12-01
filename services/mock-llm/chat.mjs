@@ -102,12 +102,17 @@ export function decideReply(body = {}, config = {}) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const userIdx = lastUserIndex(messages);
   const question = userIdx >= 0 ? textOf(messages[userIdx].content).trim() : "";
-  const label = `【mock:${config.instance || "llm"}/${body.model || "unknown"}】`;
+  const isZh = !question || /[\u4e00-\u9fff]/.test(question);
+  const idTag = `mock:${config.instance || "llm"}/${body.model || "unknown"}`;
+  const label = isZh ? `【${idTag}】` : `[${idTag}] `;
 
   const toolResults = messages.slice(userIdx + 1).filter((m) => m?.role === "tool");
   if (toolResults.length > 0) {
     const result = textOf(toolResults[toolResults.length - 1].content).slice(0, 500);
-    return { type: "text", content: `${label}工具结果：${result}` };
+    return {
+      type: "text",
+      content: isZh ? `${label}工具结果：${result}` : `${label}Tool result: ${result}`,
+    };
   }
 
   const tools = Array.isArray(body.tools) ? body.tools : [];
@@ -127,8 +132,14 @@ export function decideReply(body = {}, config = {}) {
   }
 
   const markers = contextMarkers(messages);
-  const contextNote = markers.length
-    ? `上下文标记：${markers.join(", ")}`
-    : "上下文中没有可引用的标记";
-  return { type: "text", content: `${label}收到问题：${question}。${contextNote}` };
+  if (isZh) {
+    const contextNote = markers.length
+      ? `上下文标记：${markers.join(", ")}`
+      : "上下文中没有可引用的标记";
+    return { type: "text", content: `${label}收到问题：${question}。${contextNote}` };
+  }
+  const enContextNote = markers.length
+    ? `Context markers: ${markers.join(", ")}`
+    : "No citable markers in context";
+  return { type: "text", content: `${label}Question received: ${question}. ${enContextNote}` };
 }

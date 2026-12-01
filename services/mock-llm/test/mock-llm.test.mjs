@@ -454,3 +454,13 @@ test("/__latency：可配置 TTFT、分块数与块间隔，非法参数返回 4
     assert.deepEqual(await cleared.json(), { ttftMs: 0, ttftJitterMs: 0, chunkIntervalMs: 0, chunks: 0 });
   }
 });
+
+test("纯英文提问返回英文格式回显与上下文标记，中文提问仍保持中文格式", async () => {
+  const enRes = await post("/v1/chat/completions", {
+    model: "ckb-alpha",
+    messages: ragMessages("What is the weekly handoff passphrase?"),
+  });
+  assert.equal(enRes.status, 200);
+  const enText = (await enRes.json()).choices[0].message.content;
+  assert.match(enText, /^\[mock:alpha\/ckb-alpha\] Question received: What is the weekly handoff passphrase\?\. Context markers: RD-7731/);
+});

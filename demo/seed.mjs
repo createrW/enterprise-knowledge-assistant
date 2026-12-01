@@ -21,15 +21,20 @@ const MODEL_CONFIG = JSON.parse(readFileSync(path.join(REPO_ROOT, "env/stacks/mo
 const BASE = (process.env.CKB_BASE_URL || "http://anythingllm:3001").replace(/\/$/, "");
 
 function parseArgs(argv) {
-  const options = { multiUserOnly: false, allowTarget: null, corpus: null };
+  const options = { multiUserOnly: false, allowTarget: null, corpus: null, lang: "zh", includeEn: false };
   for (const arg of argv) {
     if (arg === "--multi-user-only") options.multiUserOnly = true;
+    else if (arg === "--include-en") options.includeEn = true;
+    else if (arg.startsWith("--lang=")) options.lang = arg.slice("--lang=".length);
     else if (arg.startsWith("--allow-target=")) options.allowTarget = arg.slice("--allow-target=".length);
     else if (arg.startsWith("--corpus=")) options.corpus = arg.slice("--corpus=".length);
-    else throw new Error(`未知参数：${arg}（可用：--multi-user-only、--allow-target=<主机名>、--corpus=abc-v1）`);
+    else throw new Error(`未知参数：${arg}（可用：--multi-user-only、--include-en、--lang=zh|en、--allow-target=<主机名>、--corpus=abc-v1|abc-v1-en）`);
   }
-  if (options.corpus && options.corpus !== "abc-v1") {
-    throw new Error(`未知语料集：${options.corpus}（当前仅支持 abc-v1）`);
+  if (!["zh", "en"].includes(options.lang)) {
+    throw new Error(`未知语言：${options.lang}（可选：zh、en）`);
+  }
+  if (options.corpus && !["abc-v1", "abc-v1-en"].includes(options.corpus)) {
+    throw new Error(`未知语料集：${options.corpus}（当前支持 abc-v1、abc-v1-en）`);
   }
   return options;
 }
@@ -76,48 +81,94 @@ const CORPUS_USERS = [
   { username: "carol", password: process.env.CKB_CAROL_PASSWORD || "" },
   { username: "dave", password: process.env.CKB_DAVE_PASSWORD || "" },
 ];
-// 工作区先用英文名创建以得到稳定的 slug，再改为中文显示名（slug 不随改名变化）
-const DEPARTMENTS = [
-  { slug: "rd", name: "研发部" },
-  { slug: "finance", name: "财务部" },
-];
-const CORPUS_WORKSPACES = {
-  "abc-v1": [
+// 工作区先用英文名创建以得到稳定的 slug，再改为目标语言显示名（slug 不随改名变化）
+const DEPARTMENTS_BY_LANG = {
+  zh: [
+    { slug: "rd", name: "研发部" },
+    { slug: "finance", name: "财务部" },
+  ],
+  en: [
+    { slug: "rd", name: "R&D" },
+    { slug: "finance", name: "Finance" },
+  ],
+};
+const CORPUS_WORKSPACES_BY_LANG = {
+  zh: [
     { slug: "abc-rnd", name: "ABC 研发规范库", members: ["alice"] },
     { slug: "abc-hr", name: "ABC 人力行政库", members: ["carol"] },
     { slug: "abc-sec", name: "ABC 安全合规库", members: ["dave"] },
     { slug: "abc-all", name: "ABC 全员通识库", members: ["alice", "bob", "carol", "dave"] },
   ],
+  en: [
+    { slug: "abc-rnd", name: "ABC Engineering Standards", members: ["alice"] },
+    { slug: "abc-hr", name: "ABC People & HR Policies", members: ["carol"] },
+    { slug: "abc-sec", name: "ABC Security & Compliance", members: ["dave"] },
+    { slug: "abc-all", name: "ABC Company-Wide Handbook", members: ["alice", "bob", "carol", "dave"] },
+  ],
 };
-const FOOTER_LINKS = [
-  { label: "项目仓库", icon: "GithubLogo", url: "https://github.com/createrW/enterprise-knowledge-assistant" },
-  { label: "测试文档", icon: "BookOpen", url: "https://github.com/createrW/enterprise-knowledge-assistant/blob/main/docs/testing.md" },
-];
-const SUGGESTED_MESSAGES = {
-  rd: [
-    { heading: "值班交接暗号", message: "研发部值班手册里的交接暗号是什么？" },
-    { heading: "接口规范版本", message: "请列出当前生效的接口规范 V2 关键要求。" },
+const FOOTER_LINKS_BY_LANG = {
+  zh: [
+    { label: "项目仓库", icon: "GithubLogo", url: "https://github.com/createrW/enterprise-knowledge-assistant" },
+    { label: "测试文档", icon: "BookOpen", url: "https://github.com/createrW/enterprise-knowledge-assistant/blob/main/docs/testing.md" },
   ],
-  finance: [
-    { heading: "报销制度要点", message: "财务报销制度说明中的关键暗号和审批规则是什么？" },
-    { heading: "发票合规模板", message: "差旅及日常报销需要附带哪些合规凭证？" },
+  en: [
+    { label: "GitHub Repo", icon: "GithubLogo", url: "https://github.com/createrW/enterprise-knowledge-assistant" },
+    { label: "Testing Guide", icon: "BookOpen", url: "https://github.com/createrW/enterprise-knowledge-assistant/blob/main/docs/testing.md" },
   ],
-  "abc-rnd": [
-    { heading: "代码评审门禁", message: "代码评审（Code Review）与合并门禁规范中关于双签和卡点的要求是什么？" },
-    { heading: "研发专网与生产发布", message: "生产发布与变更管理操作规程（SOP）的审批流程是什么？" },
-  ],
-  "abc-hr": [
-    { heading: "员工入职指南", message: "新员工入职指引与双城协同落地指南包含哪些步骤？" },
-    { heading: "请假与考勤办法", message: "飞书考勤打卡与弹性工时执行办法如何规定考勤时间？" },
-  ],
-  "abc-sec": [
-    { heading: "安全事件分级 SOP", message: "7×24 安全事件分级与应急响应 SOP 的分级标准是什么？" },
-    { heading: "企业数据四级矩阵", message: "企业数据四级分类分级与处理矩阵如何划分 L1 到 L4？" },
-  ],
-  "abc-all": [
-    { heading: "统一账号与权限申请", message: "企业系统统一账号生命周期与权限申请指南中权限开通流程是什么？" },
-    { heading: "双城研发专网接入", message: "办公网络接入与双城研发专网访问规范支持哪些接入方式？" },
-  ],
+};
+const SUGGESTED_MESSAGES_BY_LANG = {
+  zh: {
+    rd: [
+      { heading: "值班交接暗号", message: "研发部值班手册里的交接暗号是什么？" },
+      { heading: "接口规范版本", message: "请列出当前生效的接口规范 V2 关键要求。" },
+    ],
+    finance: [
+      { heading: "报销制度要点", message: "财务报销制度说明中的关键暗号和审批规则是什么？" },
+      { heading: "发票合规模板", message: "差旅及日常报销需要附带哪些合规凭证？" },
+    ],
+    "abc-rnd": [
+      { heading: "代码评审门禁", message: "代码评审（Code Review）与合并门禁规范中关于双签和卡点的要求是什么？" },
+      { heading: "研发专网与生产发布", message: "生产发布与变更管理操作规程（SOP）的审批流程是什么？" },
+    ],
+    "abc-hr": [
+      { heading: "员工入职指南", message: "新员工入职指引与双城协同落地指南包含哪些步骤？" },
+      { heading: "请假与考勤办法", message: "飞书考勤打卡与弹性工时执行办法如何规定考勤时间？" },
+    ],
+    "abc-sec": [
+      { heading: "安全事件分级 SOP", message: "7×24 安全事件分级与应急响应 SOP 的分级标准是什么？" },
+      { heading: "企业数据四级矩阵", message: "企业数据四级分类分级与处理矩阵如何划分 L1 到 L4？" },
+    ],
+    "abc-all": [
+      { heading: "统一账号与权限申请", message: "企业系统统一账号生命周期与权限申请指南中权限开通流程是什么？" },
+      { heading: "双城研发专网接入", message: "办公网络接入与双城研发专网访问规范支持哪些接入方式？" },
+    ],
+  },
+  en: {
+    rd: [
+      { heading: "On-Call Handoff Passphrase", message: "What is the weekly handoff passphrase in the R&D On-Call Handbook?" },
+      { heading: "API Spec Version", message: "Summarize the key requirements in the active API Specification." },
+    ],
+    finance: [
+      { heading: "Travel Authorization Code", message: "What is the annual travel authorization code and approval rule?" },
+      { heading: "Receipt Compliance", message: "Which invoices and receipts are required for expense reimbursement?" },
+    ],
+    "abc-rnd": [
+      { heading: "Code Review Quality Gate", message: "What are the dual-approval and merge gate rules in the Code Review Policy?" },
+      { heading: "Production Release SOP", message: "What is the approval workflow in the Production Release SOP?" },
+    ],
+    "abc-hr": [
+      { heading: "Onboarding Playbook", message: "What are the onboarding steps in the Dual-Site Integration Playbook?" },
+      { heading: "Flexible Hours Policy", message: "How are core hours defined in the Attendance and Flexible Working Hours policy?" },
+    ],
+    "abc-sec": [
+      { heading: "24/7 Incident Response SOP", message: "How are security incidents classified in the 24/7 Emergency Response SOP?" },
+      { heading: "Data Classification Matrix", message: "How does the Four-Tier Data Classification Matrix define L1 through L4?" },
+    ],
+    "abc-all": [
+      { heading: "Unified Account Lifecycle", message: "What is the access provisioning workflow in the Account Lifecycle Guide?" },
+      { heading: "Private R&D Network Access", message: "Which connection methods are permitted for the Dual-Site R&D Private Network?" },
+    ],
+  },
 };
 // 模型白名单从 env/stacks/models.json 读取：rd/finance 保持与 e2e 50/90 一致，
 // 后续企业语料工作区则按当前栈已配置的 provider 动态解析（跳过未配置项）。
@@ -227,13 +278,13 @@ async function ensureUsers(token, list = MEMBERS) {
   return ids;
 }
 
-async function ensureBranding(token) {
+async function ensureBranding(token, lang = "zh") {
   await call("POST", "/admin/system-preferences", {
     token,
     json: {
       memory_enabled: "false",
-      custom_app_name: "企业知识助手",
-      footer_data: JSON.stringify(FOOTER_LINKS),
+      custom_app_name: lang === "en" ? "Enterprise Knowledge Assistant" : "企业知识助手",
+      footer_data: JSON.stringify(FOOTER_LINKS_BY_LANG[lang] || FOOTER_LINKS_BY_LANG.zh),
     },
   });
   try {
@@ -246,13 +297,14 @@ async function ensureBranding(token) {
   }
 }
 
-async function ensureSuggestedMessages(token, slug) {
-  const messages = SUGGESTED_MESSAGES[slug];
+async function ensureSuggestedMessages(token, slug, lang = "zh") {
+  const dict = SUGGESTED_MESSAGES_BY_LANG[lang] || SUGGESTED_MESSAGES_BY_LANG.zh;
+  const messages = dict[slug];
   if (!messages?.length) return;
   await call("POST", `/workspace/${slug}/suggested-messages`, { token, json: { messages } });
 }
 
-async function ensureWorkspaces(token, userIds, { defs = DEPARTMENTS, candidatesFn = (slug) => ALLOWED_MODELS[slug] || [], membersFn = (slug) => MEMBERS.filter((m) => m.department === slug).map((m) => userIds[m.username]), mcpFn = (slug) => (MCP_DEPARTMENTS.includes(slug) ? [MCP_SERVER] : []) } = {}) {
+async function ensureWorkspaces(token, userIds, { lang = "zh", defs = DEPARTMENTS_BY_LANG[lang], candidatesFn = (slug) => ALLOWED_MODELS[slug] || [], membersFn = (slug) => MEMBERS.filter((m) => m.department === slug).map((m) => userIds[m.username]), mcpFn = (slug) => (MCP_DEPARTMENTS.includes(slug) ? [MCP_SERVER] : []) } = {}) {
   const { workspaces } = await call("GET", "/admin/workspaces", { token });
   const bySlug = new Map(workspaces.map((w) => [w.slug, w]));
   const result = {};
@@ -291,7 +343,7 @@ async function ensureWorkspaces(token, userIds, { defs = DEPARTMENTS, candidates
       json: { userIds: members },
     });
     if (!updated?.success) throw new Error(`设置 ${dept.slug} 成员失败：${updated?.error}`);
-    await ensureSuggestedMessages(token, dept.slug);
+    await ensureSuggestedMessages(token, dept.slug, lang);
     result[dept.slug] = workspace.id;
   }
   return result;
@@ -460,14 +512,15 @@ async function main() {
   console.log(`多用户模式：${await ensureMultiUser()}`);
   if (options.multiUserOnly) return;
   const token = await login(ADMIN.username, ADMIN.password);
-  await ensureBranding(token);
+  await ensureBranding(token, options.lang);
   console.log("系统配置：已关闭 memory，已设置品牌名称、徽标与页脚链接");
 
   if (options.corpus) {
     const userIds = await ensureUsers(token, CORPUS_USERS);
     console.log(`语料用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
-    const defs = CORPUS_WORKSPACES[options.corpus];
+    const defs = CORPUS_WORKSPACES_BY_LANG[options.lang] || CORPUS_WORKSPACES_BY_LANG.zh;
     const workspaceIds = await ensureWorkspaces(token, userIds, {
+      lang: options.lang,
       defs,
       candidatesFn: () => MODEL_CONFIG.corpus?.candidates || [],
       membersFn: (slug) => (defs.find((d) => d.slug === slug)?.members || []).map((u) => userIds[u]),
@@ -482,19 +535,24 @@ async function main() {
     return;
   }
 
+  const depts = DEPARTMENTS_BY_LANG[options.lang] || DEPARTMENTS_BY_LANG.zh;
   const userIds = await ensureUsers(token);
   console.log(`用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
   console.log(`MCP 服务 ${MCP_SERVER}：${await ensureMcpServer(token)}`);
-  const workspaceIds = await ensureWorkspaces(token, userIds);
-  console.log(`工作区：${DEPARTMENTS.map((d) => `${d.name}(${d.slug}, id=${workspaceIds[d.slug]})`).join("，")}`);
+  const workspaceIds = await ensureWorkspaces(token, userIds, { lang: options.lang, defs: depts });
+  console.log(`工作区：${depts.map((d) => `${d.name}(${d.slug}, id=${workspaceIds[d.slug]})`).join("，")}`);
   console.log(
-    `模型白名单：${DEPARTMENTS.map((d) => `${d.name} ${ALLOWED_MODELS[d.slug].map((m) => m.model).join("/")}`).join("，")}；` +
-      `MCP 授权：${MCP_DEPARTMENTS.map((slug) => DEPARTMENTS.find((d) => d.slug === slug).name).join("、")} → ${MCP_SERVER}`
+    `模型白名单：${depts.map((d) => `${d.name} ${ALLOWED_MODELS[d.slug].map((m) => m.model).join("/")}`).join("，")}；` +
+      `MCP 授权：${MCP_DEPARTMENTS.map((slug) => depts.find((d) => d.slug === slug).name).join("、")} → ${MCP_SERVER}`
   );
   await ensureToolCredentials();
   console.log(`工具凭证：${MEMBERS.map((m) => m.username).join("、")} 已设置 ${MCP_SERVER} 的个人凭证`);
   console.log(`演示 API key（env/demo-keys.env）：${await ensureDemoKeys(token, userIds)}`);
-  for (const line of await ensureDocuments(token)) console.log(`文档 ${line}`);
+  const primaryDocsDir = options.lang === "en" ? path.join(HERE, "docs-en") : path.join(HERE, "docs");
+  for (const line of await ensureDocuments(token, primaryDocsDir)) console.log(`文档 ${line}`);
+  if (options.includeEn && options.lang !== "en") {
+    for (const line of await ensureDocuments(token, path.join(HERE, "docs-en"))) console.log(`英文副本 ${line}`);
+  }
   // 用普通用户登录一次，确认口令可用
   for (const member of MEMBERS) await login(member.username, member.password);
   console.log("播种完成");

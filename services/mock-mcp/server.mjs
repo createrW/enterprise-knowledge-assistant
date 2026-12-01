@@ -26,6 +26,17 @@ export const DATASETS = {
   ],
 };
 
+export const DATASETS_EN = {
+  alice: [
+    { id: "TKT-RD-1042", title: "Canary rollout alert failed to page Duty Manager", status: "open", priority: "P1", updatedAt: "2026-11-25" },
+    { id: "TKT-RD-1043", title: "Quarterly rotation of R&D handoff passphrase", status: "closed", priority: "P3", updatedAt: "2026-11-20" },
+  ],
+  bob: [
+    { id: "TKT-FIN-2088", title: "Travel expense claim approval SLA exceeded", status: "open", priority: "P2", updatedAt: "2026-11-26" },
+    { id: "TKT-FIN-2091", title: "Quarterly budget template schema validation", status: "open", priority: "P3", updatedAt: "2026-11-24" },
+  ],
+};
+
 const IDENTITY_HEADERS = {
   userId: "x-anythingllm-user-id",
   username: "x-anythingllm-username",
@@ -46,6 +57,7 @@ export function loadConfig(env = process.env) {
     testToken: env.MOCK_TEST_TOKEN || null,
     credentials,
     enableWrite: env.MOCK_MCP_ENABLE_WRITE === "1",
+    lang: env.MOCK_MCP_LANG === "en" ? "en" : "zh",
     logSize: Number(env.MOCK_MCP_LOG_SIZE || 500),
     maxBodyBytes: Number(env.MOCK_MAX_BODY_BYTES || 1024 * 1024),
   };
@@ -126,33 +138,46 @@ export function createMockMcp(config = loadConfig()) {
     if (list.length > logSize) list.splice(0, list.length - logSize);
   }
 
+  const isEn = config.lang === "en";
+  const activeDatasets = isEn ? DATASETS_EN : DATASETS;
   const tools = [
     {
       name: "ticket_lookup",
-      description: "查询当前凭证持有者本人的工单（只读）。可按状态过滤或按关键词搜索标题。",
+      description: isEn
+        ? "Query tickets owned by the current credential holder (read-only). Filter by status or title keyword."
+        : "查询当前凭证持有者本人的工单（只读）。可按状态过滤或按关键词搜索标题。",
       inputSchema: {
         type: "object",
         properties: {
-          status: { type: "string", enum: ["open", "closed", "all"], description: "工单状态，默认 all" },
-          keyword: { type: "string", description: "按标题关键词过滤" },
+          status: {
+            type: "string",
+            enum: ["open", "closed", "all"],
+            description: isEn ? "Ticket status, defaults to all" : "工单状态，默认 all",
+          },
+          keyword: {
+            type: "string",
+            description: isEn ? "Filter by title keyword" : "按标题关键词过滤",
+          },
         },
       },
-      annotations: { title: "工单查询", readOnlyHint: true },
+      annotations: { title: isEn ? "Ticket Lookup" : "工单查询", readOnlyHint: true },
     },
   ];
   if (config.enableWrite)
     tools.push({
       name: "ticket_comment",
-      description: "给当前凭证持有者本人的一张工单追加评论（会修改工单系统中的数据）。",
+      description: isEn
+        ? "Append a comment to a ticket owned by the current credential holder (modifies ticketing system data)."
+        : "给当前凭证持有者本人的一张工单追加评论（会修改工单系统中的数据）。",
       inputSchema: {
         type: "object",
         properties: {
-          ticketId: { type: "string", description: "工单编号" },
-          comment: { type: "string", description: "评论内容" },
+          ticketId: { type: "string", description: isEn ? "Ticket ID" : "工单编号" },
+          comment: { type: "string", description: isEn ? "Comment text" : "评论内容" },
         },
         required: ["ticketId", "comment"],
       },
-      annotations: { title: "工单评论", readOnlyHint: false, destructiveHint: false },
+      annotations: { title: isEn ? "Ticket Comment" : "工单评论", readOnlyHint: false, destructiveHint: false },
     });
 
   function record(method, extra, params = {}) {
@@ -188,14 +213,22 @@ export function createMockMcp(config = loadConfig()) {
     if (faults.failNext > 0) {
       faults.failNext -= 1;
       entry.isError = true;
-      return toolError("工单系统暂时不可用（mock 注入的故障）。");
+      return toolError(
+        isEn
+          ? "Ticketing service temporarily unavailable (injected mock fault)."
+          : "工单系统暂时不可用（mock 注入的故障）。"
+      );
     }
     const holder = credential ? config.credentials[credential] : null;
-    if (!holder || !DATASETS[holder]) {
+    if (!holder || !activeDatasets[holder]) {
       entry.isError = true;
-      return toolError("未授权：缺少或无效的工单系统凭证。");
+      return toolError(
+        isEn
+          ? "Unauthorized: missing or invalid ticketing credential."
+          : "未授权：缺少或无效的工单系统凭证。"
+      );
     }
-    const tickets = DATASETS[holder];
+    const tickets = activeDatasets[holder];
     const args = params.arguments || {};
 
     if (params.name === "ticket_lookup") {

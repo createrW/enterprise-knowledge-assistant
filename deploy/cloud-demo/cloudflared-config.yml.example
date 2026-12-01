@@ -1,0 +1,13 @@
+# Cloudflare Tunnel 配置模板（保存为 /etc/cloudflared/config.yml）
+# 仅转发到本机回环地址 127.0.0.1:13005，Azure NSG 无需开放 80 / 443 / 13005 公网入站端口。
+tunnel: <YOUR_TUNNEL_UUID>
+credentials-file: /etc/cloudflared/<YOUR_TUNNEL_UUID>.json
+
+ingress:
+  - hostname: kb.example.me
+    service: http://127.0.0.1:13005
+    originRequest:
+      connectTimeout: 10s
+      keepAliveTimeout: 90s
+      noTLSVerify: false
+  - service: http_status:404

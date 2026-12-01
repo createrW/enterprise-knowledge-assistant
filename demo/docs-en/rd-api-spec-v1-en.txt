@@ -1,0 +1,7 @@
+R&D HTTP API Specification (Version 1)
+
+1. All external endpoints must use HTTPS, start with /api/v1, and name resources with plural nouns.
+2. Request and response payloads use JSON with camelCase field names; timestamps use ISO 8601 with timezone offsets.
+3. Error responses return code and message fields mapped consistently to standard HTTP status codes.
+4. Pagination uses page and pageSize query parameters (default 20 items per page, maximum 100).
+5. Specification reference RDV1-1001; effective upon publication. Legacy endpoints must migrate within two sprints.

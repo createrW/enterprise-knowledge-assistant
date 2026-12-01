@@ -1,0 +1,65 @@
+{
+  "documents": [
+    {
+      "id": "rd-oncall-en",
+      "department": "rd",
+      "file": "rd-oncall-handbook-en.pdf",
+      "title": "R&D On-Call Handbook.pdf",
+      "kind": "pdf",
+      "seed": true,
+      "pages": 3,
+      "markers": {
+        "RD-7731": 2,
+        "RD-7733": 3
+      }
+    },
+    {
+      "id": "rd-api-v1-en",
+      "department": "rd",
+      "file": "rd-api-spec-v1-en.txt",
+      "title": "API Specification.txt",
+      "kind": "txt",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "RDV1-1001": null
+      }
+    },
+    {
+      "id": "rd-api-v2-en",
+      "department": "rd",
+      "file": "rd-api-spec-v2-en.txt",
+      "title": "API Specification.txt",
+      "kind": "txt",
+      "seed": false,
+      "pages": null,
+      "markers": {
+        "RDV2-2002": null
+      }
+    },
+    {
+      "id": "fin-reimburse-en",
+      "department": "finance",
+      "file": "fin-reimbursement-policy-en.pdf",
+      "title": "Finance Reimbursement Policy.pdf",
+      "kind": "pdf",
+      "seed": true,
+      "pages": 2,
+      "markers": {
+        "FIN-4402": 2
+      }
+    },
+    {
+      "id": "fin-budget-en",
+      "department": "finance",
+      "file": "fin-budget-guide-en.txt",
+      "title": "Budget Planning Guide.txt",
+      "kind": "txt",
+      "seed": true,
+      "pages": null,
+      "markers": {
+        "FIN-5503": null
+      }
+    }
+  ]
+}

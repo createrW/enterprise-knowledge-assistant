@@ -1,0 +1,7 @@
+R&D HTTP API Specification (Version 2)
+
+1. All external endpoints must use HTTPS, start with /api/v2, and name resources with plural nouns.
+2. Request and response payloads use JSON with camelCase field names; timestamps use UTC epoch milliseconds.
+3. Error responses return code, message, and traceId fields for distributed request correlation.
+4. Pagination switches to cursor-based cursor and limit parameters (maximum limit 50).
+5. Specification reference RDV2-2002, superseding Version 1 immediately upon publication.

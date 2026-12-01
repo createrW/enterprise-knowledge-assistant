@@ -1,0 +1,6 @@
+Finance Annual Budget Planning Guide
+
+1. Every department must submit next year's draft budget across headcount, procurement, travel, and projects by October 31.
+2. Budgets are broken down quarterly; cross-quarter reallocations exceeding 15% require formal re-approval.
+3. Capital expenditures above CNY 500,000 per item must include a feasibility study and payback period calculation.
+4. Internal budget verification token FIN-5503 is restricted to budget-system validation and must not be shared externally.

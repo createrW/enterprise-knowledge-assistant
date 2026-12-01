@@ -13,6 +13,12 @@ English · [简体中文](README_CN.md)
 
 [![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.3.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
 
+<br/>
+
+<img src="docs/validation/ui/en/demo-walkthrough.gif" alt="75-second end-to-end live walkthrough of Enterprise Multi-Model Knowledge Assistant" width="100%" />
+
+<sub><b>75s end-to-end walkthrough:</b> 1/5 Multi-provider allowlist &amp; department RAG · 2/5 Page-level PDF citations &amp; highlighted source viewer · 3/5 Human-in-the-loop MCP write approval &amp; redacted audit log · 4/5 Pre-retrieval cross-department isolation · 5/5 Streaming TTFT p50 / p95 / p99 observability</sub>
+
 </div>
 
 This is an internal knowledge Q&A system built on a pinned version of the open-source project [AnythingLLM][upstream]. Each department has its own knowledge base and its own set of selectable models. Employees ask questions through the web UI, the official CLI, or the API. Answers come with citations that point back to the source text, and the model can call internal tools with the employee's own permissions.
@@ -90,9 +96,10 @@ flowchart TB
     files[("Originals and parsed output")]
   end
 
-  subgraph ext["External endpoints (mocks in the demo environment)"]
-    ma["Model endpoint A"]
-    mb["Model endpoint B"]
+  subgraph ext["External endpoints (mocks in dev/test · real APIs in live)"]
+    ma["Self-hosted OpenAI endpoint"]
+    mb["LiteLLM gateway"]
+    mc["Claude official API"]
     mcp["Ticketing system (MCP)"]
   end
 
@@ -105,6 +112,7 @@ flowchart TB
   chat --> vec
   chat -->|"Allowlisted model"| ma
   chat --> mb
+  chat --> mc
   chat --> tools
   tools -->|"Caller's own credential"| mcp
   tools -->|"Audit record"| sql
@@ -116,20 +124,25 @@ The core idea fits in one sentence: **a department is a workspace**. Retrieval, 
 
 ## UI
 
+| Multi-provider model allowlist | Model observability (TTFT p50 / p95 / p99) |
+|:---:|:---:|
+| ![Workspace model picker showing Self-Hosted OpenAI, LiteLLM Gateway, and Claude Official API][shot-picker] | ![Admin Model Observability dashboard with TTFT quantile chart and provider breakdown][shot-stats] |
+| Per-department allowlist across self-hosted OpenAI, LiteLLM gateway, and official Claude (`sonnet-4-6` / `opus-4-6`) | Real-time streaming TTFT & E2E quantiles (`p50 / p95 / p99`), error rates, and token volume per model |
+
 | Citations with page numbers | Locating the source text |
 |:---:|:---:|
 | ![Answer with a sources sidebar showing page numbers][shot-sources] | ![Source viewer highlighting the cited passage][shot-viewer] |
-| Sources are grouped by document, with the cited pages marked | The viewer opens the cited page and highlights the passage; the original can be downloaded |
+| Sources are grouped by document, with the cited pages marked | The viewer opens the cited page and highlights the exact passage; originals download subject to permissions |
 
-| Indexing progress | Write approval |
+| Zero-downtime re-indexing | Human-in-the-loop write approval |
 |:---:|:---:|
 | ![Document manager showing indexing progress and retry count][shot-indexing] | ![Approval card for a write operation][shot-approval] |
-| After a new version is uploaded the retry count is shown; the current version stays available until the new one takes effect | The approval card shows every parameter that will be sent, has no "always allow", and gives up automatically on timeout |
+| Replacing a document shows live retry state while the previous version continues serving queries | Write-capable MCP tools display every outgoing argument, forbid "always allow", and auto-abort on timeout |
 
-| Call log | Cross-department question |
+| Redacted call history | Pre-retrieval cross-department isolation |
 |:---:|:---:|
 | ![Tool call log][shot-logs] | ![A Finance employee asks about R&D content][shot-cross-dept] |
-| Employees see only their own calls, with parameters and results redacted | bob from Finance asks for an R&D passphrase; only Finance documents enter the model context |
+| Employees see only their own calls, with confirmation state and redacted payloads/results | `bob` in Finance asks for an R&D passphrase; R&D workspaces are invisible and only Finance markers enter context |
 
 The answers in the screenshots come from the mock model. It echoes back the question it received and the "markers" in its context. Every demo document has a unique marker, so tests can assert directly which documents entered the model context instead of relying on the model happening not to mention something. All 64 screenshots and how they were captured are in [UI runtime verification](docs/validation/ui/README.md); the demo walkthrough is in [docs/demo.md](docs/demo.md).
 
@@ -199,18 +212,18 @@ The CLI is the unmodified official CLI, and identity is determined entirely by t
 ```bash
 set -a; source env/demo-keys.env; set +a
 ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
-  cli/any prompt -w rd "查一下值班交接口令" < /dev/null
+  cli/any prompt -w rd "What is the weekly handoff passphrase?" < /dev/null
 ```
 
 ```text
-【mock:alpha/ckb-alpha】收到问题：查一下值班交接口令。上下文标记：RD-7731, RD-7733, RDV1-1001
+[mock:alpha/ckb-alpha] Question received: What is the weekly handoff passphrase?. Context markers: RD-7731, RD-7733, RDV1-1001
 ```
 
-The mock model echoes back the question and the markers in its context; the "上下文标记" (context markers) in the output are those markers. All three come from R&D documents, which shows that only R&D content entered the model context. Switch to the Finance workspace and alice is not a member: the server returns 404, and the CLI prints `Stream request failed with status 404` and exits with code 1:
+The mock model echoes back the question and the markers in its context (`Context markers: ...`). All three markers come from R&D documents, proving that only R&D content entered the model context. Switch to the Finance workspace where `alice` is not a member: the server returns 404, and the CLI prints `Stream request failed with status 404` and exits with code 1:
 
 ```bash
 ANYTHING_LLM_API_KEY="$CKB_DEMO_KEY_ALICE" \
-  cli/any prompt -w finance "查一下差旅报销审批编号" < /dev/null
+  cli/any prompt -w finance "What is the travel authorization code?" < /dev/null
 ```
 
 <details>
@@ -427,7 +440,8 @@ The full list of residual risks is in the [threat model](docs/architecture/threa
 | `env/` | Isolated environment: VM, dev container, app orchestration, and command scripts |
 | `services/mock-llm/`, `services/mock-mcp/` | Mock model endpoint and mock ticketing system |
 | `tests/e2e/` | End-to-end tests and the access-control regression matrix |
-| `demo/` | Demo documents, seeding scripts, and fault injection scripts |
+| `demo/` | Bilingual (`zh` / `en`) demo documents, 33-policy enterprise corpus (`abc-v1` / `abc-v1-en`), seeding scripts, and fault injection |
+| `deploy/cloud-demo/` | Cloud live-demo bootstrap, Cloudflare Tunnel template, golden volume snapshot, and daily `04:00 UTC` auto-reset `systemd` timer |
 | `cli/` | Build script and wrapper for the official CLI |
 | `scripts/` | Patch export and verification |
 | `docs/` | Plans, architecture, verification records, contribution record, and lessons learned |
@@ -446,6 +460,7 @@ The full list of residual risks is in the [threat model](docs/architecture/threa
 | [Acceptance report](docs/validation/acceptance-report.md) | Test mapping and run results for the acceptance scenarios and the access-control regression matrix |
 | [Contribution record](docs/contributions.md) | Reuse list, changes per unit, scope of the upstream patch, follow-up work |
 | [Environment isolation & live setup](docs/operations/environments.md) | `dev`/`test`/`live` 3-stack isolation, guardrails, Claude & self-hosted endpoints |
+| [Cloud live-demo deployment](docs/operations/cloud-demo-azure-cloudflare.md) | Azure VM + Cloudflare Tunnel + daily golden-snapshot reset + hard-capped API key |
 | [Implementation plan](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | Requirements, key technical decisions, and 17 implementation units |
 | [Lessons learned](docs/solutions/) | Records of solved problems, organized by category |
 
@@ -525,9 +540,11 @@ The project is currently maintained by the author alone, and Issues and pull req
 [matrix]: docs/validation/acceptance-report.md#附录-a-权限回归矩阵
 
 <!-- UI screenshots -->
-[shot-sources]: docs/validation/ui/u16-6-alice-sources-pages.png "Citations with page numbers"
-[shot-viewer]: docs/validation/ui/u16-7-alice-viewer-page2.png "Locating the source text"
-[shot-indexing]: docs/validation/ui/u16-1-admin-replace-retrying.png "Indexing progress"
-[shot-approval]: docs/validation/ui/u16-8-alice-tool-confirm.png "Write approval"
-[shot-logs]: docs/validation/ui/u16-10-alice-call-logs.png "Call log"
-[shot-cross-dept]: docs/validation/ui/u16-11-bob-cross-dept-question.png "Cross-department question"
+[shot-picker]: docs/validation/ui/en/en-model-picker.png "Multi-provider model allowlist"
+[shot-stats]: docs/validation/ui/en/en-model-stats.png "Model observability and TTFT quantiles"
+[shot-sources]: docs/validation/ui/en/en-sources-pages.png "Citations with page numbers"
+[shot-viewer]: docs/validation/ui/en/en-viewer-page2.png "Locating the source text"
+[shot-indexing]: docs/validation/ui/en/en-replace-retrying.png "Zero-downtime re-indexing progress"
+[shot-approval]: docs/validation/ui/en/en-tool-confirm.png "Human-in-the-loop write approval"
+[shot-logs]: docs/validation/ui/en/en-call-logs.png "Redacted per-employee call log"
+[shot-cross-dept]: docs/validation/ui/en/en-cross-dept.png "Pre-retrieval cross-department isolation"
