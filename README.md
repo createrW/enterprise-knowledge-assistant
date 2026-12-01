@@ -11,7 +11,7 @@ English · [简体中文](README_CN.md)
 
 [Installation](#installation) · [Demo walkthrough][demo] · [Architecture][architecture] · [Threat model][threat-model] · [Acceptance report][acceptance]
 
-[![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.2.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
+[![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.3.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
 
 </div>
 
@@ -24,11 +24,12 @@ It targets three questions a company has to answer before handing internal docum
 
 | At a glance | Details |
 |---|---|
-| Change size | 283 files changed relative to upstream, 40,712 lines added, 1,719 removed, 9 database migrations |
-| Tests | 3,398 jest tests pass (64 test files added by this project, the rest from upstream); all 146 end-to-end tests pass |
+| Change size | 291 files changed relative to upstream, 43,331 lines added, 1,741 removed, 9 database migrations |
+| Tests | 3,406 jest tests pass (5 skipped, matching upstream baseline); 152 `node:test` E2E tests pass (148 core + 4 corpus isolation); 7 Playwright browser E2E tests pass |
+| Concurrency & latency | Open-loop SSE `load`/`stress` max sustainable throughput 5 RPS (knee at 10 RPS), 0 cross-dept leaks; k6 10 RPS mixed API p95 = `446.50 ms` (0% err) |
 | Verification | 27-row access-control regression matrix, 19 threats each mapped to tests, recorded in the [acceptance report][acceptance] |
-| Models | Two configurable OpenAI-compatible endpoints; admins set the selectable models per department |
-| Runtime | Every component runs in containers: a dedicated Colima VM locally by default, native docker on CI and Linux; the host exposes only `127.0.0.1:13001` |
+| Models | Supports official Claude API (`claude-sonnet-4-6` / `claude-opus-4-6`) and self-hosted OpenAI-compatible endpoints, plus `/settings/model-stats` TTFT dashboard |
+| Runtime | Isolated `dev` (`13001`), `test` (`13003`), and `live` (`13005`) stacks in containers: dedicated Colima VM locally, native docker on CI and Linux |
 
 ## Contents
 
@@ -61,8 +62,10 @@ In the evidence column, the number after "E2E" is the prefix of a test file unde
 | **Reliable indexing**<br/>A persistent job table plus an in-process worker. Failures retry automatically with backoff and can also be retried manually; work resumes after a service restart | E2E [`30`][e2e-30]; restart recovery script [`restart-recovery.sh`][restart-recovery] |
 | **Consistent updates and deletes**<br/>Records change first, vectors are cleaned afterwards; reads only accept active documents; historical citations become "deleted" | E2E [`31`][e2e-31], [matrix][matrix] 16-18 |
 | **Citations you can locate**<br/>Originals are kept, with page numbers and character offsets recorded; the viewer highlights the cited passage; originals download subject to permissions | E2E [`32`][e2e-32], [`40`][e2e-40] |
-| **Model allowlist**<br/>Both endpoints are connected through configuration only; admins set the selectable models per department, and the server checks every request | E2E [`50`][e2e-50] |
+| **Model allowlist & latency stats**<br/>Supports official Claude Anthropic API and self-hosted OpenAI-compatible endpoints; admins configure per-department allowlists, provider badges, and `/settings/model-stats` TTFT quantiles | E2E [`50`][e2e-50], [`51`][e2e-51]; Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/modelStats.test.js) |
 | **Tools run as the employee**<br/>MCP tools are authorized per department, and calls carry the employee's own credential; write operations require the employee's approval in the web UI and are always rejected from the API and CLI; every call leaves a redacted audit record | E2E [`60`][e2e-60], [`61`][e2e-61], [matrix][matrix] 21-24 |
+| **3-stack isolation & live mode**<br/>Separate containers, volumes, secrets, and ports for `dev` (`13001`), `test` (`13003`), and `live` (`13005`); destructive test scripts reject `live` | [Environment isolation guide](docs/operations/environments.md); `env/bin/verify-isolation` |
+| **Real-browser E2E & load testing**<br/>Playwright suite verifies login isolation, citations, model picker, MCP approvals, indexing, and `/settings/model-stats`; open-loop SSE + k6 measures p50/p95/p99 and 0 leaks | [`tests/browser/`](tests/browser/); [`perf/`](perf/) & [load report](perf/reports/20261201T185315Z-load/report.md) |
 
 ## System overview
 
@@ -353,19 +356,39 @@ The results below come from local runs. GitHub Actions now runs lint, unit tests
 
 | Layer | Tool | Scale | What it shows |
 |---|---|---|---|
-| Unit and integration | jest | 3,398 pass, with 64 test files added by this project; 5 skipped, same as the upstream baseline | Logic for middleware, the model layer, chunking and offsets, consistency, access decisions, and tool authorization and auditing |
-| End-to-end | `node:test`, zero dependencies | 146 pass, plus the restart recovery, lease conflict, and backup/restore scripts | Real HTTP, SSE, WebSocket, and official CLI behavior |
+| Unit and integration | jest | 3,406 pass (167 suites pass, 1 skipped); 5 skipped, matching upstream baseline | Logic for middleware, the model layer, chunking and offsets, consistency, access decisions, model stats & timeouts, and tool authorization/auditing |
+| End-to-end | `node:test`, zero dependencies | 152 pass (148 core incl. Anthropic provider + 4 `abc-v1` corpus isolation), plus restart recovery, lease conflict, and backup/restore scripts | Real HTTP, SSE, WebSocket, and official CLI behavior plus multi-dept corpus isolation |
 | Access-control regression matrix | End-to-end test `90` | 27 rows, plus 5 acceptance scenarios | The expected result for every entry point and every unauthorized attempt |
-| UI runtime verification | Browser automation with screenshots | 64 screenshots | UI states and accessibility details for indexing progress, citation locating, approval cards, call logs, and more |
+| Browser E2E & UI verification | Playwright Chromium + screenshots | 7 Playwright tests pass; 70 screenshots total (including 6 `v3-*.png` captures) | Login isolation, streaming citations, model picker, approval cards, indexing, and `/settings/model-stats` |
+| Concurrency & SSE load tests | `perf/sse-bench.mjs` + `grafana/k6` | `load` (1–20 RPS + k6 10 RPS) and `stress` (knee at 10 RPS + k6 20 RPS) | Open-loop SSE TTFT/E2E percentiles, 0 leaks, 429 burst limiting, and SQLite busy retries |
 | Patch verification | `scripts/verify-patches.sh` | Two patches | The exported patches apply to a clean upstream copy and the tests pass |
 
+### Performance and load testing
+
+Benchmarks ran on the isolated `test` stack (4 vCPU / 5,142,581,248 B VM) with controlled mock LLM streaming latency (TTFT 300±50 ms, 20 chunks × 20 ms). See [load report](perf/reports/20261201T185315Z-load/report.md) and [stress report](perf/reports/20261201T184939Z-stress/report.md):
+
+| Benchmark | Load | Succeeded / Errors | Corrected TTFT (p50 / p95 / p99) | E2E / Additional observations |
+|---|---|---|---|---|
+| Zero-latency baseline (SSE) | 5 RPS (50 reqs) | 50 / 50 (0%) | `105.48 / 206.72 / 252.34 ms` | E2E p99 = `266.3 ms`, **0** cross-dept leaks |
+| Load ladder (SSE) | 1 RPS (60 reqs) | 60 / 60 (0%) | `426.34 / 506.57 / 554.13 ms` | Zero backlog |
+| Load ladder (SSE) | 2 RPS (120 reqs) | 120 / 120 (0%) | `434.14 / 511.27 / 720.69 ms` | Zero backlog |
+| Load ladder (SSE, sustainable peak) | 5 RPS (300 reqs) | 300 / 300 (0%) | `434.34 / 731.01 / 833.94 ms` | E2E p95 = `1108.9 ms`, p99 = `1232.35 ms` |
+| Load ladder (SSE) | 10 RPS (600 reqs) | 600 / 600 (0%) | `479.52 / 4867.18 / 6257.08 ms` | Exceeds p99 ≤ 5000 ms SLA; 20 RPS dropped 558/1200 (46.50% err) |
+| Stress probe (SSE) | 10 RPS knee (300 reqs) | 271 / 300 + 29 dropped (9.67% err) | `2712.51 / 8888.35 / 9386.06 ms` | Max sustainable throughput **5 RPS**, **0** leaks |
+| k6 mixed API (10 RPS, 30s) | 300 reqs (get/search/chat) | 300 / 300 (0% err, 0 dropped) | — | `p50=13.09 ms`, `p95=446.50 ms` (`chat_query p95=525.20 ms`); `ckb_db_busy_retries_total` delta 0 |
+| Rate-limit 429 burst | 35 concurrent auth calls | 5 / 35 returned HTTP 429 | — | Includes `Retry-After: 300` header |
+
 ```bash
-# End-to-end: reset the environment, seed, run all tests
-env/bin/e2e
+# Two-phase API/CLI/SSE E2E on test stack
+CKB_STACK=test env/bin/e2e
+# Playwright real-browser E2E on test stack
+CKB_STACK=test env/bin/browser-e2e
+# Open-loop SSE + k6 smoke benchmark
+CKB_STACK=test env/bin/perf --profile smoke
 # Unit and integration tests
-env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
-# Patch verification: freeze the hash of patch 0001, check all.patch matches the source tree, apply all.patch to clean upstream and run jest
-scripts/verify-patches.sh
+CKB_STACK=test env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
+# Patch verification
+CKB_STACK=test scripts/verify-patches.sh
 # Shell script checks
 scripts/lint-shell.sh
 ```
@@ -422,6 +445,7 @@ The full list of residual risks is in the [threat model](docs/architecture/threa
 | [Testing approach](docs/testing.md) | Test layers; the difference between engineering tests and model quality evaluation |
 | [Acceptance report](docs/validation/acceptance-report.md) | Test mapping and run results for the acceptance scenarios and the access-control regression matrix |
 | [Contribution record](docs/contributions.md) | Reuse list, changes per unit, scope of the upstream patch, follow-up work |
+| [Environment isolation & live setup](docs/operations/environments.md) | `dev`/`test`/`live` 3-stack isolation, guardrails, Claude & self-hosted endpoints |
 | [Implementation plan](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | Requirements, key technical decisions, and 17 implementation units |
 | [Lessons learned](docs/solutions/) | Records of solved problems, organized by category |
 
@@ -460,7 +484,7 @@ The project is currently maintained by the author alone, and Issues and pull req
 [ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
 
 <!-- Other badges: static badges with fixed text, no dynamic data -->
-[badge-version-en]: https://img.shields.io/badge/Version-v0.2.0-2563eb
+[badge-version-en]: https://img.shields.io/badge/Version-v0.3.0-2563eb
 [badge-base-en]: https://img.shields.io/badge/Base-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node-en]: https://img.shields.io/badge/Runtime-Node.js%2024-339933?logo=nodedotjs&logoColor=white
 [badge-db-en]: https://img.shields.io/badge/Database-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
@@ -492,6 +516,7 @@ The project is currently maintained by the author alone, and Issues and pull req
 [e2e-32]: tests/e2e/32-source-locations.test.mjs
 [e2e-40]: tests/e2e/40-citations.test.mjs
 [e2e-50]: tests/e2e/50-models.test.mjs
+[e2e-51]: tests/e2e/51-anthropic-provider.test.mjs
 [e2e-60]: tests/e2e/60-mcp-credentials.test.mjs
 [e2e-61]: tests/e2e/61-mcp-approval-audit.test.mjs
 [e2e-90]: tests/e2e/90-acceptance-matrix.test.mjs

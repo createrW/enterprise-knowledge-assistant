@@ -11,7 +11,7 @@
 
 [安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
 
-[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.2.0][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.3.0][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
 
 </div>
 
@@ -24,11 +24,12 @@
 
 | 一览 | 说明 |
 |---|---|
-| 改动规模 | 相对上游 283 个文件，新增 40,712 行、删除 1,719 行，9 个数据库迁移 |
-| 测试 | jest 3,398 项通过（本项目新增 64 个测试文件，其余来自上游），端到端测试 146 项全部通过 |
+| 改动规模 | 相对上游 291 个文件，新增 43,331 行、删除 1,741 行，9 个数据库迁移 |
+| 测试 | jest 3,406 项通过（5 项跳过，与上游基线相同）；`node:test` 两阶段端到端 152 项（148 + 4）通过；Playwright 真浏览器 E2E 7 项通过 |
+| 并发与延迟 | `load` / `stress` 开环 SSE 压测最大可持续吞吐 5 RPS（10 RPS 触及拐点），跨部门泄漏 0；k6 10 RPS 混合接口 p95 = `446.50 ms`（0% 错误） |
 | 验证 | 27 行权限回归矩阵，19 项威胁逐项对应测试，记录见[验收报告][acceptance] |
-| 模型 | 两个可配置的 OpenAI 兼容端点，管理员为每个部门设置可选的模型 |
-| 运行环境 | 所有组件运行在容器里：本地默认用专属的 Colima 虚拟机，CI 与 Linux 上用原生 docker；主机只开放 `127.0.0.1:13001` |
+| 模型 | 支持 Claude 官方 API（`claude-sonnet-4-6` / `claude-opus-4-6`）与自部署 OpenAI 兼容端点，提供 `/settings/model-stats` TTFT 监控 |
+| 运行环境 | `dev`（13001）/ `test`（13003）/ `live`（13005）三栈完全隔离：本地默认用专属 Colima 虚拟机，CI 与 Linux 上用原生 docker |
 
 ## 目录
 
@@ -61,8 +62,10 @@
 | **可靠的索引**<br/>持久化任务表加进程内 worker。失败自动重试并退避，也可以手动重试；服务重启后继续执行 | 端到端 [`30`][e2e-30]；重启恢复脚本 [`restart-recovery.sh`][restart-recovery] |
 | **更新与删除的一致性**<br/>先改记录，后清向量；读取侧只认活动文档；历史引用变为“已删除” | 端到端 [`31`][e2e-31]，[矩阵][matrix] 16–18 |
 | **可以定位的引用**<br/>保留原件，记录页码与字符偏移；查看器高亮被引用的片段；原件按权限下载 | 端到端 [`32`][e2e-32]、[`40`][e2e-40] |
-| **模型白名单**<br/>两个端点只靠配置接入；管理员为每个部门设置可选的模型，服务端对每次请求做校验 | 端到端 [`50`][e2e-50] |
+| **模型白名单与统计监控**<br/>支持 Claude 官方 Anthropic API 与自部署 OpenAI 兼容端点；管理员为每个部门配置允许模型，前端展示自定义提供方标签与 `/settings/model-stats` TTFT 监控页 | 端到端 [`50`][e2e-50]、[`51`][e2e-51]；Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/modelStats.test.js) |
 | **以员工身份执行工具**<br/>MCP 工具按部门授权，调用时注入员工本人的凭证；写操作须本人在网页中确认，API 与 CLI 一律拒绝；每次调用都有脱敏的审计记录 | 端到端 [`60`][e2e-60]、[`61`][e2e-61]，[矩阵][matrix] 21–24 |
+| **三栈隔离与真实模型接入**<br/>`dev`/`test`/`live` 隔离容器、卷、密钥与端口（13001/13003/13005），破坏性测试脚本禁止操作 `live` 栈 | [环境隔离手册](docs/operations/environments.md)；`env/bin/verify-isolation` |
+| **真浏览器全链路与并发压测**<br/>Playwright 容器覆盖登录隔离、引用高亮、模型切换、MCP 审批、上传索引与统计页；开环 SSE + k6 测得 p50/p95/p99 与 0 泄漏 | [`tests/browser/`](tests/browser/)；[`perf/`](perf/) 与 [load 报告](perf/reports/20261201T185315Z-load/report.md) |
 
 ## 系统总览
 
@@ -353,19 +356,39 @@ flowchart TD
 
 | 层 | 工具 | 规模 | 证明什么 |
 |---|---|---|---|
-| 单元与集成 | jest | 3,398 项通过，本项目新增 64 个测试文件；另有 5 项跳过，与上游基线相同 | 中间件、模型层、切分与偏移、一致性、访问判定、工具授权与审计的逻辑 |
-| 端到端 | `node:test`，零依赖 | 146 项通过，另有重启恢复、租约冲突与备份恢复三个脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为 |
+| 单元与集成 | jest | 3,406 项通过（167 个 suite 通过、1 个跳过），5 项跳过（与上游基线相同） | 中间件、模型层、切分与偏移、一致性、访问判定、模型统计与超时、工具授权与审计的逻辑 |
+| 端到端 | `node:test`，零依赖 | 152 项通过（148 项含 Anthropic 提供方 + 4 项 `abc-v1` 语料隔离），另有重启恢复、租约冲突与备份恢复脚本 | 真实的 HTTP、SSE、WebSocket 与官方 CLI 行为及多部门语料隔离 |
 | 权限回归矩阵 | 端到端测试 `90` | 27 行，加 5 个验收场景 | 每个入口、每种越权尝试的预期结果 |
-| 界面运行验证 | 浏览器自动化加截图 | 64 张 | 索引进度、引用定位、确认卡、调用记录等界面状态与无障碍细节 |
+| 真浏览器 E2E 与界面验证 | Playwright Chromium + 截图 | 7 项通过；累计 70 张截图（含 6 张 `v3-*.png`） | 登录隔离、流式引用高亮、模型切换、确认卡、上传索引与 `/settings/model-stats` 展示 |
+| 并发与 SSE 压测 | `perf/sse-bench.mjs` + `grafana/k6` | `load`（1–20 RPS + k6 10 RPS）与 `stress`（拐点 10 RPS + k6 20 RPS） | 开环 SSE 流式 TTFT/E2E 分位数、0 泄漏、限流 429 与 SQLite busy retry 观测 |
 | 补丁验证 | `scripts/verify-patches.sh` | 两个补丁 | 导出的补丁能应用到纯净的上游副本，并且测试通过 |
 
+### 性能基线与并发压测
+
+压测在 `test` 栈隔离容器内执行（宿主机分配给 Colima VM 的资源上限：4 vCPU、5,142,581,248 B 内存），mock LLM 配置受控流式延迟模型（TTFT 300±50 ms、20 chunk × 20 ms 间隔）。详细数据见 [load 报告](perf/reports/20261201T185315Z-load/report.md) 与 [stress 报告](perf/reports/20261201T184939Z-stress/report.md)：
+
+| 测试项目 | 负载规模 | 成功 / 错误 | 校正后 TTFT（p50 / p95 / p99） | 端到端 / 补充观测 |
+|---|---|---|---|---|
+| 零延迟基线（SSE） | 5 RPS（50 请求） | 50 / 50（0%） | `105.48 / 206.72 / 252.34 ms` | E2E p99 = `266.3 ms`，跨部门泄漏 **0** |
+| Load 阶梯（SSE） | 1 RPS（60 请求） | 60 / 60（0%） | `426.34 / 506.57 / 554.13 ms` | 无队列积压 |
+| Load 阶梯（SSE） | 2 RPS（120 请求） | 120 / 120（0%） | `434.14 / 511.27 / 720.69 ms` | 无队列积压 |
+| Load 阶梯（SSE，可持续峰值） | 5 RPS（300 请求） | 300 / 300（0%） | `434.34 / 731.01 / 833.94 ms` | E2E p95 = `1108.9 ms`，p99 = `1232.35 ms` |
+| Load 阶梯（SSE） | 10 RPS（600 请求） | 600 / 600（0%） | `479.52 / 4867.18 / 6257.08 ms` | 超出 p99 ≤ 5000 ms SLA；20 RPS 丢弃 558/1200（46.50% err） |
+| Stress 探测（SSE） | 10 RPS（300 请求拐点） | 271 / 300，29 dropped（9.67% err） | `2712.51 / 8888.35 / 9386.06 ms` | 最大可持续吞吐 **5 RPS**，泄漏 **0** |
+| k6 混合接口（10 RPS，30s） | 300 请求（get/search/chat） | 300 / 300（0% err，0 dropped） | — | `p50=13.09 ms`，`p95=446.50 ms`（`chat_query p95=525.20 ms`）；`ckb_db_busy_retries_total` 增量 0 |
+| 限流 429 突发探测 | 35 并发认证限流测试 | 5 / 35 返回 HTTP 429 | — | 响应头包含 `Retry-After: 300` |
+
 ```bash
-# 端到端：重置环境、播种，运行全部测试
-env/bin/e2e
+# 端到端（test 栈：重置环境、播种并运行两阶段端到端测试）
+CKB_STACK=test env/bin/e2e
+# 真浏览器 E2E（test 栈）
+CKB_STACK=test env/bin/browser-e2e
+# 开环 SSE + k6 smoke 压测（test 栈）
+CKB_STACK=test env/bin/perf --profile smoke
 # 单元与集成测试
-env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
+CKB_STACK=test env/bin/dx bash -lc 'cd upstream/anything-llm && npx jest --maxWorkers=2'
 # 补丁验证：冻结补丁 0001 的哈希、all.patch 与源码树一致、在纯净上游上应用 all.patch 并运行 jest
-scripts/verify-patches.sh
+CKB_STACK=test scripts/verify-patches.sh
 # shell 脚本检查
 scripts/lint-shell.sh
 ```
@@ -422,6 +445,7 @@ scripts/lint-shell.sh
 | [测试口径](docs/testing.md) | 测试分层；工程测试与模型效果评测的区别 |
 | [验收报告](docs/validation/acceptance-report.md) | 验收场景与权限回归矩阵的测试映射和运行结果 |
 | [贡献记录](docs/contributions.md) | 复用清单、各单元的改动、上游补丁的边界、后续工作 |
+| [环境隔离与接入](docs/operations/environments.md) | `dev`/`test`/`live` 三栈隔离、安全护栏与 Claude / 自部署端点接入步骤 |
 | [实施计划](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | 需求、关键技术决策与 17 个实施单元 |
 | [经验记录](docs/solutions/) | 已解决问题的记录，按类别存放 |
 
@@ -460,7 +484,7 @@ scripts/lint-shell.sh
 [ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
 
 <!-- 其余徽章：文字固定的静态徽章，不读取任何动态数据 -->
-[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.2.0-2563eb
+[badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.3.0-2563eb
 [badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
 [badge-db]: https://img.shields.io/badge/%E6%95%B0%E6%8D%AE%E5%BA%93-SQLite%20%C2%B7%20Prisma-003B57?logo=sqlite&logoColor=white
@@ -492,6 +516,7 @@ scripts/lint-shell.sh
 [e2e-32]: tests/e2e/32-source-locations.test.mjs
 [e2e-40]: tests/e2e/40-citations.test.mjs
 [e2e-50]: tests/e2e/50-models.test.mjs
+[e2e-51]: tests/e2e/51-anthropic-provider.test.mjs
 [e2e-60]: tests/e2e/60-mcp-credentials.test.mjs
 [e2e-61]: tests/e2e/61-mcp-approval-audit.test.mjs
 [e2e-90]: tests/e2e/90-acceptance-matrix.test.mjs
