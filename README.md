@@ -20,7 +20,7 @@ This is an internal knowledge Q&A system built on a pinned version of the open-s
 It targets three questions a company has to answer before handing internal documents to an LLM: who can see what, what an answer is based on, and on whose behalf the model acted. Each one has its own implementation and automated tests.
 
 > [!NOTE]
-> This is an MVP. The demo environment uses the mock model shipped in the repository, so test results are deterministic and reproducible. The project verifies access control, consistency, and protocol behavior. It does not evaluate answer quality. What was left out is listed under [Known limitations](#known-limitations).
+> Automated tests and load benchmarks run against a deterministic mock model (with configurable TTFT and chunk pacing) so every check is reproducible offline; the isolated `live` stack connects to the official Claude Anthropic API and self-hosted OpenAI-compatible endpoints. Verification focuses on access control, state consistency, protocol behavior, and streaming latency rather than subjective answer grading; architectural boundaries are listed under [Known limitations](#known-limitations).
 
 | At a glance | Details |
 |---|---|
@@ -348,7 +348,7 @@ flowchart TD
 
 ### Two model endpoints
 
-Both endpoints are connected through environment variables only, with no changes to provider code: one goes through `generic-openai` and the other through `litellm`. Admins set the selectable models per department; an employee's choice applies only to that request, and the server checks every request against the allowlist and returns 403 for anything not on it. To connect real models, point these two groups of settings at real OpenAI-compatible endpoints; that path has not been verified in this repository.
+Model providers are wired entirely through per-stack environment configuration (`dev`, `test`, and `live`): the `live` stack connects to the official Claude API (`anthropic`: `claude-sonnet-4-6` / `claude-opus-4-6`) and self-hosted OpenAI-compatible endpoints (`generic-openai`), while `dev` and `test` bind to deterministic mock endpoints. Admins configure the selectable model allowlist per department; an employee's selection applies only to that conversation, every request is validated server-side (403 if outside the allowlist), and per-model TTFT and end-to-end percentiles are exposed at `/settings/model-stats`. Setup details are in [Environment isolation & live setup](docs/operations/environments.md).
 
 ## Verification
 
@@ -399,15 +399,15 @@ scripts/lint-shell.sh
 
 ## Known limitations
 
-This is an MVP. The following were not done, or were done only as far as the demo needs:
+The following architectural boundaries and scope trade-offs apply to the current design:
 
-- **Answer quality is not evaluated.** The mock model is used throughout; what is verified is access control, consistency, and protocol behavior.
+- **Open-ended answer quality is not graded in CI.** Automated suites and load tests use deterministic mock models to assert access control, consistency, protocol behavior, and tail latency; live model evaluation methodology is outlined in [docs/testing.md](docs/testing.md).
 - **Permissions are per department.** There are no document-level permissions within a department. Admins can access every department, and the upstream manager role is not bound by department isolation either, so it should not be assigned to employees.
 - **API keys do not expire or rotate.** A leaked key can only be revoked by its owner or an admin.
-- **Single instance.** The indexing worker runs single-threaded in-process, with no horizontal scaling.
-- **TLS for production deployment is not included.** The local demo listens only on the loopback address. Rate limiting and CORS tightening are implemented; see `upstream/anything-llm/server/utils/security/rateLimits.js` and `tests/e2e/16-rate-limit-cors-audit.test.mjs`.
-- **The UI is adapted for desktop only**, and some upstream strings are still in English.
-- **The run scripts target macOS and Colima primarily**; Linux and CI use `CKB_RUNTIME=docker` for native docker. Windows is not verified.
+- **Single-node write lease.** SQLite and the in-process indexing worker enforce a single-instance lease rather than multi-node horizontal scaling.
+- **TLS termination is external.** Container stacks bind strictly to `127.0.0.1` ports by default and expect a reverse proxy or tunnel when exposed externally. Rate limiting and CORS tightening are built in; see `upstream/anything-llm/server/utils/security/rateLimits.js` and `tests/e2e/16-rate-limit-cors-audit.test.mjs`.
+- **Deep admin sub-pages target desktop viewports**, though the primary chat interface and workspace model picker support responsive layouts.
+- **The run scripts target macOS (Colima) and Linux (`CKB_RUNTIME=docker`)**; Windows is not verified.
 
 The full list of residual risks is in the [threat model](docs/architecture/threat-model.md#残余风险与范围之外); follow-up work is in the [contribution record](docs/contributions.md#后续工作).
 
