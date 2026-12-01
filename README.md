@@ -62,7 +62,7 @@ In the evidence column, the number after "E2E" is the prefix of a test file unde
 | **Reliable indexing**<br/>A persistent job table plus an in-process worker. Failures retry automatically with backoff and can also be retried manually; work resumes after a service restart | E2E [`30`][e2e-30]; restart recovery script [`restart-recovery.sh`][restart-recovery] |
 | **Consistent updates and deletes**<br/>Records change first, vectors are cleaned afterwards; reads only accept active documents; historical citations become "deleted" | E2E [`31`][e2e-31], [matrix][matrix] 16-18 |
 | **Citations you can locate**<br/>Originals are kept, with page numbers and character offsets recorded; the viewer highlights the cited passage; originals download subject to permissions | E2E [`32`][e2e-32], [`40`][e2e-40] |
-| **Model allowlist & latency stats**<br/>Supports official Claude Anthropic API and self-hosted OpenAI-compatible endpoints; admins configure per-department allowlists, provider badges, and `/settings/model-stats` TTFT quantiles | E2E [`50`][e2e-50], [`51`][e2e-51]; Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/modelStats.test.js) |
+| **Model allowlist & latency stats**<br/>Supports official Claude Anthropic API and self-hosted OpenAI-compatible endpoints; admins configure per-department allowlists, provider badges, and `/settings/model-stats` TTFT quantiles | E2E [`50`][e2e-50], [`51`][e2e-51]; Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/observability/modelStats.test.js) |
 | **Tools run as the employee**<br/>MCP tools are authorized per department, and calls carry the employee's own credential; write operations require the employee's approval in the web UI and are always rejected from the API and CLI; every call leaves a redacted audit record | E2E [`60`][e2e-60], [`61`][e2e-61], [matrix][matrix] 21-24 |
 | **3-stack isolation & live mode**<br/>Separate containers, volumes, secrets, and ports for `dev` (`13001`), `test` (`13003`), and `live` (`13005`); destructive test scripts reject `live` | [Environment isolation guide](docs/operations/environments.md); `env/bin/verify-isolation` |
 | **Real-browser E2E & load testing**<br/>Playwright suite verifies login isolation, citations, model picker, MCP approvals, indexing, and `/settings/model-stats`; open-loop SSE + k6 measures p50/p95/p99 and 0 leaks | [`tests/browser/`](tests/browser/); [`perf/`](perf/) & [load report](perf/reports/20261201T185315Z-load/report.md) |
@@ -370,13 +370,13 @@ Benchmarks ran on the isolated `test` stack (4 vCPU / 5,142,581,248 B VM) with c
 | Benchmark | Load | Succeeded / Errors | Corrected TTFT (p50 / p95 / p99) | E2E / Additional observations |
 |---|---|---|---|---|
 | Zero-latency baseline (SSE) | 5 RPS (50 reqs) | 50 / 50 (0%) | `105.48 / 206.72 / 252.34 ms` | E2E p99 = `266.3 ms`, **0** cross-dept leaks |
-| Load ladder (SSE) | 1 RPS (60 reqs) | 60 / 60 (0%) | `426.34 / 506.57 / 554.13 ms` | Zero backlog |
-| Load ladder (SSE) | 2 RPS (120 reqs) | 120 / 120 (0%) | `434.14 / 511.27 / 720.69 ms` | Zero backlog |
+| Load ladder (SSE) | 1 RPS (60 reqs) | 60 / 60 (0%) | `426.34 / 506.57 / 554.13 ms` | — |
+| Load ladder (SSE) | 2 RPS (120 reqs) | 120 / 120 (0%) | `434.14 / 511.27 / 720.69 ms` | — |
 | Load ladder (SSE, sustainable peak) | 5 RPS (300 reqs) | 300 / 300 (0%) | `434.34 / 731.01 / 833.94 ms` | E2E p95 = `1108.9 ms`, p99 = `1232.35 ms` |
 | Load ladder (SSE) | 10 RPS (600 reqs) | 600 / 600 (0%) | `479.52 / 4867.18 / 6257.08 ms` | Exceeds p99 ≤ 5000 ms SLA; 20 RPS dropped 558/1200 (46.50% err) |
 | Stress probe (SSE) | 10 RPS knee (300 reqs) | 271 / 300 + 29 dropped (9.67% err) | `2712.51 / 8888.35 / 9386.06 ms` | Max sustainable throughput **5 RPS**, **0** leaks |
 | k6 mixed API (10 RPS, 30s) | 300 reqs (get/search/chat) | 300 / 300 (0% err, 0 dropped) | — | `p50=13.09 ms`, `p95=446.50 ms` (`chat_query p95=525.20 ms`); `ckb_db_busy_retries_total` delta 0 |
-| Rate-limit 429 burst | 35 concurrent auth calls | 5 / 35 returned HTTP 429 | — | Includes `Retry-After: 300` header |
+| Rate-limit 429 burst | 35 sequential requests from one source | 5 / 35 returned HTTP 429 | — | First 429 carried `Retry-After: 300` |
 
 ```bash
 # Two-phase API/CLI/SSE E2E on test stack

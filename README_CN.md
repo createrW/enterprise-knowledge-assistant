@@ -62,7 +62,7 @@
 | **可靠的索引**<br/>持久化任务表加进程内 worker。失败自动重试并退避，也可以手动重试；服务重启后继续执行 | 端到端 [`30`][e2e-30]；重启恢复脚本 [`restart-recovery.sh`][restart-recovery] |
 | **更新与删除的一致性**<br/>先改记录，后清向量；读取侧只认活动文档；历史引用变为“已删除” | 端到端 [`31`][e2e-31]，[矩阵][matrix] 16–18 |
 | **可以定位的引用**<br/>保留原件，记录页码与字符偏移；查看器高亮被引用的片段；原件按权限下载 | 端到端 [`32`][e2e-32]、[`40`][e2e-40] |
-| **模型白名单与统计监控**<br/>支持 Claude 官方 Anthropic API 与自部署 OpenAI 兼容端点；管理员为每个部门配置允许模型，前端展示自定义提供方标签与 `/settings/model-stats` TTFT 监控页 | 端到端 [`50`][e2e-50]、[`51`][e2e-51]；Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/modelStats.test.js) |
+| **模型白名单与统计监控**<br/>支持 Claude 官方 Anthropic API 与自部署 OpenAI 兼容端点；管理员为每个部门配置允许模型，前端展示自定义提供方标签与 `/settings/model-stats` TTFT 监控页 | 端到端 [`50`][e2e-50]、[`51`][e2e-51]；Jest [`modelStats`](upstream/anything-llm/server/__tests__/utils/observability/modelStats.test.js) |
 | **以员工身份执行工具**<br/>MCP 工具按部门授权，调用时注入员工本人的凭证；写操作须本人在网页中确认，API 与 CLI 一律拒绝；每次调用都有脱敏的审计记录 | 端到端 [`60`][e2e-60]、[`61`][e2e-61]，[矩阵][matrix] 21–24 |
 | **三栈隔离与真实模型接入**<br/>`dev`/`test`/`live` 隔离容器、卷、密钥与端口（13001/13003/13005），破坏性测试脚本禁止操作 `live` 栈 | [环境隔离手册](docs/operations/environments.md)；`env/bin/verify-isolation` |
 | **真浏览器全链路与并发压测**<br/>Playwright 容器覆盖登录隔离、引用高亮、模型切换、MCP 审批、上传索引与统计页；开环 SSE + k6 测得 p50/p95/p99 与 0 泄漏 | [`tests/browser/`](tests/browser/)；[`perf/`](perf/) 与 [load 报告](perf/reports/20261201T185315Z-load/report.md) |
@@ -370,13 +370,13 @@ flowchart TD
 | 测试项目 | 负载规模 | 成功 / 错误 | 校正后 TTFT（p50 / p95 / p99） | 端到端 / 补充观测 |
 |---|---|---|---|---|
 | 零延迟基线（SSE） | 5 RPS（50 请求） | 50 / 50（0%） | `105.48 / 206.72 / 252.34 ms` | E2E p99 = `266.3 ms`，跨部门泄漏 **0** |
-| Load 阶梯（SSE） | 1 RPS（60 请求） | 60 / 60（0%） | `426.34 / 506.57 / 554.13 ms` | 无队列积压 |
-| Load 阶梯（SSE） | 2 RPS（120 请求） | 120 / 120（0%） | `434.14 / 511.27 / 720.69 ms` | 无队列积压 |
+| Load 阶梯（SSE） | 1 RPS（60 请求） | 60 / 60（0%） | `426.34 / 506.57 / 554.13 ms` | — |
+| Load 阶梯（SSE） | 2 RPS（120 请求） | 120 / 120（0%） | `434.14 / 511.27 / 720.69 ms` | — |
 | Load 阶梯（SSE，可持续峰值） | 5 RPS（300 请求） | 300 / 300（0%） | `434.34 / 731.01 / 833.94 ms` | E2E p95 = `1108.9 ms`，p99 = `1232.35 ms` |
 | Load 阶梯（SSE） | 10 RPS（600 请求） | 600 / 600（0%） | `479.52 / 4867.18 / 6257.08 ms` | 超出 p99 ≤ 5000 ms SLA；20 RPS 丢弃 558/1200（46.50% err） |
 | Stress 探测（SSE） | 10 RPS（300 请求拐点） | 271 / 300，29 dropped（9.67% err） | `2712.51 / 8888.35 / 9386.06 ms` | 最大可持续吞吐 **5 RPS**，泄漏 **0** |
 | k6 混合接口（10 RPS，30s） | 300 请求（get/search/chat） | 300 / 300（0% err，0 dropped） | — | `p50=13.09 ms`，`p95=446.50 ms`（`chat_query p95=525.20 ms`）；`ckb_db_busy_retries_total` 增量 0 |
-| 限流 429 突发探测 | 35 并发认证限流测试 | 5 / 35 返回 HTTP 429 | — | 响应头包含 `Retry-After: 300` |
+| 限流 429 突发探测 | 单源连续请求 35 次 | 5 / 35 返回 HTTP 429 | — | 首次 429 响应头带 `Retry-After: 300` |
 
 ```bash
 # 端到端（test 栈：重置环境、播种并运行两阶段端到端测试）

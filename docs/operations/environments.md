@@ -14,7 +14,7 @@
 
 ## 安全护栏
 
-- **测试与重置脚本保护**：`env/bin/e2e`、`env/bin/browser-e2e`、`env/bin/perf` 与 `env/bin/app-reset` 默认针对 `test` 栈执行；对 `live` 栈一律直接拒绝（退出码 2）。
+- **测试与重置脚本保护**：`env/bin/e2e`、`env/bin/browser-e2e`、`env/bin/perf` 默认使用 `test` 栈，对 `live` 栈一律直接拒绝（退出码 2）；`env/bin/app-reset` 作用于当前 `CKB_STACK`（默认 `dev`），重置 `live` 栈必须显式传 `--yes-reset-live`。
 - **容器标签校验**：`ckb_verify_container_stack` 在启动与操作容器前检查 Docker 标签 `ckb.stack`，防止串栈操作同名或跨栈容器。
 - **密钥不入库**：`env/stacks/*/*`（除 `*.example` 模板外）已加入 `.gitignore`，运行脚本从不回显密钥内容；`env/stacks/test/` 与 `env/stacks/live/` 目录权限锁定为 `700`。
 
@@ -42,7 +42,7 @@ CKB_STACK=live env/bin/app-init
 CKB_STACK=live env/bin/app-up
 ```
 
-3. 播种结构与企业模拟语料（或按需调用）：
+3. 按需播种结构与企业模拟语料（依赖工作区中已配置可用的嵌入端点）：
 
 ```bash
 CKB_STACK=live env/bin/seed --corpus=abc-v1
