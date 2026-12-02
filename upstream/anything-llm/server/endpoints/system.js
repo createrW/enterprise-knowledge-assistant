@@ -78,7 +78,16 @@ const { SystemPromptVariables } = require("../models/systemPromptVariables");
 const { isReservedCommand } = require("../utils/chats");
 const { AgentSkillWhitelist } = require("../models/agentSkillWhitelist");
 const { Memory } = require("../models/memory");
+const { Workspace } = require("../models/workspace");
 const { dummyHashCompare } = require("../utils/helpers/dummyHashCompare");
+const {
+  DEMO_PERSONAS,
+  isPublicDemoEnabled,
+  findDemoPersona,
+  isEligibleDemoSeedUser,
+  pickTargetWorkspaceSlug,
+  presentDemoPersona,
+} = require("../utils/publicDemo");
 // 登录失败计入指标 ckb_auth_failures_total{kind="login"}（KTD6），原因与审计事件名一致；
 // 同时在响应上做标记，登录限流器只对带标记的请求计数（KTD17：失败也返回 200，不能按状态码判断）
 const recordLoginFailure = (response, reason) => {
@@ -91,6 +100,97 @@ function systemEndpoints(app) {
 
   app.get("/ping", (_, response) => {
     response.status(200).json({ online: true });
+  });
+
+  // 公开在线演示沙箱角色元数据：仅在 CKB_PUBLIC_DEMO=1 且多用户模式下返回可一键体验的普通员工角色；
+  // 默认关闭时固定返回 { enabled: false, personas: [] }，不影响日常开发与生产部署。
+  app.get("/system/public-demo", async (_, response) => {
+    try {
+      if (!isPublicDemoEnabled() || !(await SystemSettings.isMultiUserMode())) {
+        response.status(200).json({ enabled: false, personas: [] });
+        return;
+      }
+      const personas = [];
+      for (const persona of DEMO_PERSONAS) {
+        const user = await User._get({ username: persona.username });
+        if (!isEligibleDemoSeedUser(user)) continue;
+        const workspaces = await Workspace.whereWithUser(user);
+        personas.push(presentDemoPersona(persona, workspaces));
+      }
+      response.status(200).json({
+        enabled: personas.length > 0,
+        personas,
+      });
+    } catch (e) {
+      console.error(e.message, e);
+      response.status(200).json({ enabled: false, personas: [] });
+    }
+  });
+
+  // 公开在线演示沙箱一键角色切换登录：硬性限制为带播种标记的 default 普通角色，绝不签发 admin/manager 会话。
+  app.post("/system/public-demo/login", async (request, response) => {
+    try {
+      if (!isPublicDemoEnabled() || !(await SystemSettings.isMultiUserMode())) {
+        response.status(404).json({
+          valid: false,
+          user: null,
+          token: null,
+          message: "Public demo mode is disabled.",
+        });
+        return;
+      }
+      const { username } = reqBody(request);
+      const persona = findDemoPersona(username);
+      if (!persona) {
+        response.status(403).json({
+          valid: false,
+          user: null,
+          token: null,
+          message: "This account is not available in public demo mode.",
+        });
+        return;
+      }
+      const existingUser = await User._get({ username: persona.username });
+      if (!isEligibleDemoSeedUser(existingUser)) {
+        response.status(403).json({
+          valid: false,
+          user: null,
+          token: null,
+          message: "This account is not available in public demo mode.",
+        });
+        return;
+      }
+
+      const workspaces = await Workspace.whereWithUser(existingUser);
+      const targetWorkspace = pickTargetWorkspaceSlug(workspaces, persona);
+      await EventLogs.logEvent(
+        "public_demo_login",
+        {
+          ip: request.ip || "Unknown IP",
+          username: existingUser.username,
+        },
+        existingUser.id
+      );
+      const sessionToken = makeJWT(
+        { id: existingUser.id, username: existingUser.username },
+        process.env.JWT_EXPIRY
+      );
+      response.status(200).json({
+        valid: true,
+        user: User.filterFields(existingUser),
+        token: sessionToken,
+        targetWorkspace,
+        message: null,
+      });
+    } catch (e) {
+      console.error(e.message, e);
+      response.status(500).json({
+        valid: false,
+        user: null,
+        token: null,
+        message: "Failed to start demo session.",
+      });
+    }
   });
 
   app.get("/migrate", async (_, response) => {

@@ -29,6 +29,7 @@ WorkingDirectory=${REPO_DIR}
 Environment=CKB_RUNTIME=docker
 Environment=CKB_STACK=live
 Environment=CKB_TRUST_PROXY=1
+Environment=CKB_PUBLIC_DEMO=1
 ExecStart=${RESET_SCRIPT} reset
 StandardOutput=journal
 StandardError=journal

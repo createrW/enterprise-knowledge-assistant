@@ -163,6 +163,33 @@ const System = {
         return { valid: false, message: e.message };
       });
   },
+  _publicDemoPromise: null,
+  fetchPublicDemo: async function () {
+    if (!this._publicDemoPromise) {
+      this._publicDemoPromise = fetch(`${API_BASE}/system/public-demo`)
+        .then((res) => (res.ok ? res.json() : { enabled: false, personas: [] }))
+        .catch(() => ({ enabled: false, personas: [] }));
+    }
+    return this._publicDemoPromise;
+  },
+  publicDemoLogin: async function (username) {
+    return await fetch(`${API_BASE}/system/public-demo/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return {
+            valid: false,
+            message: data?.message || "Could not start demo session.",
+          };
+        }
+        return data;
+      })
+      .catch((e) => ({ valid: false, message: e.message }));
+  },
   /**
    * Refreshes the user object from the session.
    * @returns {Promise<{success: boolean, user: Object | null, message: string | null}>}

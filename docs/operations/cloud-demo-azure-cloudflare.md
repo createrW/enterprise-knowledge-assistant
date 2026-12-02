@@ -123,11 +123,12 @@ SELF_HOSTED_API_KEY=""
 SELF_HOSTED_MODEL=""
 ```
 
-初始化并启动 `live` 栈（Linux 云主机需指定 `CKB_RUNTIME=docker`）：
+初始化并启动 `live` 栈（Linux 云主机需指定 `CKB_RUNTIME=docker`；公网简历演示建议开启 `CKB_PUBLIC_DEMO=1` 以启用登录页四角色一键免密体验与站内秒切角色按钮，日常开发或正式生产默认 `0` 完全隐藏）：
 ```bash
 export CKB_RUNTIME=docker
 export CKB_STACK=live
 export CKB_TRUST_PROXY=1
+export CKB_PUBLIC_DEMO=1
 export CKB_MODEL_LABELS='{"generic-openai":"Self-Hosted · OpenAI","anthropic":"Claude Official API"}'
 
 env/bin/app-init

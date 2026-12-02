@@ -755,15 +755,19 @@ index a31ad8b..859105d 100644
                <button
 diff --git a/frontend/src/components/LanguageSwitcher/index.jsx b/frontend/src/components/LanguageSwitcher/index.jsx
 new file mode 100644
-index 0000000..35a78f6
+index 0000000..9e2ae89
 --- /dev/null
 +++ b/frontend/src/components/LanguageSwitcher/index.jsx
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,277 @@
 +import { useEffect, useRef, useState } from "react";
 +import { useLocation } from "react-router-dom";
 +import { useTranslation } from "react-i18next";
-+import { CaretDown, Check, Translate } from "@phosphor-icons/react";
++import { CaretDown, Check, Translate, UsersThree } from "@phosphor-icons/react";
 +import { useLanguageOptions } from "@/hooks/useLanguageOptions";
++import System from "@/models/system";
++import { userFromStorage } from "@/utils/request";
++import { activatePublicDemoSession } from "@/utils/publicDemoSession";
++import showToast from "@/utils/toast";
 +
 +const LANGUAGE_CHOICES = [
 +  { code: "zh", label: "中文 (简体)", short: "中文" },
@@ -771,32 +775,46 @@ index 0000000..35a78f6
 +];
 +
 +/**
-+ * 全局右上角语言切换按钮（Languages）：支持在任意页面一键切换整站中英文界面，
-+ * 并根据当前路由自动避让右上角的用户头像菜单与聊天设置按钮。
++ * 全局右上角工具栏：
++ * 1. Languages 按钮：在任意页面一键切换整站中英文界面；
++ * 2. Switch Role 按钮（仅在 CKB_PUBLIC_DEMO=1 沙箱模式且已登录时显示）：面试官/访客一键秒切不同部门演示角色。
 + */
 +export default function LanguageSwitcher() {
 +  const location = useLocation();
 +  const { i18n } = useTranslation();
 +  const { changeLanguage } = useLanguageOptions();
-+  const [open, setOpen] = useState(false);
-+  const menuRef = useRef(null);
-+  const btnRef = useRef(null);
++  const [langOpen, setLangOpen] = useState(false);
++  const [roleOpen, setRoleOpen] = useState(false);
++  const [switchingUser, setSwitchingUser] = useState(null);
++  const [publicDemo, setPublicDemo] = useState({
++    enabled: false,
++    personas: [],
++  });
++  const containerRef = useRef(null);
 +
 +  useEffect(() => {
-+    if (!open) return;
++    let mounted = true;
++    System.fetchPublicDemo().then((meta) => {
++      if (mounted && meta?.enabled && Array.isArray(meta.personas)) {
++        setPublicDemo(meta);
++      }
++    });
++    return () => {
++      mounted = false;
++    };
++  }, []);
++
++  useEffect(() => {
++    if (!langOpen && !roleOpen) return;
 +    function onPointerDown(e) {
-+      if (
-+        menuRef.current &&
-+        !menuRef.current.contains(e.target) &&
-+        btnRef.current &&
-+        !btnRef.current.contains(e.target)
-+      ) {
-+        setOpen(false);
++      if (containerRef.current && !containerRef.current.contains(e.target)) {
++        setLangOpen(false);
++        setRoleOpen(false);
 +      }
 +    }
 +    document.addEventListener("mousedown", onPointerDown);
 +    return () => document.removeEventListener("mousedown", onPointerDown);
-+  }, [open]);
++  }, [langOpen, roleOpen]);
 +
 +  const path = location.pathname || "/";
 +  if (path.includes("/agent-builder")) return null;
@@ -822,73 +840,199 @@ index 0000000..35a78f6
 +    LANGUAGE_CHOICES.find((item) => item.code === activeCode) ||
 +    LANGUAGE_CHOICES[1];
 +
++  const currentUser = userFromStorage();
++  const showRoleSwitcher =
++    !isAuthFreePage &&
++    publicDemo.enabled &&
++    Array.isArray(publicDemo.personas) &&
++    publicDemo.personas.length > 0;
++  const activePersona = publicDemo.personas.find(
++    (p) => p.username === currentUser?.username
++  );
++
 +  function selectLanguage(code) {
 +    changeLanguage(code);
-+    setOpen(false);
++    setLangOpen(false);
++  }
++
++  async function handleRoleSwitch(username) {
++    if (username === currentUser?.username) {
++      setRoleOpen(false);
++      return;
++    }
++    setSwitchingUser(username);
++    const res = await activatePublicDemoSession(username);
++    if (!res.ok) {
++      setSwitchingUser(null);
++      setRoleOpen(false);
++      showToast(res.message, "error", { clear: true });
++    }
 +  }
 +
 +  return (
-+    <div className={`fixed ${positionClass} z-40`}>
-+      <button
-+        ref={btnRef}
-+        type="button"
-+        data-testid="global-language-switcher"
-+        aria-expanded={open}
-+        aria-label="Switch interface language"
-+        onClick={() => setOpen((prev) => !prev)}
-+        className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
-+          open
-+            ? "bg-zinc-700 border-zinc-500 text-white light:bg-white light:border-sky-300 light:text-slate-900"
-+            : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"
-+        }`}
-+      >
-+        <Translate size={15} weight="duotone" className="shrink-0" />
-+        <span className="hidden sm:inline">Languages</span>
-+        <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-white/10 text-zinc-200 light:bg-sky-50 light:text-sky-700">
-+          {activeChoice.short}
-+        </span>
-+        <CaretDown
-+          size={10}
-+          weight="bold"
-+          className={`shrink-0 opacity-75 transition-transform duration-150 ${
-+            open ? "rotate-180" : ""
-+          }`}
-+        />
-+      </button>
++    <div
++      ref={containerRef}
++      className={`fixed ${positionClass} z-40 flex items-center gap-x-2`}
++    >
++      {showRoleSwitcher && (
++        <div className="relative">
++          <button
++            type="button"
++            data-testid="global-demo-role-switcher"
++            aria-expanded={roleOpen}
++            onClick={() => {
++              setRoleOpen((prev) => !prev);
++              setLangOpen(false);
++            }}
++            className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
++              roleOpen
++                ? "bg-zinc-700 border-emerald-400/60 text-white light:bg-white light:border-sky-300 light:text-slate-900"
++                : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"
++            }`}
++          >
++            <UsersThree
++              size={15}
++              weight="duotone"
++              className="text-emerald-400 light:text-sky-600 shrink-0"
++            />
++            <span className="hidden lg:inline">
++              {isZh ? "切换角色" : "Switch Role"}
++            </span>
++            <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 light:bg-sky-50 light:text-sky-700">
++              {activePersona
++                ? `${activePersona.displayName} · ${
++                    isZh ? activePersona.roleZh : activePersona.roleEn
++                  }`
++                : currentUser?.username || "Demo"}
++            </span>
++            <CaretDown
++              size={10}
++              weight="bold"
++              className={`shrink-0 opacity-75 transition-transform duration-150 ${
++                roleOpen ? "rotate-180" : ""
++              }`}
++            />
++          </button>
 +
-+      {open && (
-+        <div
-+          ref={menuRef}
-+          data-testid="global-language-menu"
-+          className="absolute right-0 top-[42px] min-w-[152px] py-1.5 rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-xl overflow-hidden"
-+        >
-+          {LANGUAGE_CHOICES.map((item) => {
-+            const selected = item.code === activeCode;
-+            return (
-+              <button
-+                key={item.code}
-+                type="button"
-+                data-lang-option={item.code}
-+                onClick={() => selectLanguage(item.code)}
-+                className={`w-full px-3 py-2 flex items-center justify-between gap-x-3 text-left text-xs border-none cursor-pointer transition-colors ${
-+                  selected
-+                    ? "bg-zinc-700/70 text-white font-semibold light:bg-sky-50 light:text-sky-700"
-+                    : "bg-transparent text-zinc-200 hover:bg-zinc-700/50 light:text-slate-700 light:hover:bg-slate-50"
-+                }`}
-+              >
-+                <span>{item.label}</span>
-+                {selected && (
-+                  <Check
-+                    size={13}
-+                    weight="bold"
-+                    className="text-emerald-400 light:text-sky-600 shrink-0"
-+                  />
-+                )}
-+              </button>
-+            );
-+          })}
++          {roleOpen && (
++            <div
++              data-testid="global-demo-role-menu"
++              className="absolute right-0 top-[42px] min-w-[236px] py-1.5 rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-xl overflow-hidden"
++            >
++              <p className="px-3 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 light:text-slate-400">
++                {isZh
++                  ? "一键切换部门身份（验证隔离边界）"
++                  : "1-Click Persona Switch (Test RBAC)"}
++              </p>
++              {publicDemo.personas.map((persona) => {
++                const selected = persona.username === currentUser?.username;
++                const busy = switchingUser === persona.username;
++                return (
++                  <button
++                    key={persona.username}
++                    type="button"
++                    disabled={Boolean(switchingUser)}
++                    data-demo-role={persona.username}
++                    onClick={() => handleRoleSwitch(persona.username)}
++                    className={`w-full px-3 py-2 flex items-center justify-between gap-x-3 text-left text-xs border-none cursor-pointer transition-colors disabled:opacity-50 ${
++                      selected
++                        ? "bg-zinc-700/70 text-white light:bg-sky-50 light:text-sky-800"
++                        : "bg-transparent text-zinc-200 hover:bg-zinc-700/50 light:text-slate-700 light:hover:bg-slate-50"
++                    }`}
++                  >
++                    <span className="flex flex-col min-w-0">
++                      <span className="font-semibold truncate">
++                        {persona.displayName} ·{" "}
++                        {isZh ? persona.roleZh : persona.roleEn}
++                      </span>
++                      <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate">
++                        {busy
++                          ? isZh
++                            ? "正在切换工作区..."
++                            : "Switching workspace..."
++                          : isZh
++                            ? persona.scopeZh
++                            : persona.scopeEn}
++                      </span>
++                    </span>
++                    {selected && (
++                      <Check
++                        size={13}
++                        weight="bold"
++                        className="text-emerald-400 light:text-sky-600 shrink-0"
++                      />
++                    )}
++                  </button>
++                );
++              })}
++            </div>
++          )}
 +        </div>
 +      )}
++
++      <div className="relative">
++        <button
++          type="button"
++          data-testid="global-language-switcher"
++          aria-expanded={langOpen}
++          aria-label="Switch interface language"
++          onClick={() => {
++            setLangOpen((prev) => !prev);
++            setRoleOpen(false);
++          }}
++          className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
++            langOpen
++              ? "bg-zinc-700 border-zinc-500 text-white light:bg-white light:border-sky-300 light:text-slate-900"
++              : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"
++          }`}
++        >
++          <Translate size={15} weight="duotone" className="shrink-0" />
++          <span className="hidden sm:inline">Languages</span>
++          <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-white/10 text-zinc-200 light:bg-sky-50 light:text-sky-700">
++            {activeChoice.short}
++          </span>
++          <CaretDown
++            size={10}
++            weight="bold"
++            className={`shrink-0 opacity-75 transition-transform duration-150 ${
++              langOpen ? "rotate-180" : ""
++            }`}
++          />
++        </button>
++
++        {langOpen && (
++          <div
++            data-testid="global-language-menu"
++            className="absolute right-0 top-[42px] min-w-[152px] py-1.5 rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-xl overflow-hidden"
++          >
++            {LANGUAGE_CHOICES.map((item) => {
++              const selected = item.code === activeCode;
++              return (
++                <button
++                  key={item.code}
++                  type="button"
++                  data-lang-option={item.code}
++                  onClick={() => selectLanguage(item.code)}
++                  className={`w-full px-3 py-2 flex items-center justify-between gap-x-3 text-left text-xs border-none cursor-pointer transition-colors ${
++                    selected
++                      ? "bg-zinc-700/70 text-white font-semibold light:bg-sky-50 light:text-sky-700"
++                      : "bg-transparent text-zinc-200 hover:bg-zinc-700/50 light:text-slate-700 light:hover:bg-slate-50"
++                  }`}
++                >
++                  <span>{item.label}</span>
++                  {selected && (
++                    <Check
++                      size={13}
++                      weight="bold"
++                      className="text-emerald-400 light:text-sky-600 shrink-0"
++                    />
++                  )}
++                </button>
++              );
++            })}
++          </div>
++        )}
++      </div>
 +    </div>
 +  );
 +}
@@ -1472,10 +1616,39 @@ index bdc7711..1522768 100644
                    <p className="text-white text-opacity-40 text-sm font-medium">
                      {t("connectors.directory.no_docs")}
 diff --git a/frontend/src/components/Modals/Password/MultiUserAuth.jsx b/frontend/src/components/Modals/Password/MultiUserAuth.jsx
-index e8dd222..d5a58fb 100644
+index e8dd222..290ce5f 100644
 --- a/frontend/src/components/Modals/Password/MultiUserAuth.jsx
 +++ b/frontend/src/components/Modals/Password/MultiUserAuth.jsx
-@@ -196,8 +196,15 @@ export default function MultiUserAuth() {
+@@ -8,7 +8,9 @@ import { useModal } from "@/hooks/useModal";
+ import RecoveryCodeModal from "@/components/Modals/DisplayRecoveryCodeModal";
+ import { useTranslation } from "react-i18next";
+ import { t } from "i18next";
++import { ArrowRight, CaretDown, Lightning } from "@phosphor-icons/react";
+ import PasswordInput from "@/components/lib/PasswordInput";
++import { activatePublicDemoSession } from "@/utils/publicDemoSession";
+ 
+ const RecoveryForm = ({ onSubmit, setShowRecoveryForm }) => {
+   const [username, setUsername] = useState("");
+@@ -172,8 +174,17 @@ const ResetPasswordForm = ({ onSubmit }) => {
+ };
+ 
+ export default function MultiUserAuth() {
+-  const { t } = useTranslation();
++  const { t, i18n } = useTranslation();
++  const isZh = String(i18n.language || "")
++    .toLowerCase()
++    .startsWith("zh");
+   const [loading, setLoading] = useState(false);
++  const [demoLoadingUser, setDemoLoadingUser] = useState(null);
++  const [publicDemo, setPublicDemo] = useState({
++    enabled: false,
++    personas: [],
++  });
++  const [showPasswordLogin, setShowPasswordLogin] = useState(false);
+   const [error, setError] = useState(null);
+   const [recoveryCodes, setRecoveryCodes] = useState([]);
+   const [downloadComplete, setDownloadComplete] = useState(false);
+@@ -196,8 +207,15 @@ export default function MultiUserAuth() {
      const data = {};
      const form = new FormData(e.target);
      for (var [key, value] of form.entries()) data[key] = value;
@@ -1493,7 +1666,7 @@ index e8dd222..d5a58fb 100644
      if (valid && !!token && !!user) {
        setUser(user);
        setToken(token);
-@@ -211,7 +218,12 @@ export default function MultiUserAuth() {
+@@ -211,7 +229,12 @@ export default function MultiUserAuth() {
          window.location = paths.home();
        }
      } else {
@@ -1507,19 +1680,263 @@ index e8dd222..d5a58fb 100644
        setLoading(false);
      }
      setLoading(false);
-@@ -328,7 +340,11 @@ export default function MultiUserAuth() {
-                 autoComplete="off"
-               />
-             </div>
--            {error && <p className="text-red-400 text-sm">Error: {error}</p>}
-+            {error && (
-+              <p className="text-red-400 text-sm max-w-[300px] break-words">
-+                Error: {error}
-+              </p>
-+            )}
+@@ -265,14 +288,35 @@ export default function MultiUserAuth() {
+   }, [downloadComplete, user, token]);
+ 
+   useEffect(() => {
+-    const fetchCustomAppName = async () => {
+-      const { appName } = await System.fetchCustomAppName();
++    const initLoginMeta = async () => {
++      const [{ appName }, demoMeta] = await Promise.all([
++        System.fetchCustomAppName(),
++        System.fetchPublicDemo(),
++      ]);
+       setCustomAppName(appName || "");
++      if (demoMeta?.enabled && Array.isArray(demoMeta.personas)) {
++        setPublicDemo(demoMeta);
++      }
+       setLoading(false);
+     };
+-    fetchCustomAppName();
++    initLoginMeta();
+   }, []);
+ 
++  const handleDemoPersonaLogin = async (username) => {
++    setError(null);
++    setDemoLoadingUser(username);
++    const res = await activatePublicDemoSession(username);
++    if (!res.ok) {
++      setError(res.message);
++      setDemoLoadingUser(null);
++    }
++  };
++
++  const hasPublicDemo =
++    publicDemo.enabled &&
++    Array.isArray(publicDemo.personas) &&
++    publicDemo.personas.length > 0;
++
+   if (showRecoveryForm) {
+     return (
+       <RecoveryForm
+@@ -286,73 +330,159 @@ export default function MultiUserAuth() {
+     return <ResetPasswordForm onSubmit={handleResetSubmit} />;
+   return (
+     <>
+-      <form
+-        onSubmit={handleLogin}
+-        className="flex flex-col justify-center items-center"
+-      >
+-        <div className="flex items-start justify-between pt-7 pb-9">
+-          <div className="flex items-center flex-col gap-y-[18px] max-w-[300px]">
+-            <div className="flex gap-x-1">
+-              <h3 className="text-white light:text-slate-950 text-[38px] leading-[28px] font-medium text-center white-space-nowrap block">
+-                {t("login.multi-user.welcome")}
+-              </h3>
+-            </div>
++      <div className="flex flex-col justify-center items-center w-full max-w-[540px] px-4">
++        <div className="flex items-start justify-between pt-5 pb-6">
++          <div className="flex items-center flex-col gap-y-3 max-w-[440px]">
++            <h3 className="text-white light:text-slate-950 text-[32px] md:text-[36px] leading-[36px] font-semibold text-center">
++              {t("login.multi-user.welcome")}
++            </h3>
+             <p className="text-zinc-400 light:text-zinc-600 text-sm text-center">
+               {t("login.sign-in", { appName: customAppName || "AnythingLLM" })}
+             </p>
            </div>
          </div>
-         <div className="flex items-center px-12 mt-9 space-x-2 w-full flex-col gap-y-6">
+-        <div className="w-full px-12">
+-          <div className="w-full flex flex-col gap-y-3">
+-            <div className="w-full flex flex-col gap-y-2">
+-              <label className="text-zinc-300 light:text-slate-800 text-sm">
+-                {t("login.multi-user.placeholder-username")}
+-              </label>
+-              <input
+-                name="username"
+-                type="text"
+-                className="border-none bg-zinc-800 light:bg-slate-200 text-zinc-200 light:text-zinc-600 text-sm rounded-lg p-2.5 w-[300px] h-[34px] focus:outline-none focus:ring-1 focus:ring-sky-300"
+-                required={true}
+-                autoComplete="off"
+-              />
++
++        {hasPublicDemo && (
++          <div
++            data-testid="public-demo-persona-panel"
++            className="w-full rounded-2xl border border-zinc-800 light:border-slate-200 bg-zinc-900/80 light:bg-white p-4 mb-4 shadow-xl"
++          >
++            <div className="flex items-center justify-between gap-2 mb-3">
++              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 light:text-sky-700">
++                <Lightning size={14} weight="fill" />
++                {isZh
++                  ? "在线沙箱免密体验 · 点击角色直接进入对应部门工作区"
++                  : "Live Sandbox · 1-Click Department Role Login"}
++              </span>
++              <span className="text-[11px] text-zinc-400 light:text-slate-400">
++                {isZh ? "预置权限隔离" : "RBAC Isolated"}
++              </span>
+             </div>
+-            <div className="w-full px-0 flex flex-col gap-y-2">
+-              <label className="text-zinc-300 light:text-slate-800 text-sm">
+-                {t("login.multi-user.placeholder-password")}
+-              </label>
+-              <PasswordInput
+-                name="password"
+-                containerClassName="w-[300px]"
+-                className="border-none bg-zinc-800 light:bg-slate-200 text-zinc-200 light:text-zinc-600 text-sm rounded-lg p-2.5 w-full h-[34px] focus:outline-none focus:ring-1 focus:ring-sky-300"
+-                required={true}
+-                autoComplete="off"
+-              />
++
++            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
++              {publicDemo.personas.map((persona) => {
++                const busy = demoLoadingUser === persona.username;
++                return (
++                  <button
++                    key={persona.username}
++                    type="button"
++                    disabled={Boolean(demoLoadingUser) || loading}
++                    data-testid={`demo-persona-${persona.username}`}
++                    onClick={() => handleDemoPersonaLogin(persona.username)}
++                    className="group flex items-center justify-between gap-2 rounded-xl border border-zinc-700/80 light:border-slate-200 bg-zinc-800/75 hover:bg-zinc-800 hover:border-emerald-400/60 light:bg-slate-50 light:hover:bg-sky-50/70 light:hover:border-sky-300 px-3.5 py-2.5 text-left cursor-pointer transition-all disabled:opacity-50 disabled:cursor-wait"
++                  >
++                    <span className="flex flex-col min-w-0">
++                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white light:text-slate-900">
++                        <span>{persona.displayName}</span>
++                        <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-white/10 text-zinc-300 light:bg-white light:text-slate-600 light:border light:border-slate-200">
++                          {isZh ? persona.roleZh : persona.roleEn}
++                        </span>
++                      </span>
++                      <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate mt-0.5">
++                        {isZh ? persona.scopeZh : persona.scopeEn}
++                      </span>
++                    </span>
++                    <ArrowRight
++                      size={14}
++                      weight="bold"
++                      className={`shrink-0 text-zinc-400 group-hover:text-emerald-400 light:group-hover:text-sky-600 transition-transform ${
++                        busy ? "animate-pulse" : "group-hover:translate-x-0.5"
++                      }`}
++                    />
++                  </button>
++                );
++              })}
+             </div>
+-            {error && <p className="text-red-400 text-sm">Error: {error}</p>}
++
++            <button
++              type="button"
++              onClick={() => setShowPasswordLogin((prev) => !prev)}
++              className="mt-3 pt-2.5 border-t border-zinc-800 light:border-slate-100 w-full flex items-center justify-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 light:text-slate-500 light:hover:text-slate-800 bg-transparent border-x-0 border-b-0 cursor-pointer"
++            >
++              <span>
++                {isZh
++                  ? "管理员或账号密码登录"
++                  : "Administrator / Password Sign-In"}
++              </span>
++              <CaretDown
++                size={12}
++                weight="bold"
++                className={`transition-transform duration-150 ${
++                  showPasswordLogin ? "rotate-180" : ""
++                }`}
++              />
++            </button>
+           </div>
+-        </div>
+-        <div className="flex items-center px-12 mt-9 space-x-2 w-full flex-col gap-y-6">
+-          <button
+-            disabled={loading}
+-            type="submit"
+-            className="text-zinc-950 bg-white hover:bg-zinc-300 light:bg-sky-200 light:text-slate-950 light:hover:bg-sky-300 text-sm font-semibold rounded-lg border-primary-button h-[34px] w-full"
+-          >
+-            {loading
+-              ? t("login.multi-user.validating")
+-              : t("login.multi-user.login")}
+-          </button>
+-          <button
+-            type="button"
+-            className="text-zinc-200 light:text-zinc-600 hover:text-sky-300 light:hover:text-sky-600 hover:underline text-sm flex gap-x-1"
+-            onClick={handleResetPassword}
++        )}
++
++        {(!hasPublicDemo || showPasswordLogin) && (
++          <form
++            onSubmit={handleLogin}
++            className="flex flex-col justify-center items-center w-full"
+           >
+-            {t("login.multi-user.forgot-pass")}?
+-            <b className="font-semibold text-sky-300 light:text-sky-600">
+-              {t("login.multi-user.reset")}
+-            </b>
+-          </button>
+-        </div>
+-      </form>
++            <div className="w-full flex justify-center">
++              <div className="w-[300px] flex flex-col gap-y-3">
++                <div className="w-full flex flex-col gap-y-2">
++                  <label className="text-zinc-300 light:text-slate-800 text-sm">
++                    {t("login.multi-user.placeholder-username")}
++                  </label>
++                  <input
++                    name="username"
++                    type="text"
++                    className="border-none bg-zinc-800 light:bg-slate-200 text-zinc-200 light:text-zinc-600 text-sm rounded-lg p-2.5 w-[300px] h-[34px] focus:outline-none focus:ring-1 focus:ring-sky-300"
++                    required={true}
++                    autoComplete="off"
++                  />
++                </div>
++                <div className="w-full px-0 flex flex-col gap-y-2">
++                  <label className="text-zinc-300 light:text-slate-800 text-sm">
++                    {t("login.multi-user.placeholder-password")}
++                  </label>
++                  <PasswordInput
++                    name="password"
++                    containerClassName="w-[300px]"
++                    className="border-none bg-zinc-800 light:bg-slate-200 text-zinc-200 light:text-zinc-600 text-sm rounded-lg p-2.5 w-full h-[34px] focus:outline-none focus:ring-1 focus:ring-sky-300"
++                    required={true}
++                    autoComplete="off"
++                  />
++                </div>
++                {error && (
++                  <p className="text-red-400 text-sm max-w-[300px] break-words">
++                    Error: {error}
++                  </p>
++                )}
++              </div>
++            </div>
++            <div className="flex items-center mt-7 w-[300px] flex-col gap-y-5">
++              <button
++                disabled={loading}
++                type="submit"
++                className="text-zinc-950 bg-white hover:bg-zinc-300 light:bg-sky-200 light:text-slate-950 light:hover:bg-sky-300 text-sm font-semibold rounded-lg border-primary-button h-[34px] w-full"
++              >
++                {loading
++                  ? t("login.multi-user.validating")
++                  : t("login.multi-user.login")}
++              </button>
++              <button
++                type="button"
++                className="text-zinc-200 light:text-zinc-600 hover:text-sky-300 light:hover:text-sky-600 hover:underline text-sm flex gap-x-1"
++                onClick={handleResetPassword}
++              >
++                {t("login.multi-user.forgot-pass")}?
++                <b className="font-semibold text-sky-300 light:text-sky-600">
++                  {t("login.multi-user.reset")}
++                </b>
++              </button>
++            </div>
++          </form>
++        )}
++
++        {hasPublicDemo && !showPasswordLogin && error && (
++          <p className="text-red-400 text-sm max-w-[360px] text-center mt-2 break-words">
++            Error: {error}
++          </p>
++        )}
++      </div>
+ 
+       <Modal
+         isOpen={isRecoveryCodeModalOpen}
 diff --git a/frontend/src/components/Modals/Password/SingleUserAuth.jsx b/frontend/src/components/Modals/Password/SingleUserAuth.jsx
 index 3af5c8a..374f479 100644
 --- a/frontend/src/components/Modals/Password/SingleUserAuth.jsx
@@ -1568,6 +1985,19 @@ index 3af5c8a..374f479 100644
            </div>
          </div>
          <div className="flex items-center px-12 mt-9 space-x-2 w-full flex-col gap-y-6">
+diff --git a/frontend/src/components/Modals/Password/index.jsx b/frontend/src/components/Modals/Password/index.jsx
+index 4009f39..69cf487 100644
+--- a/frontend/src/components/Modals/Password/index.jsx
++++ b/frontend/src/components/Modals/Password/index.jsx
+@@ -12,7 +12,7 @@ import useLogo from "../../../hooks/useLogo";
+ export default function PasswordModal({ mode = "single" }) {
+   const { loginLogo, isCustomLogo } = useLogo();
+   return (
+-    <div className="fixed inset-0 bg-zinc-950 light:bg-slate-50 flex flex-col items-center justify-center overflow-hidden">
++    <div className="fixed inset-0 bg-zinc-950 light:bg-slate-50 flex flex-col items-center justify-center overflow-y-auto py-6">
+       <img
+         src={loginLogo}
+         alt="Logo"
 diff --git a/frontend/src/components/SettingsSidebar/index.jsx b/frontend/src/components/SettingsSidebar/index.jsx
 index c55af3f..d90bf39 100644
 --- a/frontend/src/components/SettingsSidebar/index.jsx
@@ -18196,7 +18626,7 @@ index 0000000..87903c3
 +
 +export default McpCredentials;
 diff --git a/frontend/src/models/system.js b/frontend/src/models/system.js
-index 930cfb7..f2078de 100644
+index 930cfb7..1c76432 100644
 --- a/frontend/src/models/system.js
 +++ b/frontend/src/models/system.js
 @@ -139,7 +139,22 @@ const System = {
@@ -18223,7 +18653,41 @@ index 930cfb7..f2078de 100644
          if (!res.ok) throw new Error("Could not validate login.");
          return res.json();
        })
-@@ -565,11 +580,15 @@ const System = {
+@@ -148,6 +163,33 @@ const System = {
+         return { valid: false, message: e.message };
+       });
+   },
++  _publicDemoPromise: null,
++  fetchPublicDemo: async function () {
++    if (!this._publicDemoPromise) {
++      this._publicDemoPromise = fetch(`${API_BASE}/system/public-demo`)
++        .then((res) => (res.ok ? res.json() : { enabled: false, personas: [] }))
++        .catch(() => ({ enabled: false, personas: [] }));
++    }
++    return this._publicDemoPromise;
++  },
++  publicDemoLogin: async function (username) {
++    return await fetch(`${API_BASE}/system/public-demo/login`, {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ username }),
++    })
++      .then(async (res) => {
++        const data = await res.json().catch(() => ({}));
++        if (!res.ok) {
++          return {
++            valid: false,
++            message: data?.message || "Could not start demo session.",
++          };
++        }
++        return data;
++      })
++      .catch((e) => ({ valid: false, message: e.message }));
++  },
+   /**
+    * Refreshes the user object from the session.
+    * @returns {Promise<{success: boolean, user: Object | null, message: string | null}>}
+@@ -565,11 +607,15 @@ const System = {
        headers: baseHeaders(),
        body: JSON.stringify(data),
      })
@@ -21024,6 +21488,45 @@ index d5cc756..c52609a 100644
      privacy: () => {
        return "/settings/privacy";
      },
+diff --git a/frontend/src/utils/publicDemoSession.js b/frontend/src/utils/publicDemoSession.js
+new file mode 100644
+index 0000000..ca5e2a7
+--- /dev/null
++++ b/frontend/src/utils/publicDemoSession.js
+@@ -0,0 +1,33 @@
++import System from "@/models/system";
++import paths from "@/utils/paths";
++import {
++  AUTH_TIMESTAMP,
++  AUTH_TOKEN,
++  AUTH_USER,
++  LAST_VISITED_WORKSPACE,
++  USER_PROMPT_INPUT_MAP,
++} from "@/utils/constants";
++
++/**
++ * 公开演示沙箱（CKB_PUBLIC_DEMO=1）下的一键角色登录与角色切换：
++ * 清理上一角色的本地会话草稿并直接跳转到目标角色的首选部门工作区。
++ */
++export async function activatePublicDemoSession(username) {
++  const result = await System.publicDemoLogin(username);
++  if (!result?.valid || !result.token || !result.user) {
++    return {
++      ok: false,
++      message: result?.message || "Could not switch demo role.",
++    };
++  }
++  window.localStorage.setItem(AUTH_USER, JSON.stringify(result.user));
++  window.localStorage.setItem(AUTH_TOKEN, result.token);
++  window.localStorage.setItem(AUTH_TIMESTAMP, String(Number(new Date())));
++  window.localStorage.removeItem(LAST_VISITED_WORKSPACE);
++  window.localStorage.removeItem(USER_PROMPT_INPUT_MAP);
++  const destination = result.targetWorkspace
++    ? paths.workspace.chat(result.targetWorkspace)
++    : paths.home();
++  window.location.replace(destination);
++  return { ok: true };
++}
 diff --git a/frontend/src/utils/types.js b/frontend/src/utils/types.js
 index b4199b5..5c1a2ba 100644
 --- a/frontend/src/utils/types.js
@@ -36104,6 +36607,99 @@ index 0000000..dc8d484
 +    }
 +  }, 60_000);
 +});
+diff --git a/server/__tests__/utils/publicDemo.test.js b/server/__tests__/utils/publicDemo.test.js
+new file mode 100644
+index 0000000..b9eb2ba
+--- /dev/null
++++ b/server/__tests__/utils/publicDemo.test.js
+@@ -0,0 +1,87 @@
++const {
++  SEED_BIO_PREFIX,
++  DEMO_PERSONAS,
++  isPublicDemoEnabled,
++  findDemoPersona,
++  isEligibleDemoSeedUser,
++  pickTargetWorkspaceSlug,
++  presentDemoPersona,
++} = require("../../utils/publicDemo");
++
++describe("publicDemo security & feature-flag invariants", () => {
++  test("defaults to disabled unless CKB_PUBLIC_DEMO is explicitly 1 or true", () => {
++    expect(isPublicDemoEnabled({})).toBe(false);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "" })).toBe(false);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "0" })).toBe(false);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "false" })).toBe(false);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "yes" })).toBe(false);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "1" })).toBe(true);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: "true" })).toBe(true);
++    expect(isPublicDemoEnabled({ CKB_PUBLIC_DEMO: " TRUE " })).toBe(true);
++  });
++
++  test("only allowlists the four non-admin seeded employee personas", () => {
++    expect(DEMO_PERSONAS.map((p) => p.username)).toEqual([
++      "alice",
++      "bob",
++      "carol",
++      "dave",
++    ]);
++    expect(findDemoPersona("alice")?.username).toBe("alice");
++    expect(findDemoPersona(" BOB ")?.username).toBe("bob");
++    expect(findDemoPersona("admin")).toBeNull();
++    expect(findDemoPersona("manager")).toBeNull();
++    expect(findDemoPersona("constructor")).toBeNull();
++    expect(findDemoPersona(null)).toBeNull();
++  });
++
++  test("strictly rejects admin, manager, suspended, or non-seed users", () => {
++    const validSeedUser = {
++      id: 2,
++      username: "alice",
++      role: "default",
++      suspended: 0,
++      bio: `${SEED_BIO_PREFIX} 演示账号`,
++    };
++    expect(isEligibleDemoSeedUser(validSeedUser)).toBe(true);
++    expect(isEligibleDemoSeedUser({ ...validSeedUser, role: "admin" })).toBe(
++      false
++    );
++    expect(isEligibleDemoSeedUser({ ...validSeedUser, role: "manager" })).toBe(
++      false
++    );
++    expect(isEligibleDemoSeedUser({ ...validSeedUser, suspended: 1 })).toBe(
++      false
++    );
++    expect(
++      isEligibleDemoSeedUser({ ...validSeedUser, bio: "Real employee" })
++    ).toBe(false);
++    expect(isEligibleDemoSeedUser({ ...validSeedUser, bio: null })).toBe(false);
++    expect(isEligibleDemoSeedUser(null)).toBe(false);
++  });
++
++  test("selects preferred department workspace slug and formats persona metadata", () => {
++    const alice = findDemoPersona("alice");
++    expect(
++      pickTargetWorkspaceSlug(
++        [{ slug: "abc-all" }, { slug: "rd" }],
++        alice
++      )
++    ).toBe("rd");
++    expect(pickTargetWorkspaceSlug([{ slug: "custom-ws" }], alice)).toBe(
++      "custom-ws"
++    );
++    expect(pickTargetWorkspaceSlug([], alice)).toBeNull();
++
++    const summary = presentDemoPersona(alice, [
++      { slug: "rd" },
++      { slug: "abc-rnd" },
++    ]);
++    expect(summary).toMatchObject({
++      username: "alice",
++      displayName: "Alice",
++      workspaceCount: 2,
++      targetWorkspace: "rd",
++    });
++  });
++});
 diff --git a/server/__tests__/utils/security/accessAudit.test.js b/server/__tests__/utils/security/accessAudit.test.js
 new file mode 100644
 index 0000000..c9fcad8
@@ -41056,7 +41652,7 @@ index a0ff686..dae7f53 100644
      response.flushHeaders();
      await ApiChatHandler.streamChat({
 diff --git a/server/endpoints/system.js b/server/endpoints/system.js
-index eebf4cc..885341c 100644
+index eebf4cc..e2857e9 100644
 --- a/server/endpoints/system.js
 +++ b/server/endpoints/system.js
 @@ -55,6 +55,7 @@ const {
@@ -41067,10 +41663,20 @@ index eebf4cc..885341c 100644
  const { CollectorApi } = require("../utils/collectorApi");
  const {
    recoverAccount,
-@@ -78,6 +79,12 @@ const { isReservedCommand } = require("../utils/chats");
+@@ -77,7 +78,22 @@ const { SystemPromptVariables } = require("../models/systemPromptVariables");
+ const { isReservedCommand } = require("../utils/chats");
  const { AgentSkillWhitelist } = require("../models/agentSkillWhitelist");
  const { Memory } = require("../models/memory");
++const { Workspace } = require("../models/workspace");
  const { dummyHashCompare } = require("../utils/helpers/dummyHashCompare");
++const {
++  DEMO_PERSONAS,
++  isPublicDemoEnabled,
++  findDemoPersona,
++  isEligibleDemoSeedUser,
++  pickTargetWorkspaceSlug,
++  presentDemoPersona,
++} = require("../utils/publicDemo");
 +// 登录失败计入指标 ckb_auth_failures_total{kind="login"}（KTD6），原因与审计事件名一致；
 +// 同时在响应上做标记，登录限流器只对带标记的请求计数（KTD17：失败也返回 200，不能按状态码判断）
 +const recordLoginFailure = (response, reason) => {
@@ -41080,7 +41686,105 @@ index eebf4cc..885341c 100644
  
  function systemEndpoints(app) {
    if (!app) return;
-@@ -208,6 +215,7 @@ function systemEndpoints(app) {
+@@ -86,6 +102,97 @@ function systemEndpoints(app) {
+     response.status(200).json({ online: true });
+   });
+ 
++  // 公开在线演示沙箱角色元数据：仅在 CKB_PUBLIC_DEMO=1 且多用户模式下返回可一键体验的普通员工角色；
++  // 默认关闭时固定返回 { enabled: false, personas: [] }，不影响日常开发与生产部署。
++  app.get("/system/public-demo", async (_, response) => {
++    try {
++      if (!isPublicDemoEnabled() || !(await SystemSettings.isMultiUserMode())) {
++        response.status(200).json({ enabled: false, personas: [] });
++        return;
++      }
++      const personas = [];
++      for (const persona of DEMO_PERSONAS) {
++        const user = await User._get({ username: persona.username });
++        if (!isEligibleDemoSeedUser(user)) continue;
++        const workspaces = await Workspace.whereWithUser(user);
++        personas.push(presentDemoPersona(persona, workspaces));
++      }
++      response.status(200).json({
++        enabled: personas.length > 0,
++        personas,
++      });
++    } catch (e) {
++      console.error(e.message, e);
++      response.status(200).json({ enabled: false, personas: [] });
++    }
++  });
++
++  // 公开在线演示沙箱一键角色切换登录：硬性限制为带播种标记的 default 普通角色，绝不签发 admin/manager 会话。
++  app.post("/system/public-demo/login", async (request, response) => {
++    try {
++      if (!isPublicDemoEnabled() || !(await SystemSettings.isMultiUserMode())) {
++        response.status(404).json({
++          valid: false,
++          user: null,
++          token: null,
++          message: "Public demo mode is disabled.",
++        });
++        return;
++      }
++      const { username } = reqBody(request);
++      const persona = findDemoPersona(username);
++      if (!persona) {
++        response.status(403).json({
++          valid: false,
++          user: null,
++          token: null,
++          message: "This account is not available in public demo mode.",
++        });
++        return;
++      }
++      const existingUser = await User._get({ username: persona.username });
++      if (!isEligibleDemoSeedUser(existingUser)) {
++        response.status(403).json({
++          valid: false,
++          user: null,
++          token: null,
++          message: "This account is not available in public demo mode.",
++        });
++        return;
++      }
++
++      const workspaces = await Workspace.whereWithUser(existingUser);
++      const targetWorkspace = pickTargetWorkspaceSlug(workspaces, persona);
++      await EventLogs.logEvent(
++        "public_demo_login",
++        {
++          ip: request.ip || "Unknown IP",
++          username: existingUser.username,
++        },
++        existingUser.id
++      );
++      const sessionToken = makeJWT(
++        { id: existingUser.id, username: existingUser.username },
++        process.env.JWT_EXPIRY
++      );
++      response.status(200).json({
++        valid: true,
++        user: User.filterFields(existingUser),
++        token: sessionToken,
++        targetWorkspace,
++        message: null,
++      });
++    } catch (e) {
++      console.error(e.message, e);
++      response.status(500).json({
++        valid: false,
++        user: null,
++        token: null,
++        message: "Failed to start demo session.",
++      });
++    }
++  });
++
+   app.get("/migrate", async (_, response) => {
+     response.sendStatus(200);
+   });
+@@ -208,6 +315,7 @@ function systemEndpoints(app) {
  
        if (await SystemSettings.isMultiUserMode()) {
          if (simpleSSOLoginDisabled()) {
@@ -41088,7 +41792,7 @@ index eebf4cc..885341c 100644
            response.status(403).json({
              user: null,
              valid: false,
-@@ -224,6 +232,7 @@ function systemEndpoints(app) {
+@@ -224,6 +332,7 @@ function systemEndpoints(app) {
          if (!existingUser) {
            // Compare anyway so an unknown username takes as long as a wrong password.
            dummyHashCompare(password);
@@ -41096,7 +41800,7 @@ index eebf4cc..885341c 100644
            await EventLogs.logEvent(
              "failed_login_invalid_username",
              {
-@@ -242,6 +251,7 @@ function systemEndpoints(app) {
+@@ -242,6 +351,7 @@ function systemEndpoints(app) {
          }
  
          if (!bcrypt.compareSync(String(password), existingUser.password)) {
@@ -41104,7 +41808,7 @@ index eebf4cc..885341c 100644
            await EventLogs.logEvent(
              "failed_login_invalid_password",
              {
-@@ -260,6 +270,7 @@ function systemEndpoints(app) {
+@@ -260,6 +370,7 @@ function systemEndpoints(app) {
          }
  
          if (existingUser.suspended) {
@@ -41112,7 +41816,7 @@ index eebf4cc..885341c 100644
            await EventLogs.logEvent(
              "failed_login_account_suspended",
              {
-@@ -325,6 +336,7 @@ function systemEndpoints(app) {
+@@ -325,6 +436,7 @@ function systemEndpoints(app) {
              bcrypt.hashSync(process.env.AUTH_TOKEN, 10)
            )
          ) {
@@ -41120,7 +41824,7 @@ index eebf4cc..885341c 100644
            await EventLogs.logEvent("failed_login_invalid_password", {
              ip: request.ip || "Unknown IP",
              multiUserMode: false,
-@@ -366,6 +378,7 @@ function systemEndpoints(app) {
+@@ -366,6 +478,7 @@ function systemEndpoints(app) {
          await TemporaryAuthToken.validate(tempAuthToken);
  
        if (error) {
@@ -41128,7 +41832,7 @@ index eebf4cc..885341c 100644
          await EventLogs.logEvent("failed_login_invalid_temporary_auth_token", {
            ip: request.ip || "Unknown IP",
            multiUserMode: true,
-@@ -414,6 +427,8 @@ function systemEndpoints(app) {
+@@ -414,6 +527,8 @@ function systemEndpoints(app) {
          if (success) {
            response.status(200).json({ success, resetToken });
          } else {
@@ -41137,7 +41841,7 @@ index eebf4cc..885341c 100644
            response.status(400).json({ success, message: error });
          }
        } catch (error) {
-@@ -440,6 +455,8 @@ function systemEndpoints(app) {
+@@ -440,6 +555,8 @@ function systemEndpoints(app) {
          if (success) {
            response.status(200).json({ success, message });
          } else {
@@ -41146,7 +41850,7 @@ index eebf4cc..885341c 100644
            response.status(400).json({ success, message });
          }
        } catch (error) {
-@@ -1071,15 +1088,19 @@ function systemEndpoints(app) {
+@@ -1071,15 +1188,19 @@ function systemEndpoints(app) {
          }
  
          const { name = null } = reqBody(request);
@@ -41169,7 +41873,7 @@ index eebf4cc..885341c 100644
          });
        } catch (error) {
          console.error(error);
-@@ -1103,13 +1124,17 @@ function systemEndpoints(app) {
+@@ -1103,13 +1224,17 @@ function systemEndpoints(app) {
          const { id } = request.params;
          if (!id || isNaN(Number(id))) return response.sendStatus(400).end();
  
@@ -41190,7 +41894,7 @@ index eebf4cc..885341c 100644
        } catch (error) {
          console.error(error);
          response.status(500).end();
-@@ -1152,7 +1177,7 @@ function systemEndpoints(app) {
+@@ -1152,7 +1277,7 @@ function systemEndpoints(app) {
        try {
          const body = reqBody(request);
          const offset = toBoundedInt(body.offset, 0, { min: 0 });
@@ -41199,7 +41903,7 @@ index eebf4cc..885341c 100644
          const logs = await EventLogs.whereWithData({}, limit, offset * limit, {
            id: "desc",
          });
-@@ -1197,7 +1222,7 @@ function systemEndpoints(app) {
+@@ -1197,7 +1322,7 @@ function systemEndpoints(app) {
        try {
          const body = reqBody(request);
          const offset = toBoundedInt(body.offset, 0, { min: 0 });
@@ -55005,6 +55709,113 @@ index 0000000..a7611b8
 +}
 +
 +module.exports = { writeTransaction };
+diff --git a/server/utils/publicDemo/index.js b/server/utils/publicDemo/index.js
+new file mode 100644
+index 0000000..c9f4639
+--- /dev/null
++++ b/server/utils/publicDemo/index.js
+@@ -0,0 +1,101 @@
++const SEED_BIO_PREFIX = "[ckb-demo-seed]";
++
++/**
++ * 公开在线演示沙箱（CKB_PUBLIC_DEMO=1）允许一键体验的普通员工角色清单。
++ * 安全不变量：
++ * 1. 默认完全关闭（CKB_PUBLIC_DEMO 未设为 1/true 时绝不启用，不影响日常开发、测试与正式生产部署）；
++ * 2. 硬编码仅包含普通部门角色（alice/bob/carol/dave），绝不包含 admin/manager；
++ * 3. 数据库记录必须同时满足 role === "default"、未停用、且携带播种标记 [ckb-demo-seed]。
++ */
++const DEMO_PERSONAS = Object.freeze([
++  {
++    username: "alice",
++    displayName: "Alice",
++    roleEn: "R&D Engineer",
++    roleZh: "研发工程师",
++    scopeEn: "R&D · Engineering SOPs",
++    scopeZh: "研发部 · 工程规范库",
++    preferredSlugs: ["rd", "abc-rnd", "abc-all"],
++  },
++  {
++    username: "bob",
++    displayName: "Bob",
++    roleEn: "Finance Analyst",
++    roleZh: "财务专员",
++    scopeEn: "Finance · Expense Policy",
++    scopeZh: "财务部 · 报销预算库",
++    preferredSlugs: ["finance", "abc-all"],
++  },
++  {
++    username: "carol",
++    displayName: "Carol",
++    roleEn: "People & HR",
++    roleZh: "人力行政专员",
++    scopeEn: "HR · Onboarding & Leave",
++    scopeZh: "人力行政库 · 考勤入职",
++    preferredSlugs: ["abc-hr", "abc-all"],
++  },
++  {
++    username: "dave",
++    displayName: "Dave",
++    roleEn: "Security Engineer",
++    roleZh: "安全合规工程师",
++    scopeEn: "SecOps · 4-Tier Data Matrix",
++    scopeZh: "安全合规库 · 数据分级",
++    preferredSlugs: ["abc-sec", "abc-all"],
++  },
++]);
++
++function isPublicDemoEnabled(env = process.env) {
++  const raw = String(env?.CKB_PUBLIC_DEMO || "")
++    .trim()
++    .toLowerCase();
++  return raw === "1" || raw === "true";
++}
++
++function findDemoPersona(username) {
++  if (typeof username !== "string") return null;
++  const clean = username.trim().toLowerCase();
++  return DEMO_PERSONAS.find((p) => p.username === clean) || null;
++}
++
++function isEligibleDemoSeedUser(user) {
++  if (!user || typeof user !== "object") return false;
++  if (user.role !== "default") return false;
++  if (Boolean(user.suspended)) return false;
++  return String(user.bio || "").startsWith(SEED_BIO_PREFIX);
++}
++
++function pickTargetWorkspaceSlug(workspaces = [], persona = null) {
++  if (!Array.isArray(workspaces) || workspaces.length === 0) return null;
++  const bySlug = new Set(
++    workspaces.map((ws) => ws?.slug).filter((s) => typeof s === "string" && s)
++  );
++  for (const candidate of persona?.preferredSlugs || []) {
++    if (bySlug.has(candidate)) return candidate;
++  }
++  return workspaces[0]?.slug || null;
++}
++
++function presentDemoPersona(persona, workspaces = []) {
++  return {
++    username: persona.username,
++    displayName: persona.displayName,
++    roleEn: persona.roleEn,
++    roleZh: persona.roleZh,
++    scopeEn: persona.scopeEn,
++    scopeZh: persona.scopeZh,
++    workspaceCount: Array.isArray(workspaces) ? workspaces.length : 0,
++    targetWorkspace: pickTargetWorkspaceSlug(workspaces, persona),
++  };
++}
++
++module.exports = {
++  SEED_BIO_PREFIX,
++  DEMO_PERSONAS,
++  isPublicDemoEnabled,
++  findDemoPersona,
++  isEligibleDemoSeedUser,
++  pickTargetWorkspaceSlug,
++  presentDemoPersona,
++};
 diff --git a/server/utils/security/accessAudit.js b/server/utils/security/accessAudit.js
 new file mode 100644
 index 0000000..b5ed3de

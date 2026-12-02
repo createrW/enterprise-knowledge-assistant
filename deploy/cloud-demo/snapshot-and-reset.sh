@@ -19,6 +19,7 @@ esac
 export CKB_RUNTIME="${CKB_RUNTIME:-docker}"
 export CKB_STACK=live
 export CKB_TRUST_PROXY="${CKB_TRUST_PROXY:-1}"
+export CKB_PUBLIC_DEMO="${CKB_PUBLIC_DEMO:-1}"
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=env/bin/_ckb_env.sh
@@ -37,12 +38,13 @@ if [ "$ACTION" = "snapshot" ]; then
 
   tmp_archive="${SNAPSHOT_FILE}.tmp.$$"
   docker run --rm \
+    -u "$(id -u):$(id -g)" \
     -v "${CKB_APP_VOLUME}:/vol:ro" \
     -v "${SNAPSHOT_DIR}:/out" \
     "$HELPER_IMAGE" \
     tar -czf "/out/$(basename "$tmp_archive")" -C /vol .
   mv -f "$tmp_archive" "$SNAPSHOT_FILE"
-  chmod 600 "$SNAPSHOT_FILE"
+  chmod 600 "$SNAPSHOT_FILE" || true
 
   echo "[snapshot] 重新启动 ${CKB_APP_CONTAINER}..."
   ckb_app_compose start anythingllm

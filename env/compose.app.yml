@@ -44,6 +44,8 @@ services:
       CKB_MODEL_LABELS: ${CKB_MODEL_LABELS:-}
       # 默认免弹窗自动放行已授权工作区的工具调用（test 栈设为 0 以验证审批回归矩阵）
       CKB_AUTO_APPROVE_TOOLS: ${CKB_AUTO_APPROVE_TOOLS:-1}
+      # 公开在线演示沙箱一键角色切换开关：默认 0（完全关闭，不影响开发/测试/生产）；公网简历沙箱设 CKB_PUBLIC_DEMO=1
+      CKB_PUBLIC_DEMO: ${CKB_PUBLIC_DEMO:-0}
     volumes:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
       - ${CKB_APP_ENV_MOUNT:-./app.env}:/app/server/.env
