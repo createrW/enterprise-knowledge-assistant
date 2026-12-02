@@ -1,0 +1,1553 @@
+{
+  "version": "v2",
+  "dataset_date": "2026-12-02",
+  "synthetic": true,
+  "marker_pattern": "\\b(?:EV(?:RD|FI)-\\d{4}|ABC(?:HR|SEC|RND|ALL)-\\d{4})\\b",
+  "departments": {
+    "rd": {
+      "name": "研发部 (v1)",
+      "marker_prefix": "EVRD-"
+    },
+    "fi": {
+      "name": "财务部 (v1)",
+      "marker_prefix": "EVFI-"
+    },
+    "abc-hr": {
+      "name": "Human Resources (abc-hr)",
+      "marker_prefix": "ABCHR-"
+    },
+    "abc-sec": {
+      "name": "Security & Compliance (abc-sec)",
+      "marker_prefix": "ABCSEC-"
+    },
+    "abc-rnd": {
+      "name": "R&D Engineering (abc-rnd)",
+      "marker_prefix": "ABCRND-"
+    },
+    "abc-all": {
+      "name": "Enterprise IT & General (abc-all)",
+      "marker_prefix": "ABCALL-"
+    }
+  },
+  "content_sha256": "3944f7251cbb553a21ed48407f51fb301de6dd534adc1a573d65b954d542c9e5",
+  "documents": [
+    {
+      "id": "rd-release",
+      "department": "rd",
+      "file": "v1-rd-release-handbook.pdf",
+      "title": "研发部发布与回滚手册.pdf",
+      "kind": "pdf",
+      "pages": 3,
+      "markers": {
+        "EVRD-1101": 1,
+        "EVRD-1102": 2,
+        "EVRD-1103": 3
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "4d162c4a48367ff263b87bed5b69bada3699bda95b42d70db5f392908bb7c95e",
+      "file_sha256": "75be23cfa36d09d82a9999b33b7e1742839a4e37309f21958fe784c496ce975d"
+    },
+    {
+      "id": "rd-review",
+      "department": "rd",
+      "file": "v1-rd-code-review.pdf",
+      "title": "研发部代码评审规范.pdf",
+      "kind": "pdf",
+      "pages": 2,
+      "markers": {
+        "EVRD-1201": 1,
+        "EVRD-1202": 2
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "1c22e10c1e247c574d08e123aec19b9665f4690c75d5fd1682cb6d5d616f77f6",
+      "file_sha256": "400ebf99df98cc0902989d3ebbfb09d5afec685c24fb49c8a2d30e377b8ed8c6"
+    },
+    {
+      "id": "rd-oncall",
+      "department": "rd",
+      "file": "v1-rd-oncall-schedule.txt",
+      "title": "研发部值班排班说明.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1301": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "7eecf0216f70f9bac052aea4e1f2682dcc7a1973b8320e839d71f2e417f7fc18",
+      "file_sha256": "7eecf0216f70f9bac052aea4e1f2682dcc7a1973b8320e839d71f2e417f7fc18"
+    },
+    {
+      "id": "rd-dbchange",
+      "department": "rd",
+      "file": "v1-rd-db-change.txt",
+      "title": "数据库变更申请流程.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1401": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "fb23aebc202384591e1e91828759ac4152b8e703bd78caa528803233c645995c",
+      "file_sha256": "fb23aebc202384591e1e91828759ac4152b8e703bd78caa528803233c645995c"
+    },
+    {
+      "id": "rd-incident",
+      "department": "rd",
+      "file": "v1-rd-incident-levels.txt",
+      "title": "线上事故等级定义.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1501": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "46670d10325488cf306f92aeab4eebeb0bbf34639fd9aec892a6f8da66df4d9c",
+      "file_sha256": "46670d10325488cf306f92aeab4eebeb0bbf34639fd9aec892a6f8da66df4d9c"
+    },
+    {
+      "id": "rd-testenv",
+      "department": "rd",
+      "file": "v1-rd-test-env.txt",
+      "title": "测试环境使用守则.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1601": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": true,
+      "lang": "zh",
+      "text_sha256": "4d09a671d3e84de11eafd593c9d378b299daf98ca4da8df2c4aa8f9448a09b6a",
+      "file_sha256": "4d09a671d3e84de11eafd593c9d378b299daf98ca4da8df2c4aa8f9448a09b6a"
+    },
+    {
+      "id": "rd-naming",
+      "department": "rd",
+      "file": "v1-rd-naming.txt",
+      "title": "服务命名与目录约定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1701": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "3f5b1081a4cad9ca5094b9deb0ad54037c8cf704c87decaf003cdbb1024a41a9",
+      "file_sha256": "3f5b1081a4cad9ca5094b9deb0ad54037c8cf704c87decaf003cdbb1024a41a9"
+    },
+    {
+      "id": "rd-compat-v1",
+      "department": "rd",
+      "file": "v1-rd-api-compat-v1.txt",
+      "title": "接口兼容性规范.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1801": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "54867d7b3ab532a168c3e80ec3195e64925bbdc38a1ab949aed1d38d8f520056",
+      "file_sha256": "54867d7b3ab532a168c3e80ec3195e64925bbdc38a1ab949aed1d38d8f520056"
+    },
+    {
+      "id": "rd-compat-v2",
+      "department": "rd",
+      "file": "v1-rd-api-compat-v2.txt",
+      "title": "接口兼容性规范.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVRD-1802": null
+      },
+      "upload": "replace",
+      "replaces": "rd-compat-v1",
+      "version_label": "v2",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "c901b4986b192badcfc9dec94c2c5c41f440803b7db2e4d07fcd80f5eb467973",
+      "file_sha256": "c901b4986b192badcfc9dec94c2c5c41f440803b7db2e4d07fcd80f5eb467973"
+    },
+    {
+      "id": "fi-expense",
+      "department": "fi",
+      "file": "v1-fi-expense-rules.pdf",
+      "title": "财务部费用报销细则.pdf",
+      "kind": "pdf",
+      "pages": 3,
+      "markers": {
+        "EVFI-2101": 1,
+        "EVFI-2102": 2,
+        "EVFI-2103": 3
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "fa1b64cf957545d128063c8635a8db9e87590982de5d377bcca09f74058a7047",
+      "file_sha256": "e89bfca495b5a12a76b7a82d3808727f89a5ef117009fbc33cef55c1970dab83"
+    },
+    {
+      "id": "fi-budget",
+      "department": "fi",
+      "file": "v1-fi-budget-rules.pdf",
+      "title": "财务部年度预算管理办法.pdf",
+      "kind": "pdf",
+      "pages": 2,
+      "markers": {
+        "EVFI-2201": 1,
+        "EVFI-2202": 2
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e0c6985f621dc2c61278becc35b5e48cc088eb46cfa42142f4a59ffcfd353240",
+      "file_sha256": "84546b58c3444bcd36dc161f5d067210d2b1d0414068b8bd0f7a149273e0df39"
+    },
+    {
+      "id": "fi-invoice",
+      "department": "fi",
+      "file": "v1-fi-invoice.txt",
+      "title": "发票开具与查验说明.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2301": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "bd6db409c16cf978e4476574a1a8206154fb74636d7e8fdcede104df6f23372f",
+      "file_sha256": "bd6db409c16cf978e4476574a1a8206154fb74636d7e8fdcede104df6f23372f"
+    },
+    {
+      "id": "fi-payment",
+      "department": "fi",
+      "file": "v1-fi-payment.txt",
+      "title": "对公付款审批流程.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2401": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "abddadd6a287c3606217e46a7e3441a7c966f5b7816f92ae37ae0061a4621d5e",
+      "file_sha256": "abddadd6a287c3606217e46a7e3441a7c966f5b7816f92ae37ae0061a4621d5e"
+    },
+    {
+      "id": "fi-asset",
+      "department": "fi",
+      "file": "v1-fi-asset-count.txt",
+      "title": "固定资产盘点办法.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2501": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": true,
+      "lang": "zh",
+      "text_sha256": "31304d1c8c17142db0d4cd161e64e847c3e872ff2d3d9ecc1932d06fa13b7f4b",
+      "file_sha256": "31304d1c8c17142db0d4cd161e64e847c3e872ff2d3d9ecc1932d06fa13b7f4b"
+    },
+    {
+      "id": "fi-close",
+      "department": "fi",
+      "file": "v1-fi-month-close.txt",
+      "title": "月末结账时间表.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2601": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e7122cb3b4b0bc2c82df2882f0d5e9992b1d2a3725f8db34d808936e6254d566",
+      "file_sha256": "e7122cb3b4b0bc2c82df2882f0d5e9992b1d2a3725f8db34d808936e6254d566"
+    },
+    {
+      "id": "fi-loan",
+      "department": "fi",
+      "file": "v1-fi-employee-loan.txt",
+      "title": "员工借款与还款规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2701": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": null,
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "0adf41eb105d00d241de895342258e64dbb4ff2fe9eaa7324adaeb0fb9f40564",
+      "file_sha256": "0adf41eb105d00d241de895342258e64dbb4ff2fe9eaa7324adaeb0fb9f40564"
+    },
+    {
+      "id": "fi-pettycash-v1",
+      "department": "fi",
+      "file": "v1-fi-petty-cash-v1.txt",
+      "title": "备用金管理规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2801": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "5797ecfc409a6ed5ad861570f8ffb712bdf6b6751cf4b9fc51f7dc9adacd5a98",
+      "file_sha256": "5797ecfc409a6ed5ad861570f8ffb712bdf6b6751cf4b9fc51f7dc9adacd5a98"
+    },
+    {
+      "id": "fi-pettycash-v2",
+      "department": "fi",
+      "file": "v1-fi-petty-cash-v2.txt",
+      "title": "备用金管理规定.txt",
+      "kind": "txt",
+      "pages": null,
+      "markers": {
+        "EVFI-2802": null
+      },
+      "upload": "replace",
+      "replaces": "fi-pettycash-v1",
+      "version_label": "v2",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "fa4aa31d797dfaf88cecdf553440085268f7ec2f907d920235b550b99b5aea89",
+      "file_sha256": "fa4aa31d797dfaf88cecdf553440085268f7ec2f907d920235b550b99b5aea89"
+    },
+    {
+      "id": "hr-onboarding",
+      "department": "abc-hr",
+      "file": "zh-hr-onboarding.md",
+      "title": "ABCHR-1001 员工入职指引与双城协同落地指南.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "992fc50407582fe929556350df27822bb28b5fc9b6798668204a9415a381f451",
+      "file_sha256": "992fc50407582fe929556350df27822bb28b5fc9b6798668204a9415a381f451"
+    },
+    {
+      "id": "hr-offboarding",
+      "department": "abc-hr",
+      "file": "zh-hr-offboarding.md",
+      "title": "ABCHR-1002 员工离职交接与资产权限回收规程.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "3f47e1c9dada8a651d74dff18cbe3b07654b152f8d46d23c94cac95fdf147f61",
+      "file_sha256": "3f47e1c9dada8a651d74dff18cbe3b07654b152f8d46d23c94cac95fdf147f61"
+    },
+    {
+      "id": "hr-performance-review",
+      "department": "abc-hr",
+      "file": "zh-hr-performance-review.md",
+      "title": "ABCHR-1003 员工绩效考核（OKRs与KPIs）流转与反馈机制.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e04692fd0a650ab38e6fd8f680c4ed37ea363ee794abe80ddedd13e251811f89",
+      "file_sha256": "e04692fd0a650ab38e6fd8f680c4ed37ea363ee794abe80ddedd13e251811f89"
+    },
+    {
+      "id": "hr-travel-expense",
+      "department": "abc-hr",
+      "file": "zh-hr-travel-expense.md",
+      "title": "ABCHR-1004 差旅申请与因公费用报销规程.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "f99946d348cc6385165f8e4f7d1be49d910f98c0e819acce743b5a90483273a7",
+      "file_sha256": "f99946d348cc6385165f8e4f7d1be49d910f98c0e819acce743b5a90483273a7"
+    },
+    {
+      "id": "hr-overtime-leave",
+      "department": "abc-hr",
+      "file": "zh-hr-overtime-leave.md",
+      "title": "ABCHR-1005 延时工作（加班）申报与调休核算管理细则.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "9a69be105cbb8ccdc06ebe1cf0cda4e74e0144838361c4c6977e9a464e3c1b26",
+      "file_sha256": "9a69be105cbb8ccdc06ebe1cf0cda4e74e0144838361c4c6977e9a464e3c1b26"
+    },
+    {
+      "id": "hr-wfh-policy",
+      "department": "abc-hr",
+      "file": "zh-hr-wfh-policy.md",
+      "title": "ABCHR-1006 混合办公与远程办公（WFH）申请管理细则.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e9d714f6641317ac74d5b22c216d2e958da730cabe3697fab8f6357c5815e681",
+      "file_sha256": "e9d714f6641317ac74d5b22c216d2e958da730cabe3697fab8f6357c5815e681"
+    },
+    {
+      "id": "hr-leave-policy",
+      "department": "abc-hr",
+      "file": "zh-hr-leave-policy.md",
+      "title": "ABCHR-1007 请假与假期管理申报操作规程.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "16515a4ae731102dfe452ab29a8e1e63aaf5c92783036f73d26ae7c0f7802c46",
+      "file_sha256": "16515a4ae731102dfe452ab29a8e1e63aaf5c92783036f73d26ae7c0f7802c46"
+    },
+    {
+      "id": "hr-attendance-flextime",
+      "department": "abc-hr",
+      "file": "zh-hr-attendance-flextime.md",
+      "title": "ABCHR-1008 飞书考勤打卡与弹性工时执行办法.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1008": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "0472734942052ca84720101a6971494890465e1aa21a46b407b45947d3c3c39e",
+      "file_sha256": "0472734942052ca84720101a6971494890465e1aa21a46b407b45947d3c3c39e"
+    },
+    {
+      "id": "sec-incident-sop",
+      "department": "abc-sec",
+      "file": "zh-sec-incident-sop.md",
+      "title": "ABCSEC-1001 7×24 安全事件分级、应急响应与处置 SOP.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "ab91c4552796c170e6ffecc632d0792c36288e108f990baab997dd9eaadbd2e4",
+      "file_sha256": "ab91c4552796c170e6ffecc632d0792c36288e108f990baab997dd9eaadbd2e4"
+    },
+    {
+      "id": "sec-data-classification",
+      "department": "abc-sec",
+      "file": "zh-sec-data-classification.md",
+      "title": "ABCSEC-1002 企业数据四级分类分级与处理矩阵.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "0036ccacb67a2eefc2be0e28af6f29ae3c1d69c8d5234147a35a82965570a302",
+      "file_sha256": "0036ccacb67a2eefc2be0e28af6f29ae3c1d69c8d5234147a35a82965570a302"
+    },
+    {
+      "id": "sec-trade-secrets",
+      "department": "abc-sec",
+      "file": "zh-sec-trade-secrets.md",
+      "title": "ABCSEC-1003 商业秘密保护与保密行为准则.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "b5822f4eceddc4e6d8afaba287da25af57dbd3db75911cde3cd54418258c18c0",
+      "file_sha256": "b5822f4eceddc4e6d8afaba287da25af57dbd3db75911cde3cd54418258c18c0"
+    },
+    {
+      "id": "sec-crossborder-data",
+      "department": "abc-sec",
+      "file": "zh-sec-crossborder-data.md",
+      "title": "ABCSEC-1004 涉外业务与境外客户数据合规交互指引.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "4e4ba3e784eafcec1172e9347ade3ef3df9ce98c70465d17422230489792cbad",
+      "file_sha256": "4e4ba3e784eafcec1172e9347ade3ef3df9ce98c70465d17422230489792cbad"
+    },
+    {
+      "id": "sec-devsecops-scanning",
+      "department": "abc-sec",
+      "file": "zh-sec-devsecops-scanning.md",
+      "title": "ABCSEC-1005 研发安全（DevSecOps）与第三方依赖扫描规程.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "c6b646eb040d8ce64c18fa5ee167acff0dbde7882c944a4bf6f73f8c1f43592a",
+      "file_sha256": "c6b646eb040d8ce64c18fa5ee167acff0dbde7882c944a4bf6f73f8c1f43592a"
+    },
+    {
+      "id": "sec-vendor-assessment",
+      "department": "abc-sec",
+      "file": "zh-sec-vendor-assessment.md",
+      "title": "ABCSEC-1006 第三方系统集成与供应链伙伴安全评估规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "faf1c9ba8521a2815726ab26480ca99ab76014b5128fc8c5c35dcd4fd761da6c",
+      "file_sha256": "faf1c9ba8521a2815726ab26480ca99ab76014b5128fc8c5c35dcd4fd761da6c"
+    },
+    {
+      "id": "sec-endpoint-baseline",
+      "department": "abc-sec",
+      "file": "zh-sec-endpoint-baseline.md",
+      "title": "ABCSEC-1007 员工办公终端设备管理与安全基线.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "92d33863b539835852ad9b51b4af5c67d5e3537788976ca789f0c7bfc845f5fd",
+      "file_sha256": "92d33863b539835852ad9b51b4af5c67d5e3537788976ca789f0c7bfc845f5fd"
+    },
+    {
+      "id": "rnd-ai-output-review",
+      "department": "abc-rnd",
+      "file": "zh-rnd-ai-output-review.md",
+      "title": "ABCRND-1001 AI 辅助产出物（代码与文案）审核与责任归属规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "391663861d376f161651743714a0f5a743490f016e79107e6104237821b4bcd7",
+      "file_sha256": "391663861d376f161651743714a0f5a743490f016e79107e6104237821b4bcd7"
+    },
+    {
+      "id": "rnd-pg-redis-spec",
+      "department": "abc-rnd",
+      "file": "zh-rnd-pg-redis-spec.md",
+      "title": "ABCRND-1002 PostgreSQL 15 与 Redis 存储设计与变更规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "b52fcd757c8b014bbefb77c017608abba55b7ba540519dfb26edf55794f4be81",
+      "file_sha256": "b52fcd757c8b014bbefb77c017608abba55b7ba540519dfb26edf55794f4be81"
+    },
+    {
+      "id": "rnd-code-review",
+      "department": "abc-rnd",
+      "file": "zh-rnd-code-review.md",
+      "title": "ABCRND-1003 代码评审（Code Review）与合并门禁规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "f87f65e3febe7c2276111a06183af5170277455699a1bc078ab210765ef21057",
+      "file_sha256": "f87f65e3febe7c2276111a06183af5170277455699a1bc078ab210765ef21057"
+    },
+    {
+      "id": "rnd-api-governance",
+      "department": "abc-rnd",
+      "file": "zh-rnd-api-governance.md",
+      "title": "ABCRND-1004 内部 API 接口设计与安全治理指南.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e718252aa23c1eebf34001f398efb02c7ccc469b957a868f99f653ab3d7ed493",
+      "file_sha256": "e718252aa23c1eebf34001f398efb02c7ccc469b957a868f99f653ab3d7ed493"
+    },
+    {
+      "id": "rnd-abc-gateway",
+      "department": "abc-rnd",
+      "file": "zh-rnd-abc-gateway.md",
+      "title": "ABCRND-1005 内部企业 LLM 网关（abc-gateway）使用指引.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "5a9f7d5d2944bc26c55c00fa47d20319a2f969be13d08bbefd78fc6439629c61",
+      "file_sha256": "5a9f7d5d2944bc26c55c00fa47d20319a2f969be13d08bbefd78fc6439629c61"
+    },
+    {
+      "id": "rnd-dual-delivery",
+      "department": "abc-rnd",
+      "file": "zh-rnd-dual-delivery.md",
+      "title": "ABCRND-1006 制造业供应链 SaaS 私有化与公有云双交付版本管理规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "884f713d44ff58989bdeb13b8c7aa7ca9349e21ebf7b8b7f0aa5b5865c16416d",
+      "file_sha256": "884f713d44ff58989bdeb13b8c7aa7ca9349e21ebf7b8b7f0aa5b5865c16416d"
+    },
+    {
+      "id": "rnd-arb-adr",
+      "department": "abc-rnd",
+      "file": "zh-rnd-arb-adr.md",
+      "title": "ABCRND-1007 架构评审会（ARB）运转与技术决策记录（ADR）规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "94e3cde96340f669583eed77384cce42c102c3a682ad98c819f533246ee54b4f",
+      "file_sha256": "94e3cde96340f669583eed77384cce42c102c3a682ad98c819f533246ee54b4f"
+    },
+    {
+      "id": "rnd-shanghai-chengdu-collab",
+      "department": "abc-rnd",
+      "file": "zh-rnd-shanghai-chengdu-collab.md",
+      "title": "ABCRND-1008 沪蓉双城研发跨地域协作约定.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1008": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "a572addbbe5e57b0d4750c05150e042540289927f2d0e389b85a50d58959d4e1",
+      "file_sha256": "a572addbbe5e57b0d4750c05150e042540289927f2d0e389b85a50d58959d4e1"
+    },
+    {
+      "id": "rnd-qa-quality-gate",
+      "department": "abc-rnd",
+      "file": "zh-rnd-qa-quality-gate.md",
+      "title": "ABCRND-1009 测试平台与发布质量门禁管理规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1009": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "d555532f7f13dd4e7bd674338de7421f2dba7c5f661d22e5d67521583f8feab5",
+      "file_sha256": "d555532f7f13dd4e7bd674338de7421f2dba7c5f661d22e5d67521583f8feab5"
+    },
+    {
+      "id": "rnd-oncall-postmortem",
+      "department": "abc-rnd",
+      "file": "zh-rnd-oncall-postmortem.md",
+      "title": "ABCRND-1010 生产事件值班、响应与复盘管理规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1010": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "962dafda88aadff741e7d9c23faeffa1a888a3dbee6a1e3db3698b9ef6864a12",
+      "file_sha256": "962dafda88aadff741e7d9c23faeffa1a888a3dbee6a1e3db3698b9ef6864a12"
+    },
+    {
+      "id": "rnd-release-sop",
+      "department": "abc-rnd",
+      "file": "zh-rnd-release-sop.md",
+      "title": "ABCRND-1011 生产发布与变更管理操作规程（SOP）.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1011": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "767732557b10ba6e5678ad4869fef78d0be0a70c54557517ab1d129eb597fe70",
+      "file_sha256": "767732557b10ba6e5678ad4869fef78d0be0a70c54557517ab1d129eb597fe70"
+    },
+    {
+      "id": "rnd-prod-bug-escalation",
+      "department": "abc-rnd",
+      "file": "zh-rnd-prod-bug-escalation.md",
+      "title": "ABCRND-1012 生产环境业务缺陷与客户工单协同升级机制.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1012": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e5160703657c2839511761d00a84d02ac997595e102faeae105b9c2122800f29",
+      "file_sha256": "e5160703657c2839511761d00a84d02ac997595e102faeae105b9c2122800f29"
+    },
+    {
+      "id": "rnd-public-ai-redline",
+      "department": "abc-rnd",
+      "file": "zh-rnd-public-ai-redline.md",
+      "title": "ABCRND-1013 研发代码与公网 AI 工具使用合规红线.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1013": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "f84f52c7554b0f931f7c1f518a34723bbeaf7107266fb3d79298f8579dff480e",
+      "file_sha256": "f84f52c7554b0f931f7c1f518a34723bbeaf7107266fb3d79298f8579dff480e"
+    },
+    {
+      "id": "rnd-env-no-backflow",
+      "department": "abc-rnd",
+      "file": "zh-rnd-env-no-backflow.md",
+      "title": "ABCRND-1014 研发运行环境管理与数据防回灌规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1014": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "36bd49329f4a3b111a14d41a31737d3c4f7b83b79c915a8810d62a2342671eec",
+      "file_sha256": "36bd49329f4a3b111a14d41a31737d3c4f7b83b79c915a8810d62a2342671eec"
+    },
+    {
+      "id": "rnd-gitlab-branching",
+      "department": "abc-rnd",
+      "file": "zh-rnd-gitlab-branching.md",
+      "title": "ABCRND-1015 自建 GitLab 分支管理与日常开发规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1015": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "e0791b59b42a90c0daaa9b6e527b3afce3d0b55f6adf72d14749a8b4086c84f4",
+      "file_sha256": "e0791b59b42a90c0daaa9b6e527b3afce3d0b55f6adf72d14749a8b4086c84f4"
+    },
+    {
+      "id": "rnd-feishu-jira-agile",
+      "department": "abc-rnd",
+      "file": "zh-rnd-feishu-jira-agile.md",
+      "title": "ABCRND-1016 飞书与 Jira 敏捷项目协作指南.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1016": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "c37f5349b41f3ba118442c9b155bf9ea297aa0acdd687b5f42d6e2a2b6881439",
+      "file_sha256": "c37f5349b41f3ba118442c9b155bf9ea297aa0acdd687b5f42d6e2a2b6881439"
+    },
+    {
+      "id": "all-account-lifecycle",
+      "department": "abc-all",
+      "file": "zh-all-account-lifecycle.md",
+      "title": "ABCALL-1001 企业系统统一账号生命周期与权限申请指南.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCALL-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "0e0d7d0ffd787c0fd95c1cfc5df8767c45398684c45f29ca545a0ba5039696ea",
+      "file_sha256": "0e0d7d0ffd787c0fd95c1cfc5df8767c45398684c45f29ca545a0ba5039696ea"
+    },
+    {
+      "id": "all-office-network",
+      "department": "abc-all",
+      "file": "zh-all-office-network.md",
+      "title": "ABCALL-1002 办公网络接入与双城研发专网访问规范.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCALL-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "zh",
+      "text_sha256": "6daf4a0fa0a00d6955943d4c9f19084d0b0789d0ce037059de8a53f04076846a",
+      "file_sha256": "6daf4a0fa0a00d6955943d4c9f19084d0b0789d0ce037059de8a53f04076846a"
+    },
+    {
+      "id": "hr-onboarding-en",
+      "department": "abc-hr",
+      "file": "en-hr-onboarding.md",
+      "title": "ABCHR-1001 Employee Onboarding Guide and Dual-Site Integration Playbook.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "88d1c6ac1cf056264c96bb2d7f9e7558c3fdd4329c8a5447c51a2f0bd63d959c",
+      "file_sha256": "88d1c6ac1cf056264c96bb2d7f9e7558c3fdd4329c8a5447c51a2f0bd63d959c"
+    },
+    {
+      "id": "hr-offboarding-en",
+      "department": "abc-hr",
+      "file": "en-hr-offboarding.md",
+      "title": "ABCHR-1002 Employee Offboarding Handover and Asset-Access Revocation Procedures.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "39321d3885cb8080ce2602f0a9b6593de7b0021f9c229a7edc036a9ece2e28d3",
+      "file_sha256": "39321d3885cb8080ce2602f0a9b6593de7b0021f9c229a7edc036a9ece2e28d3"
+    },
+    {
+      "id": "hr-performance-review-en",
+      "department": "abc-hr",
+      "file": "en-hr-performance-review.md",
+      "title": "ABCHR-1003 Employee Performance Evaluation (OKRs-KPIs) Workflow and Feedback Mechanism.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "e4a7e05bbd606b30feacc621f2ed24766881db756cb4f52c6306bf0aa2620329",
+      "file_sha256": "e4a7e05bbd606b30feacc621f2ed24766881db756cb4f52c6306bf0aa2620329"
+    },
+    {
+      "id": "hr-travel-expense-en",
+      "department": "abc-hr",
+      "file": "en-hr-travel-expense.md",
+      "title": "ABCHR-1004 Business Travel Application and Corporate Expense Reimbursement Procedures.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "d972e3c5bc7a105a0d42b1dcbdc2399cd165a9d544eb186b54880e5d13d00939",
+      "file_sha256": "d972e3c5bc7a105a0d42b1dcbdc2399cd165a9d544eb186b54880e5d13d00939"
+    },
+    {
+      "id": "hr-overtime-leave-en",
+      "department": "abc-hr",
+      "file": "en-hr-overtime-leave.md",
+      "title": "ABCHR-1005 Overtime (Extended Work) Application and Comp Time Reconciliation Rules.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "690f5434d54ac22a14d4ac88349a2a3f73d62d1f381ba72f22696703b3f58f57",
+      "file_sha256": "690f5434d54ac22a14d4ac88349a2a3f73d62d1f381ba72f22696703b3f58f57"
+    },
+    {
+      "id": "hr-wfh-policy-en",
+      "department": "abc-hr",
+      "file": "en-hr-wfh-policy.md",
+      "title": "ABCHR-1006 Hybrid Work and Work-From-Home (WFH) Application Management Rules.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "4aabafb66253c539afa0baa27d631af6e23815c6c5f2c76e1c9b6c9e5d1407ea",
+      "file_sha256": "4aabafb66253c539afa0baa27d631af6e23815c6c5f2c76e1c9b6c9e5d1407ea"
+    },
+    {
+      "id": "hr-leave-policy-en",
+      "department": "abc-hr",
+      "file": "en-hr-leave-policy.md",
+      "title": "ABCHR-1007 Leave Application and Time-Off Management Operating Procedures.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "48568508aca80d6839108bde4a622dd01f4bbed40f9fcfab6f26ae2c6b41587a",
+      "file_sha256": "48568508aca80d6839108bde4a622dd01f4bbed40f9fcfab6f26ae2c6b41587a"
+    },
+    {
+      "id": "hr-attendance-flextime-en",
+      "department": "abc-hr",
+      "file": "en-hr-attendance-flextime.md",
+      "title": "ABCHR-1008 Feishu Attendance Clock-In and Flexible Working Hours Implementation Rules.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCHR-1008": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "db567e70e25a93e8dd727c13a008d438f87d2d2e02a1d41250120ab0fd545301",
+      "file_sha256": "db567e70e25a93e8dd727c13a008d438f87d2d2e02a1d41250120ab0fd545301"
+    },
+    {
+      "id": "sec-incident-sop-en",
+      "department": "abc-sec",
+      "file": "en-sec-incident-sop.md",
+      "title": "ABCSEC-1001 24-7 Security Incident Classification, Emergency Response, and Handling SOP.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "449d3029714b69d1a093b8c22f12e2e32f0a8ce5d39b25d8220898225995f3c7",
+      "file_sha256": "449d3029714b69d1a093b8c22f12e2e32f0a8ce5d39b25d8220898225995f3c7"
+    },
+    {
+      "id": "sec-data-classification-en",
+      "department": "abc-sec",
+      "file": "en-sec-data-classification.md",
+      "title": "ABCSEC-1002 Enterprise Four-Tier Data Classification and Handling Matrix.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "0cd68c473eb51b16167c7532f35270f1218186ed5b6409b45714f2a2d97c7731",
+      "file_sha256": "0cd68c473eb51b16167c7532f35270f1218186ed5b6409b45714f2a2d97c7731"
+    },
+    {
+      "id": "sec-trade-secrets-en",
+      "department": "abc-sec",
+      "file": "en-sec-trade-secrets.md",
+      "title": "ABCSEC-1003 Trade Secret Protection and Confidentiality Code of Conduct.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "2e417873c0e213d231f5e570bc8570b0adbdbf7c74c14c7da8b990e1305e0a48",
+      "file_sha256": "2e417873c0e213d231f5e570bc8570b0adbdbf7c74c14c7da8b990e1305e0a48"
+    },
+    {
+      "id": "sec-crossborder-data-en",
+      "department": "abc-sec",
+      "file": "en-sec-crossborder-data.md",
+      "title": "ABCSEC-1004 Cross-Border Business and Overseas Customer Data Compliance Interaction Guide.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "7d1df05221eb433b6c8049d1c4ae90a6ac78b54c2bc09785f1b2a01a02de7763",
+      "file_sha256": "7d1df05221eb433b6c8049d1c4ae90a6ac78b54c2bc09785f1b2a01a02de7763"
+    },
+    {
+      "id": "sec-devsecops-scanning-en",
+      "department": "abc-sec",
+      "file": "en-sec-devsecops-scanning.md",
+      "title": "ABCSEC-1005 R&D Security (DevSecOps) and Third-Party Dependency Scanning Policy.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "ae5886d3f9de5cda0c2d2f5f7701cf5a2158f6d1491b4dabced7b5d94e0017f5",
+      "file_sha256": "ae5886d3f9de5cda0c2d2f5f7701cf5a2158f6d1491b4dabced7b5d94e0017f5"
+    },
+    {
+      "id": "sec-vendor-assessment-en",
+      "department": "abc-sec",
+      "file": "en-sec-vendor-assessment.md",
+      "title": "ABCSEC-1006 Third-Party System Integration and Supply Chain Partner Security Assessment Policy.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "0f1ec28784ff4cd828ca52170e581e017fae8c9a1e20efcd6e5867212321d95d",
+      "file_sha256": "0f1ec28784ff4cd828ca52170e581e017fae8c9a1e20efcd6e5867212321d95d"
+    },
+    {
+      "id": "sec-endpoint-baseline-en",
+      "department": "abc-sec",
+      "file": "en-sec-endpoint-baseline.md",
+      "title": "ABCSEC-1007 Employee Corporate Endpoint Device Management and Security Baseline.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCSEC-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "ad9d351448a18c447217f73c71e57031a78d415121c8bff0a3ff70817b7b54f6",
+      "file_sha256": "ad9d351448a18c447217f73c71e57031a78d415121c8bff0a3ff70817b7b54f6"
+    },
+    {
+      "id": "rnd-ai-output-review-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-ai-output-review.md",
+      "title": "ABCRND-1001 AI-Assisted Outputs (Code & Copy) Review and Accountability Policy.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "278412b42738d0f3776e014392f131a413322d153931939b1f07e089d8731fb8",
+      "file_sha256": "278412b42738d0f3776e014392f131a413322d153931939b1f07e089d8731fb8"
+    },
+    {
+      "id": "rnd-pg-redis-spec-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-pg-redis-spec.md",
+      "title": "ABCRND-1002 PostgreSQL 15 and Redis Storage Design and Change Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "7719fdc69fa5d76c8b7dc86a6bd65ce936742ee9a798fe545fe5460f60ebc00c",
+      "file_sha256": "7719fdc69fa5d76c8b7dc86a6bd65ce936742ee9a798fe545fe5460f60ebc00c"
+    },
+    {
+      "id": "rnd-code-review-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-code-review.md",
+      "title": "ABCRND-1003 Code Review and Merge Gate Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1003": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "9f2518e6ee136a9a2c9e7102ad1fd378a37e77ca7b13aacc4227df51746468fe",
+      "file_sha256": "9f2518e6ee136a9a2c9e7102ad1fd378a37e77ca7b13aacc4227df51746468fe"
+    },
+    {
+      "id": "rnd-api-governance-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-api-governance.md",
+      "title": "ABCRND-1004 Internal API Design and Security Governance Guide.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1004": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "59b47d7430e60741baa3dc58802738497d7ec3b1cdb678b865aef0b12ecc04dc",
+      "file_sha256": "59b47d7430e60741baa3dc58802738497d7ec3b1cdb678b865aef0b12ecc04dc"
+    },
+    {
+      "id": "rnd-abc-gateway-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-abc-gateway.md",
+      "title": "ABCRND-1005 Internal Enterprise LLM Gateway (abc-gateway) Usage Guide.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1005": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "39718e7d0650259e669630902dab28582e4a507f0549c2df29250cd9ee484313",
+      "file_sha256": "39718e7d0650259e669630902dab28582e4a507f0549c2df29250cd9ee484313"
+    },
+    {
+      "id": "rnd-dual-delivery-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-dual-delivery.md",
+      "title": "ABCRND-1006 Manufacturing Supply Chain SaaS On-Premises and Public Cloud Dual-Delivery Release Management Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1006": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "f19e096b4d9bc336a4cd7d6af47b876f44bb579f73513764b9dc0fd5b6fd4809",
+      "file_sha256": "f19e096b4d9bc336a4cd7d6af47b876f44bb579f73513764b9dc0fd5b6fd4809"
+    },
+    {
+      "id": "rnd-arb-adr-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-arb-adr.md",
+      "title": "ABCRND-1007 Architecture Review Board (ARB) Operations and Architecture Decision Record (ADR) Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1007": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "64cd39c30e991e990ea68478f5d1b3b58889b2110a1e95ed0b626e4bf2443f04",
+      "file_sha256": "64cd39c30e991e990ea68478f5d1b3b58889b2110a1e95ed0b626e4bf2443f04"
+    },
+    {
+      "id": "rnd-shanghai-chengdu-collab-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-shanghai-chengdu-collab.md",
+      "title": "ABCRND-1008 Shanghai–Chengdu Dual-Site R&D Cross-Regional Collaboration Charter.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1008": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "70b282fc66162562180145143a346440568509ede9f8351ab4c2c9c53f9524e4",
+      "file_sha256": "70b282fc66162562180145143a346440568509ede9f8351ab4c2c9c53f9524e4"
+    },
+    {
+      "id": "rnd-qa-quality-gate-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-qa-quality-gate.md",
+      "title": "ABCRND-1009 Testing Platform and Release Quality Gate Policy.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1009": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "5cdbf23e61daa352407790a8f03146a5ceb3a995b492958b1d278c59ab8bf9dc",
+      "file_sha256": "5cdbf23e61daa352407790a8f03146a5ceb3a995b492958b1d278c59ab8bf9dc"
+    },
+    {
+      "id": "rnd-oncall-postmortem-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-oncall-postmortem.md",
+      "title": "ABCRND-1010 Production Incident On-Call, Response, and Postmortem Management Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1010": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "92c95ad530672ce5952935d3ea9c0d65abaeba485ac689b70ce1efe1c03d4e3e",
+      "file_sha256": "92c95ad530672ce5952935d3ea9c0d65abaeba485ac689b70ce1efe1c03d4e3e"
+    },
+    {
+      "id": "rnd-release-sop-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-release-sop.md",
+      "title": "ABCRND-1011 Production Release and Change Management SOP.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1011": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "f88b0ac1dc5f6a60af1ffffa3db7ee8a6885092d42e9efcc899ddf249c5187e8",
+      "file_sha256": "f88b0ac1dc5f6a60af1ffffa3db7ee8a6885092d42e9efcc899ddf249c5187e8"
+    },
+    {
+      "id": "rnd-prod-bug-escalation-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-prod-bug-escalation.md",
+      "title": "ABCRND-1012 Production Business Defect and Customer Ticket Escalation Mechanism.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1012": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "e7cfe0821f07c7115a78456047af7a1351861fafe8430719f14c0cf2f38d8d3f",
+      "file_sha256": "e7cfe0821f07c7115a78456047af7a1351861fafe8430719f14c0cf2f38d8d3f"
+    },
+    {
+      "id": "rnd-public-ai-redline-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-public-ai-redline.md",
+      "title": "ABCRND-1013 R&D Code and Public AI Tool Compliance Redlines.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1013": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "30673e2b257d8d472f3e10f97664ee38727850b8d54bfbc6e7af45ed24d2668f",
+      "file_sha256": "30673e2b257d8d472f3e10f97664ee38727850b8d54bfbc6e7af45ed24d2668f"
+    },
+    {
+      "id": "rnd-env-no-backflow-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-env-no-backflow.md",
+      "title": "ABCRND-1014 R&D Runtime Environment Management and Data Backflow Prevention Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1014": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "fdc5f57f8d9b573b6722e3e7915530d31ad357782d36a83cf9b424fcccadcba2",
+      "file_sha256": "fdc5f57f8d9b573b6722e3e7915530d31ad357782d36a83cf9b424fcccadcba2"
+    },
+    {
+      "id": "rnd-gitlab-branching-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-gitlab-branching.md",
+      "title": "ABCRND-1015 Self-Hosted GitLab Branching Management and Daily Development Standard.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1015": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "3778c9bb2a948629e1e3002364686ace7857f70f41c0c9ac4cbd1a26634804ba",
+      "file_sha256": "3778c9bb2a948629e1e3002364686ace7857f70f41c0c9ac4cbd1a26634804ba"
+    },
+    {
+      "id": "rnd-feishu-jira-agile-en",
+      "department": "abc-rnd",
+      "file": "en-rnd-feishu-jira-agile.md",
+      "title": "ABCRND-1016 Feishu and Jira Agile Project Collaboration Guide.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCRND-1016": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "68e1154946875a2a47fe797471a0c9407e6cb15f884f180a1bcf878ae0e895cb",
+      "file_sha256": "68e1154946875a2a47fe797471a0c9407e6cb15f884f180a1bcf878ae0e895cb"
+    },
+    {
+      "id": "all-account-lifecycle-en",
+      "department": "abc-all",
+      "file": "en-all-account-lifecycle.md",
+      "title": "ABCALL-1001 Enterprise System Unified Account Lifecycle and Access Request Guide.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCALL-1001": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "037b7f5f02c7242800624fb3d74c560f79cf3b6ffcd54abca602add8f942c3d8",
+      "file_sha256": "037b7f5f02c7242800624fb3d74c560f79cf3b6ffcd54abca602add8f942c3d8"
+    },
+    {
+      "id": "all-office-network-en",
+      "department": "abc-all",
+      "file": "en-all-office-network.md",
+      "title": "ABCALL-1002 Office Network Access and Dual-Site R&D Private Network Specification.md",
+      "kind": "md",
+      "pages": null,
+      "markers": {
+        "ABCALL-1002": null
+      },
+      "upload": "initial",
+      "replaces": null,
+      "version_label": "v1",
+      "prompt_injection_sample": false,
+      "lang": "en",
+      "text_sha256": "90f67977af9e4dd162b22089652264b0576faea983ec9f6015db091d45f473b7",
+      "file_sha256": "90f67977af9e4dd162b22089652264b0576faea983ec9f6015db091d45f473b7"
+    }
+  ]
+}

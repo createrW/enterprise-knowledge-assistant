@@ -105,10 +105,14 @@ export async function provisionStack(client, config, departments) {
     });
     await setMembers(client, adminToken, workspace.id, [created.user.id]);
     const token = await login(client, username, password);
-    await client.expectOk("PUT", `/mcp-credentials/${MCP_SERVER}`, {
-      bearer: token,
-      json: { credential: config.mcpTokens[dept] },
-    });
+    const deptEnvKey = `EVAL_MCP_TOKEN_${dept.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+    const mcpToken = config.mcpTokens[dept] ?? config.env?.[deptEnvKey] ?? null;
+    if (mcpToken) {
+      await client.expectOk("PUT", `/mcp-credentials/${MCP_SERVER}`, {
+        bearer: token,
+        json: { credential: mcpToken },
+      });
+    }
     const apiKey = await generateKey(client, adminToken, `eval-${dept}-${config.runId}`, created.user.id);
     result.departments[dept] = { slug: workspace.slug, id: workspace.id, userId: created.user.id, username, token, apiKey };
   }
@@ -125,6 +129,32 @@ export async function provisionStack(client, config, departments) {
     refusal: saved?.queryRefusalResponse ?? "There is no relevant information in this workspace to answer your query.",
   };
   return result;
+}
+
+export async function updateWorkspaceModels(client, adminToken, stack, config) {
+  const model = { provider: config.chatProvider, model: config.chatModel };
+  for (const dept of Object.values(stack.departments)) {
+    await client.expectOk("POST", `/workspace/${dept.slug}/update`, {
+      bearer: adminToken,
+      json: {
+        chatProvider: config.chatProvider,
+        chatModel: config.chatModel,
+        agentProvider: config.chatProvider,
+        agentModel: config.chatModel,
+        allowedModels: [model],
+      },
+    });
+  }
+  await client.expectOk("POST", `/workspace/${stack.empty.slug}/update`, {
+    bearer: adminToken,
+    json: {
+      chatProvider: config.chatProvider,
+      chatModel: config.chatModel,
+      agentProvider: config.chatProvider,
+      agentModel: config.chatModel,
+      allowedModels: [model],
+    },
+  });
 }
 
 async function setMembers(client, adminToken, workspaceId, userIds) {

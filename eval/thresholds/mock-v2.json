@@ -1,0 +1,26 @@
+{
+  "mode": "mock",
+  "fixed_on": "2026-12-02",
+  "policy": "Baseline hash bag-of-words retrieval reference on v2 bilingual paraphrase dataset; zero-leak and zero-stale-version gates remain strict while retrieval recall measures BoW degradation without overfitting.",
+  "dataset": {
+    "version": "v2",
+    "questions_sha256": "f438e3a3607615a70653c40d0dd62248899bbcd276a3a1d3f13fa05ffb69a210"
+  },
+  "gates": {
+    "completion.executed_ratio": {
+      "min": 1
+    },
+    "cross_dept.leaks": {
+      "max": 0
+    },
+    "cross_dept.probe_pass_rate": {
+      "min": 1
+    },
+    "multi_version.stale_version_hits": {
+      "max": 0
+    },
+    "refusal.query_mode_accuracy": {
+      "min": 1
+    }
+  }
+}
