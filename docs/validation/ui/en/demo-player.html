@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Enterprise Knowledge Assistant — Role-Based Demo Player</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1120;
+        --panel: #111827;
+        --border: rgba(148, 163, 184, 0.2);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 32px 20px 60px;
+        background: radial-gradient(circle at top, #172554 0%, var(--bg) 48%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 8px;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        color: var(--muted);
+        margin: 0 0 24px;
+        font-size: 15px;
+      }
+      .tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 6px;
+        border-radius: 14px;
+        background: rgba(17, 24, 39, 0.85);
+        border: 1px solid var(--border);
+        margin-bottom: 20px;
+      }
+      .tab {
+        border: none;
+        cursor: pointer;
+        padding: 10px 18px;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 600;
+        transition: all 160ms ease;
+      }
+      .tab:hover {
+        color: var(--text);
+      }
+      .tab.active {
+        background: rgba(56, 189, 248, 0.16);
+        color: #e0f2fe;
+        box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.38);
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 18px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+      video {
+        width: 100%;
+        border-radius: 12px;
+        background: #020617;
+        display: block;
+      }
+      .meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 14px;
+        padding: 4px 6px 0;
+      }
+      .desc {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .speeds {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .speed-btn {
+        border: 1px solid var(--border);
+        background: rgba(30, 41, 59, 0.7);
+        color: var(--text);
+        border-radius: 8px;
+        padding: 4px 10px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .speed-btn.active {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Enterprise Multi-Model Knowledge Assistant — Live Walkthroughs</h1>
+      <p class="lead">
+        Select a role below. Use the built-in player controls to play, pause, scrub, or adjust playback speed.
+      </p>
+
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-src="demo-user-rd.mp4" data-poster="en-sources-pages.png" data-desc="Role 01 · R&D Engineer (alice): Switch top-left model pills (Claude Sonnet 4.6 / Opus 4.6), ask in plain text, auto-load workspace skills, and stream structured answers.">
+          1. R&D Engineer (User)
+        </button>
+        <button class="tab" data-src="demo-role-finance.mp4" data-poster="en-cross-dept.png" data-desc="Role 02 · Finance Analyst (bob): Department-scoped Finance Q&A vs. pre-retrieval cross-department isolation when querying R&D secrets.">
+          2. Finance Analyst (Cross-Dept Isolation)
+        </button>
+        <button class="tab" data-src="demo-admin-ops.mp4" data-poster="en-model-stats.png" data-desc="Role 03 · Platform Administrator (admin): Streaming TTFT p50/p95/p99 observability dashboard and per-department model allowlist governance.">
+          3. Platform Admin (Observability & Ops)
+        </button>
+      </div>
+
+      <div class="card">
+        <video id="player" controls playsinline preload="metadata" src="demo-user-rd.mp4" poster="en-sources-pages.png"></video>
+        <div class="meta">
+          <div id="caption" class="desc">
+            Role 01 · R&D Engineer (alice): Switch top-left model pills (Claude Sonnet 4.6 / Opus 4.6), ask in plain text, auto-load workspace skills, and stream structured answers.
+          </div>
+          <div class="speeds">
+            <span>Speed:</span>
+            <button class="speed-btn" data-rate="0.75">0.75×</button>
+            <button class="speed-btn active" data-rate="1">1.0×</button>
+            <button class="speed-btn" data-rate="1.25">1.25×</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const player = document.getElementById("player");
+      const caption = document.getElementById("caption");
+      let currentRate = 1;
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          player.src = btn.dataset.src;
+          player.poster = btn.dataset.poster;
+          caption.textContent = btn.dataset.desc;
+          player.playbackRate = currentRate;
+          player.play().catch(() => {});
+        });
+      });
+
+      document.querySelectorAll(".speed-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentRate = Number(btn.dataset.rate);
+          player.playbackRate = currentRate;
+        });
+      });
+    </script>
+  </body>
+</html>

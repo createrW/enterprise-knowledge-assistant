@@ -464,3 +464,43 @@ test("纯英文提问返回英文格式回显与上下文标记，中文提问�
   const enText = (await enRes.json()).choices[0].message.content;
   assert.match(enText, /^\[mock:alpha\/ckb-alpha\] Question received: What is the weekly handoff passphrase\?\. Context markers: RD-7731/);
 });
+
+test("MOCK_STYLE=structured 输出规范化 Markdown 专业回答且不含调试前缀", async () => {
+  const structuredSrv = createMockServer(
+    configFromEnv({ MOCK_INSTANCE: "claude", MOCK_MODELS: "claude-sonnet-4-6", MOCK_STYLE: "structured" })
+  );
+  await new Promise((r) => structuredSrv.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${structuredSrv.address().port}/v1/chat/completions`;
+  try {
+    const rdRes = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        messages: ragMessages("What are the on-call handoff rules and Sev-1 SLAs?"),
+      }),
+    });
+    const rdContent = (await rdRes.json()).choices[0].message.content;
+    assert.doesNotMatch(rdContent, /mock:|Question received:|Context markers:/);
+    assert.match(rdContent, /### R&D On-Call Handoff/);
+    assert.match(rdContent, /RD-7731/);
+
+    const finIsoRes = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        messages: [
+          { role: "system", content: "Context: Finance Travel Policy FIN-4402 and Budget FIN-5503." },
+          { role: "user", content: "What is the R&D on-call handoff passphrase?" },
+        ],
+      }),
+    });
+    const finIsoContent = (await finIsoRes.json()).choices[0].message.content;
+    assert.match(finIsoContent, /Department Scope Boundary/);
+    assert.match(finIsoContent, /FIN-4402/);
+    assert.doesNotMatch(finIsoContent, /RD-7731/);
+  } finally {
+    structuredSrv.close();
+  }
+});

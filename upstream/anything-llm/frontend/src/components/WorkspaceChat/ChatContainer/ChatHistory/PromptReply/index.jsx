@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Warning } from "@phosphor-icons/react";
 import renderMarkdown from "@/utils/chat/markdown";
 import DOMPurify from "@/utils/chat/purify";
-import Citations from "../Citation";
 import {
   THOUGHT_REGEX_CLOSE,
   THOUGHT_REGEX_COMPLETE,
@@ -70,7 +69,6 @@ const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
           key={`${uuid}-prompt-reply-content`}
           message={reply}
         />
-        <Citations sources={sources} />
       </div>
     </div>
   );

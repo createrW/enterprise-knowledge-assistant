@@ -21,6 +21,7 @@ services:
       MOCK_INSTANCE: beta
       MOCK_MODELS: ckb-beta
       MOCK_EMBED_MODEL: ckb-embed
+      MOCK_STYLE: ${CKB_MOCK_STYLE:-structured}
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
     init: true
     restart: unless-stopped
@@ -46,6 +47,7 @@ services:
       MOCK_INSTANCE: claude
       MOCK_MODELS: claude-sonnet-4-6,claude-opus-4-6
       MOCK_EMBED_MODEL: ckb-embed
+      MOCK_STYLE: ${CKB_MOCK_STYLE:-structured}
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
     init: true
     restart: unless-stopped

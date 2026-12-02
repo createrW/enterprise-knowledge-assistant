@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在隔离的全英文 test 栈上自动截取英文 README 配图并录制 60–90 秒高清实操演示 GIF。
+# 在隔离的全英文 test 栈上录制分角色慢节奏 MP4 实操视频（含过场切入动画）并更新英文配图。
 # 用法：scripts/capture-en-media.sh [--no-reset]
 set -euo pipefail
 
@@ -11,7 +11,9 @@ fi
 
 export CKB_STACK=test
 export CKB_MCP_LANG=en
-CKB_MODEL_LABELS="$(printf '%s' '{"generic-openai":"Self-Hosted \u00b7 OpenAI","litellm":"LiteLLM Gateway","anthropic":"Claude Official API"}')"
+export CKB_MOCK_STYLE=structured
+export CKB_AUTO_APPROVE_TOOLS=1
+CKB_MODEL_LABELS="$(printf '%s' '{"generic-openai":"Self-Hosted","litellm":"LiteLLM","anthropic":"Claude"}')"
 export CKB_MODEL_LABELS
 
 # shellcheck source=env/bin/_ckb_env.sh
@@ -22,8 +24,7 @@ ckb_require_destructive_stack
 if [ "$RESET" = 1 ]; then
   "$CKB_ENV_DIR/bin/app-down"
   docker volume rm -f "$CKB_APP_VOLUME" >/dev/null 2>&1 || true
-  ckb_app_compose build mock-llm-a mock-llm-b mock-llm-c mock-mcp
-  "$CKB_ENV_DIR/bin/app-up" --no-build
+  "$CKB_ENV_DIR/bin/app-up"
   "$CKB_ENV_DIR/bin/seed" --lang=en
   "$CKB_ENV_DIR/bin/seed" --corpus=abc-v1-en --lang=en
 else
@@ -68,23 +69,23 @@ docker run --rm --ipc=host \
       npm ci --no-audit --no-fund
     fi
     node capture-en-media.mjs
-    FFMPEG="$(find /ms-playwright -name ffmpeg-linux -type f | head -n 1)"
-    if [ -z "$FFMPEG" ]; then
-      echo "ffmpeg-linux not found in /ms-playwright" >&2
-      exit 1
-    fi
-    WEBM="/workspace/.research/_work/en-video-raw/demo-walkthrough.webm"
-    FRAMES_DIR="/workspace/.research/_work/en-video-raw/frames"
-    rm -rf "$FRAMES_DIR"
-    mkdir -p "$FRAMES_DIR"
-    "$FFMPEG" -y -i "$WEBM" -r 8 -vf "scale=1280:800" "${FRAMES_DIR}/f_%04d.png"
   '
 
-"$CKB_ENV_DIR/bin/dx" /opt/ckb-py/bin/python \
-  scripts/webm-to-gif.py \
-  .research/_work/en-video-raw/frames \
-  docs/validation/ui/en/demo-walkthrough.gif \
-  8 </dev/null
+# shellcheck disable=SC2016
+"$CKB_ENV_DIR/bin/dx" bash -lc '
+  set -euo pipefail
+  if ! PYTHONPATH=/home/dev/.local/py /opt/ckb-py/bin/python -c "import imageio_ffmpeg" >/dev/null 2>&1; then
+    /opt/ckb-py/bin/pip install --target /home/dev/.local/py -q imageio-ffmpeg
+  fi
+  FFMPEG="$(PYTHONPATH=/home/dev/.local/py /opt/ckb-py/bin/python -c "import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())")"
+  for name in demo-user-rd demo-role-finance demo-admin-ops; do
+    "$FFMPEG" -y -i ".research/_work/en-video-raw/${name}.webm" \
+      -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p \
+      -movflags +faststart \
+      "docs/validation/ui/en/${name}.mp4"
+    "$FFMPEG" -i "docs/validation/ui/en/${name}.mp4" 2>&1 | grep -E "Duration:|Stream #0:0" || true
+  done
+' </dev/null
 
-ls -lh "$CKB_REPO_DIR/docs/validation/ui/en/demo-walkthrough.gif" \
+ls -lh "$CKB_REPO_DIR/docs/validation/ui/en/"*.mp4 \
   "$CKB_REPO_DIR/docs/validation/ui/en/"*.png

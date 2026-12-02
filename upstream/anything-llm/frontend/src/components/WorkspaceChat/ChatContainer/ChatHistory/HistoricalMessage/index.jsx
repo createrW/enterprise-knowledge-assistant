@@ -2,7 +2,6 @@ import React, { memo, useLayoutEffect, useRef, useState } from "react";
 import { Info, Warning } from "@phosphor-icons/react";
 import Actions from "./Actions";
 import renderMarkdown from "@/utils/chat/markdown";
-import Citations from "../Citation";
 import { v4 } from "uuid";
 import DOMPurify from "@/utils/chat/purify";
 import { EditMessageForm, useEditMessage } from "./Actions/EditMessage";
@@ -40,7 +39,7 @@ const HistoricalMessage = ({
   message,
   role,
   workspace,
-  sources = [],
+  sources: _sources = [],
   attachments = [],
   error = false,
   feedbackScore = null,
@@ -224,7 +223,6 @@ const HistoricalMessage = ({
             />
           </div>
         )}
-        {role === "assistant" && <Citations sources={sources} />}
       </div>
     </div>
   );

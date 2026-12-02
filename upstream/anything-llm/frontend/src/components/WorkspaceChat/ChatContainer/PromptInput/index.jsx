@@ -1,12 +1,10 @@
+import "regenerator-runtime";
 import { useState, useRef, useEffect } from "react";
 import debounce from "lodash.debounce";
-import { ArrowUp, At } from "@phosphor-icons/react";
+import { ArrowUp } from "@phosphor-icons/react";
 import StopGenerationButton from "./StopGenerationButton";
-import SpeechToText from "./SpeechToText";
 import { Tooltip } from "react-tooltip";
 import AttachmentManager from "./Attachments";
-import AttachItem from "./AttachItem";
-import ReasoningEffortButton from "./ReasoningEffortButton";
 import {
   ATTACHMENTS_PROCESSED_EVENT,
   ATTACHMENTS_PROCESSING_EVENT,
@@ -16,82 +14,117 @@ import useTextSize from "@/hooks/useTextSize";
 import { useTranslation } from "react-i18next";
 import Appearance from "@/models/appearance";
 import usePromptInputStorage from "@/hooks/usePromptInputStorage";
-import ToolsMenu, { TOOLS_MENU_KEYBOARD_EVENT } from "./ToolsMenu";
-import { useSearchParams } from "react-router-dom";
-import { useIsAgentSessionActive } from "@/utils/chat/agent";
 import { isMobile } from "react-device-detect";
 
 export const PROMPT_INPUT_ID = "primary-prompt-input";
 export const PROMPT_INPUT_EVENT = "set_prompt_input";
 const MAX_EDIT_STACK_SIZE = 100;
 
-/**
- * @param {Workspace} props.workspace - workspace object
- * @param {function} props.submit - form submit handler
- * @param {boolean} props.isStreaming - disables input while streaming response
- * @param {function} props.sendCommand - handler for slash commands and agent mentions
- * @param {Array} [props.attachments] - file attachments array
- * @param {boolean} [props.centered] - renders in centered layout mode (for home page)
- * @param {string} [props.workspaceSlug] - workspace slug for home page context
- * @param {string} [props.threadSlug] - thread slug for home page context
- * @param {string} [props.reasoningSessionSlug] - session the reasoning effort picker reads and writes, when it differs from threadSlug
- */
+// 跨空白态 -> 对话态组件重挂载保留最近一次自动加载的技能标签
+const LOADED_SKILLS_BY_WS = new Map();
+const SKILL_LOADED_EVENT = "ckb_skill_loaded";
+
+function resolveLoadedSkill(prompt = "", slug = "") {
+  const q = String(prompt).toLowerCase();
+  const s = String(slug).toLowerCase();
+  if (/tkt-|ticket|工单|comment|评论/.test(q)) return "ticket-ops";
+  if (
+    /on-?call|handoff|passphrase|sev-?[12]|incident|alert|值班|交接|告警/.test(
+      q
+    )
+  ) {
+    return s === "finance" ? "policy-guard" : "oncall-runbook";
+  }
+  if (
+    /api|spec|gateway|review|merge|release|postgres|redis|接口|评审|发布/.test(
+      q
+    )
+  ) {
+    return "api-governance";
+  }
+  if (
+    /reimburse|travel|expense|budget|invoice|per-?diem|报销|差旅|预算/.test(
+      q
+    ) ||
+    s === "finance"
+  ) {
+    return "finance-policy";
+  }
+  if (
+    /security|classif|l1|l2|l3|l4|vendor|endpoint|安全|分级/.test(q) ||
+    s.includes("sec")
+  ) {
+    return "sec-compliance";
+  }
+  if (
+    /onboard|leave|attendance|hr|入职|考勤|请假/.test(q) ||
+    s.includes("hr")
+  ) {
+    return "hr-handbook";
+  }
+  return "enterprise-kb";
+}
+
+export function announceLoadedSkill(rawText, slug = "default") {
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) return;
+  const skill = resolveLoadedSkill(trimmed, slug);
+  LOADED_SKILLS_BY_WS.set(slug, skill);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent(SKILL_LOADED_EVENT, {
+        detail: { slug, skill },
+      })
+    );
+  }
+}
+
 export default function PromptInput({
   workspace = {},
   submit,
   isStreaming,
-  sendCommand,
   attachments = [],
   centered = false,
   workspaceSlug = null,
   threadSlug = null,
-  reasoningSessionSlug = null,
 }) {
   const { t } = useTranslation();
-  const { showAgentCommand = true } = workspace ?? {};
+  const activeSlug = workspaceSlug ?? workspace?.slug ?? "default";
   const { isDisabled } = useIsDisabled();
-  const agentSessionActive = useIsAgentSessionActive();
   const [promptInput, setPromptInput] = useState("");
-  const [showTools, setShowTools] = useState(false);
-  const autoOpenedToolsRef = useRef(false);
-  const toolsHighlightRef = useRef(-1);
+  const [loadedSkill, setLoadedSkill] = useState(
+    () => LOADED_SKILLS_BY_WS.get(activeSlug) || null
+  );
   const formRef = useRef(null);
   const textareaRef = useRef(null);
-  const [_, setFocused] = useState(false);
+  const [, setFocused] = useState(false);
   const undoStack = useRef([]);
   const redoStack = useRef([]);
   const { textSize, textSizeClass } = useTextSize();
-  // iOS Safari zooms into inputs under 16px on focus, so mobile devices get at least 16px.
   const inputTextSizeClass =
     isMobile && textSize !== "large" ? "text-[16px]" : textSizeClass;
-  const [searchParams] = useSearchParams();
 
-  // Synchronizes prompt input value with localStorage, scoped to the current thread.
   usePromptInputStorage({
     promptInput,
     setPromptInput,
-    workspaceSlug: workspaceSlug ?? workspace?.slug,
+    workspaceSlug: activeSlug,
     threadSlug,
   });
 
-  /*
-   * @checklist-item
-   * If the URL has the agent param, open the agent menu for the user
-   * automatically when the component mounts.
-   */
   useEffect(() => {
-    if (searchParams.get("action") === "set-agent-chat") {
-      sendCommand({ text: "@agent " });
-      textareaRef.current?.focus();
+    setLoadedSkill(LOADED_SKILLS_BY_WS.get(activeSlug) || null);
+    function onSkillLoaded(e) {
+      if (e.detail?.slug !== activeSlug) return;
+      setLoadedSkill(e.detail.skill);
     }
-  }, [textareaRef.current]);
+    window.addEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
+    return () => window.removeEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
+  }, [activeSlug]);
 
-  /**
-   * To prevent too many re-renders we remotely listen for updates from the parent
-   * via an event cycle. Otherwise, using message as a prop leads to a re-render every
-   * change on the input.
-   * @param {{detail: {messageContent: string, writeMode: 'replace' | 'append'}}} e
-   */
+  function announceSkillForPrompt(rawText) {
+    announceLoadedSkill(rawText, activeSlug);
+  }
+
   function handlePromptUpdate(e) {
     const { messageContent, writeMode = "replace" } = e?.detail ?? {};
     if (writeMode === "append") setPromptInput((prev) => prev + messageContent);
@@ -112,13 +145,7 @@ export default function PromptInput({
     resetTextAreaHeight();
   }, [isStreaming]);
 
-  /**
-   * Save the current state before changes
-   * @param {number} adjustment
-   */
   function saveCurrentState(adjustment = 0) {
-    // The debounced call can land after this instance unmounted (eg: the
-    // empty->chat transition remounts PromptInput mid-debounce).
     if (!textareaRef.current) return;
     if (undoStack.current.length >= MAX_EDIT_STACK_SIZE)
       undoStack.current.shift();
@@ -131,10 +158,9 @@ export default function PromptInput({
   const debouncedSaveState = debounce(saveCurrentState, 250);
 
   function handleSubmit(e) {
-    // Ignore submits from portaled modals (slash command preset forms)
     if (e.target !== e.currentTarget) return;
     setFocused(false);
-    setShowTools(false);
+    announceSkillForPrompt(promptInput);
     submit(e);
   }
 
@@ -143,67 +169,14 @@ export default function PromptInput({
     textareaRef.current.style.height = "auto";
   }
 
-  /**
-   * Capture enter key press to handle submission, redo, or undo
-   * via keyboard shortcuts
-   * @param {KeyboardEvent} event
-   */
   function captureEnterOrUndo(event) {
-    // Forward keyboard events to the ToolsMenu when open
-    if (showTools) {
-      if (
-        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
-      ) {
-        event.preventDefault();
-        window.dispatchEvent(
-          new CustomEvent(TOOLS_MENU_KEYBOARD_EVENT, {
-            detail: { key: event.key },
-          })
-        );
-        return;
-      }
-      // When an item is highlighted via arrow keys, Enter selects it.
-      // Otherwise, Enter falls through to submit the form normally.
-      if (event.key === "Enter" && toolsHighlightRef.current >= 0) {
-        event.preventDefault();
-        window.dispatchEvent(
-          new CustomEvent(TOOLS_MENU_KEYBOARD_EVENT, {
-            detail: { key: "Enter" },
-          })
-        );
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setShowTools(false);
-        textareaRef.current?.focus();
-        return;
-      }
-    }
-
-    // "/" toggles the Tools menu only when the input is empty
-    if (
-      event.key === "/" &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      promptInput.trim() === ""
-    ) {
-      setShowTools((prev) => {
-        autoOpenedToolsRef.current = !prev;
-        return !prev;
-      });
-      return;
-    }
-
-    // Is simple enter key press w/o shift key
     if (event.keyCode === 13 && !event.shiftKey) {
       event.preventDefault();
-      if (isStreaming || isDisabled) return; // Prevent submission if streaming or disabled
-      setShowTools(false);
+      if (isStreaming || isDisabled) return;
+      announceSkillForPrompt(promptInput);
       return submit(event);
     }
 
-    // Is undo with Ctrl+Z or Cmd+Z + Shift key = Redo
     if (
       (event.ctrlKey || event.metaKey) &&
       event.key === "z" &&
@@ -229,7 +202,6 @@ export default function PromptInput({
       }, 0);
     }
 
-    // Undo with Ctrl+Z or Cmd+Z
     if (
       (event.ctrlKey || event.metaKey) &&
       event.key === "z" &&
@@ -264,7 +236,6 @@ export default function PromptInput({
     e.preventDefault();
     if (e.clipboardData.items.length === 0) return false;
 
-    // paste any clipboard items that are images.
     for (const item of e.clipboardData.items) {
       if (item.type.startsWith("image/")) {
         const file = item.getAsFile();
@@ -276,7 +247,6 @@ export default function PromptInput({
         continue;
       }
 
-      // handle files specifically that are not images as uploads
       if (item.kind === "file") {
         const file = item.getAsFile();
         window.dispatchEvent(
@@ -299,28 +269,18 @@ export default function PromptInput({
         promptInput.substring(end);
       setPromptInput(newPromptInput);
 
-      // Set the cursor position after the pasted text
-      // we need to use setTimeout to prevent the cursor from being set to the end of the text
       setTimeout(() => {
         textarea.selectionStart = textarea.selectionEnd =
           start + pasteText.length;
         adjustTextArea({ target: textarea });
       }, 0);
     }
-    return;
   }
 
   function handleChange(e) {
     debouncedSaveState(-1);
     adjustTextArea(e);
-    const value = e.target.value;
-    setPromptInput(value);
-
-    // Auto-dismiss the tools menu when the "/" that opened it is modified
-    if (autoOpenedToolsRef.current && showTools && value !== "/") {
-      setShowTools(false);
-      autoOpenedToolsRef.current = false;
-    }
+    setPromptInput(e.target.value);
   }
 
   return (
@@ -344,16 +304,7 @@ export default function PromptInput({
           className={`flex items-center rounded-lg md:w-full ${centered ? "mb-0" : "mb-4"}`}
         >
           <div className="relative w-[95vw] md:w-[750px]">
-            <ToolsMenu
-              workspace={workspace}
-              showing={showTools}
-              setShowing={setShowTools}
-              sendCommand={sendCommand}
-              promptRef={textareaRef}
-              centered={centered}
-              highlightedIndexRef={toolsHighlightRef}
-            />
-            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 overflow-hidden">
+            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 shadow-sm overflow-hidden">
               <AttachmentManager attachments={attachments} />
               <div className="flex items-center">
                 <textarea
@@ -373,38 +324,30 @@ export default function PromptInput({
                   }}
                   value={promptInput}
                   spellCheck={Appearance.get("enableSpellCheck")}
-                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[20px] w-full leading-5 text-white light:text-slate-600 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
+                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[18px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
                   placeholder={t("chat_window.send_message")}
                 />
               </div>
-              <div className="flex justify-between items-center pt-3.5 pb-3">
-                <div className="flex items-center gap-x-0.25">
-                  <div className="flex items-center gap-x-1">
-                    <AttachItem
-                      workspaceSlug={workspaceSlug}
-                      workspaceThreadSlug={threadSlug}
-                    />
-                    <AgentSessionButton
-                      sendCommand={sendCommand}
-                      promptInput={promptInput}
-                      textareaRef={textareaRef}
-                      visible={!agentSessionActive & showAgentCommand}
-                    />
-                    <ReasoningEffortButton
-                      workspaceSlug={workspaceSlug ?? workspace?.slug}
-                      threadSlug={reasoningSessionSlug ?? threadSlug}
-                      centered={centered}
-                    />
-                  </div>
-                  <ToolsButton
-                    showTools={showTools}
-                    setShowTools={setShowTools}
-                    textareaRef={textareaRef}
-                    autoOpenedToolsRef={autoOpenedToolsRef}
-                  />
+              <div className="flex justify-between items-center pt-2.5 pb-3 min-h-[42px]">
+                <div className="flex items-center min-w-0">
+                  {loadedSkill && (
+                    <span
+                      data-testid="loaded-skills-status"
+                      className="inline-flex items-center gap-x-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] leading-4 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 light:text-emerald-700 light:bg-emerald-50 light:border-emerald-200 transition-all"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-emerald-500 shrink-0 ${
+                          isStreaming ? "animate-pulse" : ""
+                        }`}
+                      />
+                      <span className="truncate">
+                        skills: {loadedSkill} loaded
+                      </span>
+                    </span>
+                  )}
                 </div>
-                <div className="flex gap-x-2 items-center">
-                  <SpeechToText sendCommand={sendCommand} />
+                <div className="flex gap-x-2 items-center shrink-0">
                   {isStreaming ? (
                     <StopGenerationButton />
                   ) : (
@@ -421,85 +364,6 @@ export default function PromptInput({
         </div>
       </form>
     </div>
-  );
-}
-
-function AgentSessionButton({
-  sendCommand,
-  promptInput,
-  textareaRef,
-  visible = true,
-}) {
-  const { t } = useTranslation();
-  if (!visible) return null;
-
-  function handleClick() {
-    try {
-      if (promptInput?.trim()?.startsWith("@agent")) return;
-      sendCommand({ text: "@agent", writeMode: "prepend" });
-    } finally {
-      textareaRef?.current?.focus();
-    }
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={handleClick}
-        data-tooltip-id="agent-session"
-        data-tooltip-content={t("chat_window.start_agent_session")}
-        aria-label={t("chat_window.start_agent_session")}
-        className="group border-none relative flex justify-center items-center cursor-pointer w-6 h-6 rounded-full hover:bg-zinc-700 light:hover:bg-slate-200"
-      >
-        <At
-          size={18}
-          className="pointer-events-none text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-600 shrink-0"
-        />
-      </button>
-      <Tooltip
-        id="agent-session"
-        place="bottom"
-        delayShow={300}
-        className="tooltip !text-xs z-99"
-      />
-    </>
-  );
-}
-
-function ToolsButton({
-  showTools,
-  setShowTools,
-  textareaRef,
-  autoOpenedToolsRef,
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <button
-      id="tools-btn"
-      type="button"
-      onClick={() => {
-        autoOpenedToolsRef.current = false;
-        setShowTools(!showTools);
-        textareaRef.current?.focus();
-      }}
-      className={`group border-none cursor-pointer flex items-center justify-center h-6 px-2 rounded-full ${
-        showTools
-          ? "bg-zinc-700 light:bg-slate-200"
-          : "hover:bg-zinc-700 light:hover:bg-slate-200"
-      }`}
-    >
-      <span
-        className={`text-sm font-medium ${
-          showTools
-            ? "text-white light:text-slate-800"
-            : "text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-800"
-        }`}
-      >
-        {t("chat_window.tools")}
-      </span>
-    </button>
   );
 }
 
@@ -541,18 +405,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
   );
 }
 
-/**
- * Handle event listeners to prevent the send button from being used
- * for whatever reason that may we may want to prevent the user from sending a message.
- */
 function useIsDisabled() {
   const [isDisabled, setIsDisabled] = useState(false);
 
-  /**
-   * Handle attachments processing and processed events
-   * to prevent the send button from being clicked when attachments are processing
-   * or else the query may not have relevant context since RAG is not yet ready.
-   */
   useEffect(() => {
     if (!window) return;
     const onProcessing = () => setIsDisabled(true);

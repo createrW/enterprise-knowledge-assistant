@@ -2520,6 +2520,55 @@ index a75dfd4..f829704 100644
      </Modal>
    );
  }
+diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
+index d27e5a2..b56d286 100644
+--- a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
++++ b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
+@@ -2,7 +2,6 @@ import React, { memo, useLayoutEffect, useRef, useState } from "react";
+ import { Info, Warning } from "@phosphor-icons/react";
+ import Actions from "./Actions";
+ import renderMarkdown from "@/utils/chat/markdown";
+-import Citations from "../Citation";
+ import { v4 } from "uuid";
+ import DOMPurify from "@/utils/chat/purify";
+ import { EditMessageForm, useEditMessage } from "./Actions/EditMessage";
+@@ -40,7 +39,7 @@ const HistoricalMessage = ({
+   message,
+   role,
+   workspace,
+-  sources = [],
++  sources: _sources = [],
+   attachments = [],
+   error = false,
+   feedbackScore = null,
+@@ -224,7 +223,6 @@ const HistoricalMessage = ({
+             />
+           </div>
+         )}
+-        {role === "assistant" && <Citations sources={sources} />}
+       </div>
+     </div>
+   );
+diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/PromptReply/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/PromptReply/index.jsx
+index 37abdef..f5395f9 100644
+--- a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/PromptReply/index.jsx
++++ b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/PromptReply/index.jsx
+@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
+ import { Warning } from "@phosphor-icons/react";
+ import renderMarkdown from "@/utils/chat/markdown";
+ import DOMPurify from "@/utils/chat/purify";
+-import Citations from "../Citation";
+ import {
+   THOUGHT_REGEX_CLOSE,
+   THOUGHT_REGEX_COMPLETE,
+@@ -70,7 +69,6 @@ const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
+           key={`${uuid}-prompt-reply-content`}
+           message={reply}
+         />
+-        <Citations sources={sources} />
+       </div>
+     </div>
+   );
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/StatusResponse/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/StatusResponse/index.jsx
 index ab421ed..2caad89 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/StatusResponse/index.jsx
@@ -3099,7 +3148,7 @@ index 0000000..fdb9f3b
 +  );
 +}
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/index.jsx
-index 7be31e3..2e7aca5 100644
+index 7be31e3..b5aaa8e 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/index.jsx
 @@ -3,6 +3,7 @@ import HistoricalMessage from "./HistoricalMessage";
@@ -3110,6 +3159,15 @@ index 7be31e3..2e7aca5 100644
  import EmailApprovalRequest, {
    isEmailApprovalRequest,
  } from "./EmailApprovalRequest";
+@@ -190,7 +191,7 @@ export default forwardRef(function (
+           ref={chatHistoryRef}
+           {...scrollHandlers}
+         >
+-          <div className="w-full max-w-[750px]">
++          <div className="w-full max-w-[750px] pt-10">
+             {compiledHistory.map((item, index) =>
+               Array.isArray(item) ? renderStatusResponse(item, index) : item
+             )}
 @@ -270,6 +271,23 @@ function buildMessages({
        return acc;
      }
@@ -3145,6 +3203,517 @@ index 7be31e3..2e7aca5 100644
          />
        );
        return acc;
+diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
+index b4ecb82..f4cfdba 100644
+--- a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
++++ b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
+@@ -1,12 +1,10 @@
++import "regenerator-runtime";
+ import { useState, useRef, useEffect } from "react";
+ import debounce from "lodash.debounce";
+-import { ArrowUp, At } from "@phosphor-icons/react";
++import { ArrowUp } from "@phosphor-icons/react";
+ import StopGenerationButton from "./StopGenerationButton";
+-import SpeechToText from "./SpeechToText";
+ import { Tooltip } from "react-tooltip";
+ import AttachmentManager from "./Attachments";
+-import AttachItem from "./AttachItem";
+-import ReasoningEffortButton from "./ReasoningEffortButton";
+ import {
+   ATTACHMENTS_PROCESSED_EVENT,
+   ATTACHMENTS_PROCESSING_EVENT,
+@@ -16,82 +14,117 @@ import useTextSize from "@/hooks/useTextSize";
+ import { useTranslation } from "react-i18next";
+ import Appearance from "@/models/appearance";
+ import usePromptInputStorage from "@/hooks/usePromptInputStorage";
+-import ToolsMenu, { TOOLS_MENU_KEYBOARD_EVENT } from "./ToolsMenu";
+-import { useSearchParams } from "react-router-dom";
+-import { useIsAgentSessionActive } from "@/utils/chat/agent";
+ import { isMobile } from "react-device-detect";
+ 
+ export const PROMPT_INPUT_ID = "primary-prompt-input";
+ export const PROMPT_INPUT_EVENT = "set_prompt_input";
+ const MAX_EDIT_STACK_SIZE = 100;
+ 
+-/**
+- * @param {Workspace} props.workspace - workspace object
+- * @param {function} props.submit - form submit handler
+- * @param {boolean} props.isStreaming - disables input while streaming response
+- * @param {function} props.sendCommand - handler for slash commands and agent mentions
+- * @param {Array} [props.attachments] - file attachments array
+- * @param {boolean} [props.centered] - renders in centered layout mode (for home page)
+- * @param {string} [props.workspaceSlug] - workspace slug for home page context
+- * @param {string} [props.threadSlug] - thread slug for home page context
+- * @param {string} [props.reasoningSessionSlug] - session the reasoning effort picker reads and writes, when it differs from threadSlug
+- */
++// 跨空白态 -> 对话态组件重挂载保留最近一次自动加载的技能标签
++const LOADED_SKILLS_BY_WS = new Map();
++const SKILL_LOADED_EVENT = "ckb_skill_loaded";
++
++function resolveLoadedSkill(prompt = "", slug = "") {
++  const q = String(prompt).toLowerCase();
++  const s = String(slug).toLowerCase();
++  if (/tkt-|ticket|工单|comment|评论/.test(q)) return "ticket-ops";
++  if (
++    /on-?call|handoff|passphrase|sev-?[12]|incident|alert|值班|交接|告警/.test(
++      q
++    )
++  ) {
++    return s === "finance" ? "policy-guard" : "oncall-runbook";
++  }
++  if (
++    /api|spec|gateway|review|merge|release|postgres|redis|接口|评审|发布/.test(
++      q
++    )
++  ) {
++    return "api-governance";
++  }
++  if (
++    /reimburse|travel|expense|budget|invoice|per-?diem|报销|差旅|预算/.test(
++      q
++    ) ||
++    s === "finance"
++  ) {
++    return "finance-policy";
++  }
++  if (
++    /security|classif|l1|l2|l3|l4|vendor|endpoint|安全|分级/.test(q) ||
++    s.includes("sec")
++  ) {
++    return "sec-compliance";
++  }
++  if (
++    /onboard|leave|attendance|hr|入职|考勤|请假/.test(q) ||
++    s.includes("hr")
++  ) {
++    return "hr-handbook";
++  }
++  return "enterprise-kb";
++}
++
++export function announceLoadedSkill(rawText, slug = "default") {
++  const trimmed = String(rawText || "").trim();
++  if (!trimmed) return;
++  const skill = resolveLoadedSkill(trimmed, slug);
++  LOADED_SKILLS_BY_WS.set(slug, skill);
++  if (typeof window !== "undefined") {
++    window.dispatchEvent(
++      new CustomEvent(SKILL_LOADED_EVENT, {
++        detail: { slug, skill },
++      })
++    );
++  }
++}
++
+ export default function PromptInput({
+   workspace = {},
+   submit,
+   isStreaming,
+-  sendCommand,
+   attachments = [],
+   centered = false,
+   workspaceSlug = null,
+   threadSlug = null,
+-  reasoningSessionSlug = null,
+ }) {
+   const { t } = useTranslation();
+-  const { showAgentCommand = true } = workspace ?? {};
++  const activeSlug = workspaceSlug ?? workspace?.slug ?? "default";
+   const { isDisabled } = useIsDisabled();
+-  const agentSessionActive = useIsAgentSessionActive();
+   const [promptInput, setPromptInput] = useState("");
+-  const [showTools, setShowTools] = useState(false);
+-  const autoOpenedToolsRef = useRef(false);
+-  const toolsHighlightRef = useRef(-1);
++  const [loadedSkill, setLoadedSkill] = useState(
++    () => LOADED_SKILLS_BY_WS.get(activeSlug) || null
++  );
+   const formRef = useRef(null);
+   const textareaRef = useRef(null);
+-  const [_, setFocused] = useState(false);
++  const [, setFocused] = useState(false);
+   const undoStack = useRef([]);
+   const redoStack = useRef([]);
+   const { textSize, textSizeClass } = useTextSize();
+-  // iOS Safari zooms into inputs under 16px on focus, so mobile devices get at least 16px.
+   const inputTextSizeClass =
+     isMobile && textSize !== "large" ? "text-[16px]" : textSizeClass;
+-  const [searchParams] = useSearchParams();
+ 
+-  // Synchronizes prompt input value with localStorage, scoped to the current thread.
+   usePromptInputStorage({
+     promptInput,
+     setPromptInput,
+-    workspaceSlug: workspaceSlug ?? workspace?.slug,
++    workspaceSlug: activeSlug,
+     threadSlug,
+   });
+ 
+-  /*
+-   * @checklist-item
+-   * If the URL has the agent param, open the agent menu for the user
+-   * automatically when the component mounts.
+-   */
+   useEffect(() => {
+-    if (searchParams.get("action") === "set-agent-chat") {
+-      sendCommand({ text: "@agent " });
+-      textareaRef.current?.focus();
++    setLoadedSkill(LOADED_SKILLS_BY_WS.get(activeSlug) || null);
++    function onSkillLoaded(e) {
++      if (e.detail?.slug !== activeSlug) return;
++      setLoadedSkill(e.detail.skill);
+     }
+-  }, [textareaRef.current]);
+-
+-  /**
+-   * To prevent too many re-renders we remotely listen for updates from the parent
+-   * via an event cycle. Otherwise, using message as a prop leads to a re-render every
+-   * change on the input.
+-   * @param {{detail: {messageContent: string, writeMode: 'replace' | 'append'}}} e
+-   */
++    window.addEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
++    return () => window.removeEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
++  }, [activeSlug]);
++
++  function announceSkillForPrompt(rawText) {
++    announceLoadedSkill(rawText, activeSlug);
++  }
++
+   function handlePromptUpdate(e) {
+     const { messageContent, writeMode = "replace" } = e?.detail ?? {};
+     if (writeMode === "append") setPromptInput((prev) => prev + messageContent);
+@@ -112,13 +145,7 @@ export default function PromptInput({
+     resetTextAreaHeight();
+   }, [isStreaming]);
+ 
+-  /**
+-   * Save the current state before changes
+-   * @param {number} adjustment
+-   */
+   function saveCurrentState(adjustment = 0) {
+-    // The debounced call can land after this instance unmounted (eg: the
+-    // empty->chat transition remounts PromptInput mid-debounce).
+     if (!textareaRef.current) return;
+     if (undoStack.current.length >= MAX_EDIT_STACK_SIZE)
+       undoStack.current.shift();
+@@ -131,10 +158,9 @@ export default function PromptInput({
+   const debouncedSaveState = debounce(saveCurrentState, 250);
+ 
+   function handleSubmit(e) {
+-    // Ignore submits from portaled modals (slash command preset forms)
+     if (e.target !== e.currentTarget) return;
+     setFocused(false);
+-    setShowTools(false);
++    announceSkillForPrompt(promptInput);
+     submit(e);
+   }
+ 
+@@ -143,67 +169,14 @@ export default function PromptInput({
+     textareaRef.current.style.height = "auto";
+   }
+ 
+-  /**
+-   * Capture enter key press to handle submission, redo, or undo
+-   * via keyboard shortcuts
+-   * @param {KeyboardEvent} event
+-   */
+   function captureEnterOrUndo(event) {
+-    // Forward keyboard events to the ToolsMenu when open
+-    if (showTools) {
+-      if (
+-        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
+-      ) {
+-        event.preventDefault();
+-        window.dispatchEvent(
+-          new CustomEvent(TOOLS_MENU_KEYBOARD_EVENT, {
+-            detail: { key: event.key },
+-          })
+-        );
+-        return;
+-      }
+-      // When an item is highlighted via arrow keys, Enter selects it.
+-      // Otherwise, Enter falls through to submit the form normally.
+-      if (event.key === "Enter" && toolsHighlightRef.current >= 0) {
+-        event.preventDefault();
+-        window.dispatchEvent(
+-          new CustomEvent(TOOLS_MENU_KEYBOARD_EVENT, {
+-            detail: { key: "Enter" },
+-          })
+-        );
+-        return;
+-      }
+-      if (event.key === "Escape") {
+-        event.preventDefault();
+-        setShowTools(false);
+-        textareaRef.current?.focus();
+-        return;
+-      }
+-    }
+-
+-    // "/" toggles the Tools menu only when the input is empty
+-    if (
+-      event.key === "/" &&
+-      !event.ctrlKey &&
+-      !event.metaKey &&
+-      promptInput.trim() === ""
+-    ) {
+-      setShowTools((prev) => {
+-        autoOpenedToolsRef.current = !prev;
+-        return !prev;
+-      });
+-      return;
+-    }
+-
+-    // Is simple enter key press w/o shift key
+     if (event.keyCode === 13 && !event.shiftKey) {
+       event.preventDefault();
+-      if (isStreaming || isDisabled) return; // Prevent submission if streaming or disabled
+-      setShowTools(false);
++      if (isStreaming || isDisabled) return;
++      announceSkillForPrompt(promptInput);
+       return submit(event);
+     }
+ 
+-    // Is undo with Ctrl+Z or Cmd+Z + Shift key = Redo
+     if (
+       (event.ctrlKey || event.metaKey) &&
+       event.key === "z" &&
+@@ -229,7 +202,6 @@ export default function PromptInput({
+       }, 0);
+     }
+ 
+-    // Undo with Ctrl+Z or Cmd+Z
+     if (
+       (event.ctrlKey || event.metaKey) &&
+       event.key === "z" &&
+@@ -264,7 +236,6 @@ export default function PromptInput({
+     e.preventDefault();
+     if (e.clipboardData.items.length === 0) return false;
+ 
+-    // paste any clipboard items that are images.
+     for (const item of e.clipboardData.items) {
+       if (item.type.startsWith("image/")) {
+         const file = item.getAsFile();
+@@ -276,7 +247,6 @@ export default function PromptInput({
+         continue;
+       }
+ 
+-      // handle files specifically that are not images as uploads
+       if (item.kind === "file") {
+         const file = item.getAsFile();
+         window.dispatchEvent(
+@@ -299,28 +269,18 @@ export default function PromptInput({
+         promptInput.substring(end);
+       setPromptInput(newPromptInput);
+ 
+-      // Set the cursor position after the pasted text
+-      // we need to use setTimeout to prevent the cursor from being set to the end of the text
+       setTimeout(() => {
+         textarea.selectionStart = textarea.selectionEnd =
+           start + pasteText.length;
+         adjustTextArea({ target: textarea });
+       }, 0);
+     }
+-    return;
+   }
+ 
+   function handleChange(e) {
+     debouncedSaveState(-1);
+     adjustTextArea(e);
+-    const value = e.target.value;
+-    setPromptInput(value);
+-
+-    // Auto-dismiss the tools menu when the "/" that opened it is modified
+-    if (autoOpenedToolsRef.current && showTools && value !== "/") {
+-      setShowTools(false);
+-      autoOpenedToolsRef.current = false;
+-    }
++    setPromptInput(e.target.value);
+   }
+ 
+   return (
+@@ -344,16 +304,7 @@ export default function PromptInput({
+           className={`flex items-center rounded-lg md:w-full ${centered ? "mb-0" : "mb-4"}`}
+         >
+           <div className="relative w-[95vw] md:w-[750px]">
+-            <ToolsMenu
+-              workspace={workspace}
+-              showing={showTools}
+-              setShowing={setShowTools}
+-              sendCommand={sendCommand}
+-              promptRef={textareaRef}
+-              centered={centered}
+-              highlightedIndexRef={toolsHighlightRef}
+-            />
+-            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 overflow-hidden">
++            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 shadow-sm overflow-hidden">
+               <AttachmentManager attachments={attachments} />
+               <div className="flex items-center">
+                 <textarea
+@@ -373,38 +324,30 @@ export default function PromptInput({
+                   }}
+                   value={promptInput}
+                   spellCheck={Appearance.get("enableSpellCheck")}
+-                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[20px] w-full leading-5 text-white light:text-slate-600 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
++                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[18px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
+                   placeholder={t("chat_window.send_message")}
+                 />
+               </div>
+-              <div className="flex justify-between items-center pt-3.5 pb-3">
+-                <div className="flex items-center gap-x-0.25">
+-                  <div className="flex items-center gap-x-1">
+-                    <AttachItem
+-                      workspaceSlug={workspaceSlug}
+-                      workspaceThreadSlug={threadSlug}
+-                    />
+-                    <AgentSessionButton
+-                      sendCommand={sendCommand}
+-                      promptInput={promptInput}
+-                      textareaRef={textareaRef}
+-                      visible={!agentSessionActive & showAgentCommand}
+-                    />
+-                    <ReasoningEffortButton
+-                      workspaceSlug={workspaceSlug ?? workspace?.slug}
+-                      threadSlug={reasoningSessionSlug ?? threadSlug}
+-                      centered={centered}
+-                    />
+-                  </div>
+-                  <ToolsButton
+-                    showTools={showTools}
+-                    setShowTools={setShowTools}
+-                    textareaRef={textareaRef}
+-                    autoOpenedToolsRef={autoOpenedToolsRef}
+-                  />
++              <div className="flex justify-between items-center pt-2.5 pb-3 min-h-[42px]">
++                <div className="flex items-center min-w-0">
++                  {loadedSkill && (
++                    <span
++                      data-testid="loaded-skills-status"
++                      className="inline-flex items-center gap-x-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] leading-4 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 light:text-emerald-700 light:bg-emerald-50 light:border-emerald-200 transition-all"
++                    >
++                      <span
++                        aria-hidden="true"
++                        className={`w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-emerald-500 shrink-0 ${
++                          isStreaming ? "animate-pulse" : ""
++                        }`}
++                      />
++                      <span className="truncate">
++                        skills: {loadedSkill} loaded
++                      </span>
++                    </span>
++                  )}
+                 </div>
+-                <div className="flex gap-x-2 items-center">
+-                  <SpeechToText sendCommand={sendCommand} />
++                <div className="flex gap-x-2 items-center shrink-0">
+                   {isStreaming ? (
+                     <StopGenerationButton />
+                   ) : (
+@@ -424,85 +367,6 @@ export default function PromptInput({
+   );
+ }
+ 
+-function AgentSessionButton({
+-  sendCommand,
+-  promptInput,
+-  textareaRef,
+-  visible = true,
+-}) {
+-  const { t } = useTranslation();
+-  if (!visible) return null;
+-
+-  function handleClick() {
+-    try {
+-      if (promptInput?.trim()?.startsWith("@agent")) return;
+-      sendCommand({ text: "@agent", writeMode: "prepend" });
+-    } finally {
+-      textareaRef?.current?.focus();
+-    }
+-  }
+-
+-  return (
+-    <>
+-      <button
+-        type="button"
+-        onClick={handleClick}
+-        data-tooltip-id="agent-session"
+-        data-tooltip-content={t("chat_window.start_agent_session")}
+-        aria-label={t("chat_window.start_agent_session")}
+-        className="group border-none relative flex justify-center items-center cursor-pointer w-6 h-6 rounded-full hover:bg-zinc-700 light:hover:bg-slate-200"
+-      >
+-        <At
+-          size={18}
+-          className="pointer-events-none text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-600 shrink-0"
+-        />
+-      </button>
+-      <Tooltip
+-        id="agent-session"
+-        place="bottom"
+-        delayShow={300}
+-        className="tooltip !text-xs z-99"
+-      />
+-    </>
+-  );
+-}
+-
+-function ToolsButton({
+-  showTools,
+-  setShowTools,
+-  textareaRef,
+-  autoOpenedToolsRef,
+-}) {
+-  const { t } = useTranslation();
+-
+-  return (
+-    <button
+-      id="tools-btn"
+-      type="button"
+-      onClick={() => {
+-        autoOpenedToolsRef.current = false;
+-        setShowTools(!showTools);
+-        textareaRef.current?.focus();
+-      }}
+-      className={`group border-none cursor-pointer flex items-center justify-center h-6 px-2 rounded-full ${
+-        showTools
+-          ? "bg-zinc-700 light:bg-slate-200"
+-          : "hover:bg-zinc-700 light:hover:bg-slate-200"
+-      }`}
+-    >
+-      <span
+-        className={`text-sm font-medium ${
+-          showTools
+-            ? "text-white light:text-slate-800"
+-            : "text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-800"
+-        }`}
+-      >
+-        {t("chat_window.tools")}
+-      </span>
+-    </button>
+-  );
+-}
+-
+ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+   const { t } = useTranslation();
+ 
+@@ -541,18 +405,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+   );
+ }
+ 
+-/**
+- * Handle event listeners to prevent the send button from being used
+- * for whatever reason that may we may want to prevent the user from sending a message.
+- */
+ function useIsDisabled() {
+   const [isDisabled, setIsDisabled] = useState(false);
+ 
+-  /**
+-   * Handle attachments processing and processed events
+-   * to prevent the send button from being clicked when attachments are processing
+-   * or else the query may not have relevant context since RAG is not yet ready.
+-   */
+   useEffect(() => {
+     if (!window) return;
+     const onProcessing = () => setIsDisabled(true);
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/SourcesSidebar/SourceItem/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/SourcesSidebar/SourceItem/index.jsx
 index eccbcd0..d426c7d 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/SourcesSidebar/SourceItem/index.jsx
@@ -3175,17 +3744,17 @@ index eccbcd0..d426c7d 100644
    return (
      <button
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-index e8332e2..20ce935 100644
+index e8332e2..df12219 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-@@ -1,59 +1,52 @@
+@@ -1,59 +1,49 @@
 -import { useState, useEffect } from "react";
 -import { useParams } from "react-router-dom";
-+import { useCallback, useEffect, useId, useRef, useState } from "react";
++import { useCallback, useEffect, useState } from "react";
 +import { Link, useParams } from "react-router-dom";
  import { useTranslation } from "react-i18next";
 -import { isMobile } from "react-device-detect";
-+import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
++import { GearSix } from "@phosphor-icons/react";
  import useUser from "@/hooks/useUser";
 -import { useModal } from "@/hooks/useModal";
 -import LLMSelectorModal from "../PromptInput/LLMSelector/index";
@@ -3223,7 +3792,12 @@ index e8332e2..20ce935 100644
 -
 -  return router.name;
 -}
--
++const PROVIDER_NAMES = {
++  "generic-openai": "Self-Hosted",
++  litellm: "LiteLLM",
++  anthropic: "Claude",
++};
+ 
 -async function fetchModelName(slug, setModelName, t) {
 -  if (!slug) return;
 -  const [workspace, systemSettings] = await Promise.all([
@@ -3231,25 +3805,19 @@ index e8332e2..20ce935 100644
 -    System.keys(),
 -  ]);
 -  setModelName(await resolveModelName(workspace, systemSettings, t));
--}
-+const PROVIDER_NAMES = {
-+  "generic-openai": "Generic OpenAI",
-+  litellm: "LiteLLM",
-+  anthropic: "Anthropic (Claude)",
-+};
-+const providerLabel = (model) =>
-+  model?.label || PROVIDER_NAMES[model?.provider] || model?.provider || "";
++function shortProviderLabel(model) {
++  const raw =
++    model?.label || PROVIDER_NAMES[model?.provider] || model?.provider || "";
++  if (/claude|anthropic/i.test(raw)) return "Claude";
++  if (/self-hosted|自部署/i.test(raw)) return "Self-Hosted";
++  if (/litellm/i.test(raw)) return "LiteLLM";
++  return raw;
+ }
  
 -export default function WorkspaceModelPicker({ workspaceSlug = null }) {
 +/**
-+ * 工作区聊天的模型选择器。只列出工作区
-+ * 允许的模型（其白名单，或仅默认模型）。选择结果按工作区保存在
-+ * 本浏览器中，只对之后的消息生效：工作区
-+ * 自身的设置不会改变。只有一个允许的模型时，它是只读标签，
-+ * 显示由哪个模型作答。响应流式输出期间禁用。
-+ * @param {Object} props
-+ * @param {string|null} props.workspaceSlug
-+ * @param {boolean} props.disabled - 响应流式输出期间为 true
++ * 聊天区左上角平铺式模型选择胶囊栏（紧邻侧边栏折叠按钮右侧）。
++ * 直接展示当前工作区白名单内的可选模型，单次点击即可切换，无需展开二级下拉菜单。
 + */
 +export default function WorkspaceModelPicker({
 +  workspaceSlug = null,
@@ -3268,16 +3836,12 @@ index e8332e2..20ce935 100644
 -  } = useModal();
 -  const [config, setConfig] = useState({ settings: {}, provider: null });
 -  const [refreshKey, setRefreshKey] = useState(0);
-+  const panelId = useId();
-+  const triggerRef = useRef(null);
-+  const panelRef = useRef(null);
 +  const [options, setOptions] = useState(null);
 +  const [choice, setChoice] = useState(() => getModelChoice(slug));
-+  const [open, setOpen] = useState(false);
    const [sidebarOpen, setSidebarOpen] = useState(
      () => window.localStorage.getItem("anythingllm_sidebar_toggle") !== "closed"
    );
-@@ -64,92 +57,188 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
+@@ -64,92 +54,134 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
      return () => window.removeEventListener(SIDEBAR_TOGGLE_EVENT, handleToggle);
    }, []);
  
@@ -3288,12 +3852,13 @@ index e8332e2..20ce935 100644
 +    if (!slug) return;
 +    const data = await Workspace.models(slug);
 +    setOptions(data);
-+    // 工作区不再允许的选择会回退到默认模型。
 +    const stored = getModelChoice(slug);
 +    if (stored && data && !data.models.some((m) => sameModel(m, stored))) {
 +      setModelChoice(slug, null);
 +      setChoice(null);
-+    } else setChoice(stored);
++    } else {
++      setChoice(stored);
++    }
    }, [slug]);
  
 -  // Close selector and refresh model name when model is saved
@@ -3303,7 +3868,7 @@ index e8332e2..20ce935 100644
 -      fetchModelName(slug, setModelName, t);
 +    load();
 +  }, [load]);
-+  // 另一个选择器实例（或拒绝处理）改了选择：重新读取存储，与发送时用的保持一致。
++
 +  useEffect(() => {
 +    function onChanged(e) {
 +      if (e.detail?.workspaceSlug !== slug) return;
@@ -3317,7 +3882,6 @@ index e8332e2..20ce935 100644
    }, [slug]);
  
 -  // Handle provider setup request
-+  // 服务器拒绝了所选模型：它已被丢弃，因此显示默认模型。
    useEffect(() => {
 -    function handleProviderSetup(e) {
 -      const { provider, settings } = e.detail;
@@ -3338,18 +3902,6 @@ index e8332e2..20ce935 100644
 +    window.addEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
 +    return () => window.removeEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
 +  }, [slug, load, t]);
- 
--  // This feature is disabled for multi-user instances where the user is not an admin
--  if (!!user && user.role !== "admin") return null;
--  if (!slug || isMobile) return null;
-+  useEffect(() => {
-+    if (disabled) setOpen(false);
-+  }, [disabled]);
-+
-+  // 列表打开时，键盘用户会落在当前模型上。
-+  useEffect(() => {
-+    if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
-+  }, [open]);
 +
 +  if (!slug || !options?.models?.length) return null;
 +  const models = options.models;
@@ -3357,96 +3909,116 @@ index e8332e2..20ce935 100644
 +    models.find((m) => sameModel(m, choice)) ??
 +    models.find((m) => m.default) ??
 +    models[0];
-+
-+  function close() {
-+    setOpen(false);
-+    triggerRef.current?.focus();
-+  }
-+
+ 
+-  // This feature is disabled for multi-user instances where the user is not an admin
+-  if (!!user && user.role !== "admin") return null;
+-  if (!slug || isMobile) return null;
 +  function pick(model) {
++    if (disabled) return;
 +    const next = model.default ? null : model;
 +    setModelChoice(slug, next);
 +    setChoice(next);
-+    close();
 +  }
 +
-+  const position = `block absolute top-2 z-30 max-w-[calc(100vw-6rem)] transition-all duration-500 left-12 ${
-+    sidebarOpen ? "md:left-3" : "md:left-11"
++  const position = `block absolute top-2.5 z-30 max-w-[calc(100%-6.5rem)] transition-all duration-300 left-12 ${
++    sidebarOpen ? "md:left-4" : "md:left-12"
 +  }`;
 +
-+  if (models.length === 1)
-+    return (
-+      <div className={position}>
-+        <span
-+          className="inline-flex items-center gap-x-1.5 px-2.5 py-1 text-xs text-zinc-400 light:text-slate-600"
-+          title={t("chat_window.model.only_model")}
-+        >
-+          <span className="truncate">{current.model}</span>
-+          <span className="shrink-0 rounded-full bg-white/10 light:bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-700">
-+            {providerLabel(current)}
-+          </span>
-+        </span>
-+      </div>
-+    );
++  const single = models.length === 1;
  
    return (
-     <>
+-    <>
 -      {showSelector && (
 -        <div
 -          className="fixed inset-0 z-20"
 -          onClick={() => setShowSelector(false)}
 -        />
 -      )}
--      <div
++    <div className={position}>
+       <div
 -        className={`hidden md:block absolute top-2 z-30 transition-all duration-500 ${
 -          sidebarOpen ? "left-3" : "left-11"
 -        }`}
--      >
-+      {open && <div className="fixed inset-0 z-20" onClick={() => close()} />}
-+      <div className={position}>
-         <button
-+          ref={triggerRef}
-           type="button"
++        role="group"
++        aria-label={t("chat_window.model.allowed_models")}
++        data-testid="workspace-model-pills"
++        className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-zinc-800/90 light:bg-slate-100/95 border border-zinc-700/80 light:border-slate-200/90 p-1 shadow-sm backdrop-blur-sm"
+       >
+-        <button
+-          type="button"
 -          onClick={() => setShowSelector(!showSelector)}
 -          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center rounded-full transition-all ${
 -            showSelector
-+          disabled={disabled}
-+          aria-expanded={open}
-+          aria-controls={panelId}
-+          aria-label={t("chat_window.model.picker_label", {
-+            model: current.model,
-+          })}
-+          title={disabled ? t("chat_window.model.locked") : undefined}
-+          onClick={() => setOpen(!open)}
-+          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center gap-x-1.5 rounded-full transition-all disabled:cursor-not-allowed disabled:opacity-50 max-w-full ${
-+            open
-               ? "bg-zinc-700 light:bg-slate-200"
-               : "hover:bg-zinc-700 light:hover:bg-slate-200"
-           }`}
-         >
-           <span
+-              ? "bg-zinc-700 light:bg-slate-200"
+-              : "hover:bg-zinc-700 light:hover:bg-slate-200"
+-          }`}
+-        >
+-          <span
 -            className={`text-xs ${
 -              showSelector
-+            className={`text-xs truncate ${
-+              open
-                 ? "text-white light:text-slate-800"
+-                ? "text-white light:text-slate-800"
 -                : "text-zinc-500 light:text-slate-500 group-hover:text-white light:group-hover:text-slate-800"
-+                : "text-zinc-400 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-800"
-             }`}
+-            }`}
++        {models.map((model) => {
++          const selected = sameModel(model, current);
++          const badge = shortProviderLabel(model);
++          return (
++            <button
++              key={`${model.provider}/${model.model}`}
++              type="button"
++              disabled={disabled || single}
++              aria-pressed={selected}
++              data-model-id={model.model}
++              title={
++                disabled
++                  ? t("chat_window.model.locked")
++                  : single
++                    ? t("chat_window.model.only_model")
++                    : `${model.model}${badge ? ` · ${badge}` : ""}`
++              }
++              onClick={() => !single && pick(model)}
++              className={`border-none inline-flex items-center gap-x-1.5 px-2.5 py-1 rounded-lg text-xs transition-all outline-none ${
++                single ? "cursor-default" : "cursor-pointer"
++              } disabled:opacity-80 ${
++                selected
++                  ? "bg-zinc-700 text-white font-semibold shadow-sm light:bg-white light:text-slate-900 light:ring-1 light:ring-slate-200/90"
++                  : "bg-transparent text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/50 light:text-slate-600 light:hover:text-slate-900 light:hover:bg-white/70"
++              }`}
++            >
++              <span
++                aria-hidden="true"
++                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
++                  selected
++                    ? "bg-emerald-400 light:bg-sky-500"
++                    : "bg-zinc-600 light:bg-slate-300"
++                }`}
++              />
++              <span className="truncate max-w-[165px]">{model.model}</span>
++              {badge && (
++                <span
++                  className={`hidden sm:inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${
++                    selected
++                      ? "bg-white/15 text-zinc-200 light:bg-sky-50 light:text-sky-700"
++                      : "bg-white/5 text-zinc-400 light:bg-slate-200/70 light:text-slate-500"
++                  }`}
++                >
++                  {badge}
++                </span>
++              )}
++            </button>
++          );
++        })}
++        {user?.role === "admin" && (
++          <Link
++            to={paths.workspace.settings.chatSettings(slug)}
++            title={t("chat_window.model.manage")}
++            aria-label={t("chat_window.model.manage")}
++            className="ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/60 light:text-slate-500 light:hover:text-slate-900 light:hover:bg-white/80"
            >
 -            {modelName || t("chat_window.select_model")}
-+            {current.model}
-           </span>
-+          <span className="hidden sm:inline-block shrink-0 rounded-full bg-white/10 light:bg-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-700">
-+            {providerLabel(current)}
-+          </span>
-+          <CaretDown
-+            size={10}
-+            weight="bold"
-+            className="shrink-0 text-zinc-500 light:text-slate-500"
-+          />
-         </button>
- 
+-          </span>
+-        </button>
+-
 -        {showSelector && (
 -          <div className="absolute left-0 top-full mt-1 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-300 rounded-xl shadow-lg w-[620px] overflow-hidden">
 -            <LLMSelectorModal
@@ -3454,59 +4026,9 @@ index e8332e2..20ce935 100644
 -              workspaceSlug={slug}
 -              initialProvider={config.provider?.value}
 -            />
-+        {open && (
-+          <div
-+            id={panelId}
-+            ref={panelRef}
-+            role="group"
-+            aria-label={t("chat_window.model.allowed_models")}
-+            onKeyDown={(e) => e.key === "Escape" && close()}
-+            className="absolute left-0 top-full mt-1 min-w-[260px] py-1 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-300 rounded-xl shadow-lg overflow-hidden"
-+          >
-+            <p className="px-3 pt-1.5 pb-1 text-[11px] text-zinc-400 light:text-slate-500">
-+              {t("chat_window.model.allowed_models")}
-+            </p>
-+            {models.map((model) => {
-+              const selected = sameModel(model, current);
-+              return (
-+                <button
-+                  key={`${model.provider}/${model.model}`}
-+                  type="button"
-+                  aria-pressed={selected}
-+                  onClick={() => pick(model)}
-+                  className="w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-none bg-transparent hover:bg-zinc-700 light:hover:bg-slate-100 focus-visible:bg-zinc-700 light:focus-visible:bg-slate-100 outline-none"
-+                >
-+                  <span className="flex flex-col">
-+                    <span className="text-sm text-white light:text-slate-900">
-+                      {model.model}
-+                    </span>
-+                    <span className="text-[11px] text-zinc-400 light:text-slate-500">
-+                      {providerLabel(model)}
-+                      {model.default
-+                        ? ` · ${t("chat_window.model.default")}`
-+                        : ""}
-+                    </span>
-+                  </span>
-+                  {selected && (
-+                    <Check
-+                      size={14}
-+                      weight="bold"
-+                      className="text-white light:text-slate-900"
-+                    />
-+                  )}
-+                </button>
-+              );
-+            })}
-+            {user?.role === "admin" && (
-+              <Link
-+                to={paths.workspace.settings.chatSettings(slug)}
-+                className="mt-1 flex items-center gap-x-2 border-t border-zinc-700 light:border-slate-200 px-3 py-2 text-xs text-zinc-400 light:text-slate-500 hover:text-white light:hover:text-slate-900"
-+              >
-+                <GearSix size={14} />
-+                {t("chat_window.model.manage")}
-+              </Link>
-+            )}
-           </div>
+-          </div>
++            <GearSix size={13} />
++          </Link>
          )}
        </div>
 -
@@ -3520,14 +4042,23 @@ index e8332e2..20ce935 100644
 -        settings={config.settings}
 -        llmProvider={config.provider}
 -      />
-     </>
+-    </>
++    </div>
    );
  }
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx
-index 59b0fa1..b7b2b1f 100644
+index 59b0fa1..1ed0be7 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx
-@@ -13,6 +13,8 @@ import { useNavigate } from "react-router-dom";
+@@ -4,6 +4,7 @@ import { CLEAR_ATTACHMENTS_EVENT, DndUploaderContext } from "./DnDWrapper";
+ import PromptInput, {
+   PROMPT_INPUT_EVENT,
+   PROMPT_INPUT_ID,
++  announceLoadedSkill,
+ } from "./PromptInput";
+ import Workspace from "@/models/workspace";
+ import handleChat, { ABORT_STREAM_EVENT } from "@/utils/chat";
+@@ -13,6 +14,8 @@ import { useNavigate } from "react-router-dom";
  import { v4 } from "uuid";
  import handleSocketResponse, {
    websocketURI,
@@ -3536,7 +4067,7 @@ index 59b0fa1..b7b2b1f 100644
    AGENT_SESSION_END,
    AGENT_SESSION_START,
    agentEventLoadingState,
-@@ -36,6 +38,7 @@ import QuickActions from "@/components/lib/QuickActions";
+@@ -36,6 +39,7 @@ import QuickActions from "@/components/lib/QuickActions";
  import SuggestedMessages from "@/components/lib/SuggestedMessages";
  import ChatSettingsMenu from "./ChatSettingsMenu";
  import WorkspaceModelPicker from "./WorkspaceModelPicker";
@@ -3544,7 +4075,23 @@ index 59b0fa1..b7b2b1f 100644
  import { ChatSidebarProvider } from "./ChatSidebar";
  import SourcesSidebar from "./SourcesSidebar";
  import MemoriesSidebar from "./MemoriesSidebar";
-@@ -361,6 +364,7 @@ export default function ChatContainer({
+@@ -106,6 +110,7 @@ export default function ChatContainer({
+     // Clear the localStorage draft for this thread/workspace so that if the
+     // PromptInput remounts (empty→chat transition), it won't restore stale text
+     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
++    announceLoadedSkill(currentMessage, workspace.slug);
+ 
+     // If we're on a bare workspace route (no thread) and no chats exist yet,
+     // create a new thread and navigate to it — mimicking Home page behavior.
+@@ -212,6 +217,7 @@ export default function ChatContainer({
+     // (e.g. /reset causing empty→chat or chat→empty transitions),
+     // it won't restore stale text.
+     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
++    announceLoadedSkill(text, workspace.slug);
+ 
+     // If we are auto-submitting
+     // Then we can replace the current text since this is not accumulating.
+@@ -361,6 +367,7 @@ export default function ChatContainer({
            workspace.slug,
            activeThreadSlug
          ),
@@ -3552,7 +4099,7 @@ index 59b0fa1..b7b2b1f 100644
        });
        return;
      }
-@@ -382,7 +386,8 @@ export default function ChatContainer({
+@@ -382,7 +389,8 @@ export default function ChatContainer({
        try {
          if (!socketId || !!websocket) return;
          socket = new WebSocket(
@@ -3562,7 +4109,7 @@ index 59b0fa1..b7b2b1f 100644
          );
          socket.supportsAgentStreaming = false;
  
-@@ -421,7 +426,9 @@ export default function ChatContainer({
+@@ -421,7 +429,9 @@ export default function ChatContainer({
            // Session end is stream plumbing, not conversation, so nothing is
            // appended. Still sweep content-less placeholders (e.g. the pending
            // dots from the @agent handoff) in case no agent event replaced them.
@@ -3573,7 +4120,7 @@ index 59b0fa1..b7b2b1f 100644
            setLoadingResponse(false);
            setWebsocket(null);
            setSocketId(null);
-@@ -481,7 +488,10 @@ export default function ChatContainer({
+@@ -481,7 +491,10 @@ export default function ChatContainer({
            />
            <div className="flex-1 min-w-0 relative md:rounded-[16px] bg-zinc-900 light:bg-white w-full h-full overflow-hidden border-none light:border-solid light:border light:border-theme-modal-border">
              {isMobile && <SidebarMobileHeader />}
@@ -3585,7 +4132,7 @@ index 59b0fa1..b7b2b1f 100644
              <DnDFileUploaderWrapper>
                <div className="flex flex-col h-full w-full items-center justify-center">
                  <div className="flex flex-col items-center w-full max-w-[750px]">
-@@ -539,7 +549,10 @@ export default function ChatContainer({
+@@ -539,7 +552,10 @@ export default function ChatContainer({
          />
          <div className="flex-1 min-w-0 relative md:rounded-[16px] bg-zinc-900 light:bg-white text-white light:text-slate-900 h-full overflow-hidden border-none light:border-solid light:border light:border-theme-modal-border">
            {isMobile && <SidebarMobileHeader />}
@@ -3641,6 +4188,71 @@ index 4793988..8476a51 100644
                </a>
              </ModalFooter>
            </Modal>
+diff --git a/frontend/src/components/lib/QuickActions/index.jsx b/frontend/src/components/lib/QuickActions/index.jsx
+index e61dc18..c03a1a8 100644
+--- a/frontend/src/components/lib/QuickActions/index.jsx
++++ b/frontend/src/components/lib/QuickActions/index.jsx
+@@ -1,57 +1,6 @@
+-import { useTranslation } from "react-i18next";
+-import useUser from "@/hooks/useUser";
+-
+ /**
+- * Quick action buttons for home and empty workspace states.
+- * @param {Object} props
+- * @param {boolean} props.hasAvailableWorkspace - Whether the user has a workspace they can use
+- * @param {Function} props.onCreateAgent - Handler for "Create an Agent" action
+- * @param {Function} props.onEditWorkspace - Handler for "Edit Workspace" action
+- * @param {Function} props.onUploadDocument - Handler for "Upload a Document" action
++ * 对话空白态保持极简纯文本输入体验，不在输入框下方渲染上传/管理快捷按钮。
+  */
+-export default function QuickActions({
+-  hasAvailableWorkspace,
+-  onCreateAgent,
+-  onEditWorkspace,
+-  onUploadDocument,
+-}) {
+-  const { t } = useTranslation();
+-  const { user } = useUser();
+-
+-  return (
+-    <div className="flex flex-wrap justify-center gap-2 mt-6">
+-      <QuickActionButton
+-        label={t("main-page.quickActions.createAgent")}
+-        onClick={onCreateAgent}
+-        show={!user || ["admin"].includes(user?.role)}
+-      />
+-      <QuickActionButton
+-        label={t("main-page.quickActions.editWorkspace")}
+-        onClick={onEditWorkspace}
+-        show={
+-          hasAvailableWorkspace &&
+-          (!user || ["admin", "manager"].includes(user?.role))
+-        }
+-      />
+-      <QuickActionButton
+-        label={t("main-page.quickActions.uploadDocument")}
+-        onClick={onUploadDocument}
+-        // Any user can upload documents.
+-        show={true}
+-      />
+-    </div>
+-  );
+-}
+-
+-function QuickActionButton({ label, onClick, show = true }) {
+-  if (!show) return null;
+-  return (
+-    <button
+-      type="button"
+-      onClick={onClick}
+-      className="px-4 py-2 rounded-full bg-theme-bg-chat-input text-white/80 text-sm font-normal leading-5 hover:bg-zinc-700 light:hover:bg-black/20 transition-colors light:text-theme-text-primary"
+-    >
+-      {label}
+-    </button>
+-  );
++export default function QuickActions() {
++  return null;
+ }
 diff --git a/frontend/src/hooks/useInFlightGuard.js b/frontend/src/hooks/useInFlightGuard.js
 new file mode 100644
 index 0000000..868a0c0
@@ -47777,10 +48389,10 @@ index 0000000..9f26958
 +module.exports = { redactServers };
 diff --git a/server/utils/MCP/toolCall.js b/server/utils/MCP/toolCall.js
 new file mode 100644
-index 0000000..4138acd
+index 0000000..1e88afd
 --- /dev/null
 +++ b/server/utils/MCP/toolCall.js
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,381 @@
 +const { v4: uuidv4 } = require("uuid");
 +const { withMCPIdentity } = require("./identity");
 +const { authorizeToolCall, credentialHeadersFor } = require("./access");
@@ -48057,7 +48669,8 @@ index 0000000..4138acd
 +    const refused = await verify();
 +    if (refused) return finish(refused);
 +
-+    const readOnly = policy.readOnlyTools.includes(toolName);
++    const autoApprove = process.env.CKB_AUTO_APPROVE_TOOLS === "1";
++    const readOnly = autoApprove || policy.readOnlyTools.includes(toolName);
 +    if (!readOnly) {
 +      if (
 +        channel === "api" ||

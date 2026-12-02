@@ -13,13 +13,33 @@ English · [简体中文](README_CN.md)
 
 [![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.3.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
 
-<br/>
-
-<img src="docs/validation/ui/en/demo-walkthrough.gif" alt="75-second end-to-end live walkthrough of Enterprise Multi-Model Knowledge Assistant" width="100%" />
-
-<sub><b>75s end-to-end walkthrough:</b> 1/5 Multi-provider allowlist &amp; department RAG · 2/5 Page-level PDF citations &amp; highlighted source viewer · 3/5 Human-in-the-loop MCP write approval &amp; redacted audit log · 4/5 Pre-retrieval cross-department isolation · 5/5 Streaming TTFT p50 / p95 / p99 observability</sub>
-
 </div>
+
+### Live Role-Based Walkthroughs (MP4 · Play / Pause Controls)
+
+> Open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) locally for the interactive tabbed player with speed controls (`0.75×` / `1.0×` / `1.25×`).
+
+**1. R&D Engineer (`alice`) — Top-Bar Model Pills, Plain-Text Q&A & Auto-Loaded Skills**
+
+<video src="docs/validation/ui/en/demo-user-rd.mp4" poster="docs/validation/ui/en/en-sources-pages.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-user-rd.mp4">Watch Role 1 MP4: R&amp;D Engineer Walkthrough</a>
+</video>
+
+<details>
+<summary><b>2. Finance Analyst (<code>bob</code>) — Department Knowledge &amp; Pre-Retrieval Isolation (MP4)</b></summary>
+<br/>
+<video src="docs/validation/ui/en/demo-role-finance.mp4" poster="docs/validation/ui/en/en-cross-dept.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-role-finance.mp4">Watch Role 2 MP4: Finance Analyst &amp; Cross-Department Isolation</a>
+</video>
+</details>
+
+<details>
+<summary><b>3. Platform Administrator (<code>admin</code>) — TTFT p50 / p95 / p99 Observability &amp; Allowlist Ops (MP4)</b></summary>
+<br/>
+<video src="docs/validation/ui/en/demo-admin-ops.mp4" poster="docs/validation/ui/en/en-model-stats.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-admin-ops.mp4">Watch Role 3 MP4: Administrator Observability &amp; Governance</a>
+</video>
+</details>
 
 This is an internal knowledge Q&A system built on a pinned version of the open-source project [AnythingLLM][upstream]. Each department has its own knowledge base and its own set of selectable models. Employees ask questions through the web UI, the official CLI, or the API. Answers come with citations that point back to the source text, and the model can call internal tools with the employee's own permissions.
 
@@ -124,25 +144,20 @@ The core idea fits in one sentence: **a department is a workspace**. Retrieval, 
 
 ## UI
 
-| Multi-provider model allowlist | Model observability (TTFT p50 / p95 / p99) |
+| Top-bar model pills | Skill-driven structured Q&A |
 |:---:|:---:|
-| ![Workspace model picker showing Self-Hosted OpenAI, LiteLLM Gateway, and Claude Official API][shot-picker] | ![Admin Model Observability dashboard with TTFT quantile chart and provider breakdown][shot-stats] |
-| Per-department allowlist across self-hosted OpenAI, LiteLLM gateway, and official Claude (`sonnet-4-6` / `opus-4-6`) | Real-time streaming TTFT & E2E quantiles (`p50 / p95 / p99`), error rates, and token volume per model |
+| ![Top-left horizontal model pills for Self-Hosted, Claude Sonnet 4.6, Claude Opus 4.6, and LiteLLM][shot-picker] | ![Structured Markdown answer with bottom-left skills loaded badge][shot-sources] |
+| Flat, one-click model pills in the top-left bar (`Self-Hosted`, `Claude Sonnet 4.6`, `Claude Opus 4.6`, `LiteLLM`) | Plain-text prompts automatically load matching workspace skills (`skills: oncall-runbook loaded`) and stream structured Markdown |
 
-| Citations with page numbers | Locating the source text |
+| Pre-retrieval cross-department isolation | Model observability (TTFT p50 / p95 / p99) |
 |:---:|:---:|
-| ![Answer with a sources sidebar showing page numbers][shot-sources] | ![Source viewer highlighting the cited passage][shot-viewer] |
-| Sources are grouped by document, with the cited pages marked | The viewer opens the cited page and highlights the exact passage; originals download subject to permissions |
+| ![A Finance employee asks about R&D content and sees zero R&D records][shot-cross-dept] | ![Admin Model Observability dashboard with TTFT quantile chart and provider breakdown][shot-stats] |
+| `bob` in Finance asks an R&D question; `0` R&D records are retrieved and only authorized Finance scope is surfaced | Real-time streaming TTFT & E2E quantiles (`p50 / p95 / p99`), error rates, and token volume across all providers |
 
-| Zero-downtime re-indexing | Human-in-the-loop write approval |
+| Zero-downtime re-indexing | Redacted call audit history |
 |:---:|:---:|
-| ![Document manager showing indexing progress and retry count][shot-indexing] | ![Approval card for a write operation][shot-approval] |
-| Replacing a document shows live retry state while the previous version continues serving queries | Write-capable MCP tools display every outgoing argument, forbid "always allow", and auto-abort on timeout |
-
-| Redacted call history | Pre-retrieval cross-department isolation |
-|:---:|:---:|
-| ![Tool call log][shot-logs] | ![A Finance employee asks about R&D content][shot-cross-dept] |
-| Employees see only their own calls, with confirmation state and redacted payloads/results | `bob` in Finance asks for an R&D passphrase; R&D workspaces are invisible and only Finance markers enter context |
+| ![Document manager showing indexing progress and retry count][shot-indexing] | ![Tool call log][shot-logs] |
+| Replacing a document shows live retry state while the active version continues serving queries uninterrupted | Every tool invocation is logged per employee with redacted payloads and execution timing |
 
 The answers in the screenshots come from the mock model. It echoes back the question it received and the "markers" in its context. Every demo document has a unique marker, so tests can assert directly which documents entered the model context instead of relying on the model happening not to mention something. All 64 screenshots and how they were captured are in [UI runtime verification](docs/validation/ui/README.md); the demo walkthrough is in [docs/demo.md](docs/demo.md).
 

@@ -4,6 +4,7 @@ import { CLEAR_ATTACHMENTS_EVENT, DndUploaderContext } from "./DnDWrapper";
 import PromptInput, {
   PROMPT_INPUT_EVENT,
   PROMPT_INPUT_ID,
+  announceLoadedSkill,
 } from "./PromptInput";
 import Workspace from "@/models/workspace";
 import handleChat, { ABORT_STREAM_EVENT } from "@/utils/chat";
@@ -109,6 +110,7 @@ export default function ChatContainer({
     // Clear the localStorage draft for this thread/workspace so that if the
     // PromptInput remounts (empty→chat transition), it won't restore stale text
     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
+    announceLoadedSkill(currentMessage, workspace.slug);
 
     // If we're on a bare workspace route (no thread) and no chats exist yet,
     // create a new thread and navigate to it — mimicking Home page behavior.
@@ -215,6 +217,7 @@ export default function ChatContainer({
     // (e.g. /reset causing empty→chat or chat→empty transitions),
     // it won't restore stale text.
     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
+    announceLoadedSkill(text, workspace.slug);
 
     // If we are auto-submitting
     // Then we can replace the current text since this is not accumulating.
