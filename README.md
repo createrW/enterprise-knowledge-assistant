@@ -15,36 +15,26 @@ English · [简体中文](README_CN.md)
 
 </div>
 
-### Live Role-Based Walkthroughs
+### Live Role-Based Walkthroughs (MP4 · Play / Pause Controls)
 
-> Click any inline walkthrough below to open the full `1440×900` `.mp4` video, or open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) locally for the interactive multi-tab HTML5 player with Play/Pause, timeline scrubbing, and speed controls (`0.75×` / `1.0×` / `1.25×`).
+> Each walkthrough below plays directly via GitHub's native MP4 player (Play / Pause / Scrubber / Fullscreen). Offline, you can also open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) for the multi-tab local player with speed controls (`0.75×` / `1.0×` / `1.25×`).
 
 **1. R&D Engineer (`alice`) — Four-Model Dropdown (`deepseek-v4.1.flash` + Claude 4.5/4.6) & `skills/xxxx` Chips**
 
-<p align="center">
-  <a href="docs/validation/ui/en/demo-user-rd.mp4">
-    <img src="docs/validation/ui/en/demo-user-rd.gif" alt="Role 1 Walkthrough — R&D Engineer (alice)" width="100%" />
-  </a>
-</p>
+https://github.com/user-attachments/assets/6e0ae10c-78a9-42f0-bef3-4ee2fc5916cb
 
 <details>
 <summary><b>2. Finance Analyst (<code>bob</code>) — Self-Hosted <code>deepseek-v4.1.flash</code>, <code>claude-haiku-4-5</code> &amp; Pre-Retrieval Isolation</b></summary>
-<br/>
-<p align="center">
-  <a href="docs/validation/ui/en/demo-role-finance.mp4">
-    <img src="docs/validation/ui/en/demo-role-finance.gif" alt="Role 2 Walkthrough — Finance Analyst (bob) & Cross-Department Isolation" width="100%" />
-  </a>
-</p>
+
+https://github.com/user-attachments/assets/5864c6f3-7f73-4922-b7ad-ae05052960e6
+
 </details>
 
 <details>
 <summary><b>3. Platform Administrator (<code>admin</code>) — TTFT p50 / p95 / p99 Observability &amp; Allowlist Ops</b></summary>
-<br/>
-<p align="center">
-  <a href="docs/validation/ui/en/demo-admin-ops.mp4">
-    <img src="docs/validation/ui/en/demo-admin-ops.gif" alt="Role 3 Walkthrough — Platform Administrator (admin) Observability & Governance" width="100%" />
-  </a>
-</p>
+
+https://github.com/user-attachments/assets/81e21808-4602-4e41-95ea-4bbeb9218e59
+
 </details>
 
 This is an internal knowledge Q&A system built on a pinned version of the open-source project [AnythingLLM][upstream]. Each department has its own knowledge base and its own set of selectable models. Employees ask questions through the web UI, the official CLI, or the API. Answers come with citations that point back to the source text, and the model can call internal tools with the employee's own permissions.

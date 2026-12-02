@@ -15,36 +15,26 @@
 
 </div>
 
-### 分角色实操演示
+### 分角色实操演示（MP4 原生播放器 · 支持播放 / 暂停 / 拖动进度）
 
-> 点击下方任意演示画面可直接跳转完整 `1440×900` `.mp4` 高清视频；本地打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 可使用多标签交互式 HTML5 播放器（支持播放/暂停、进度条拖拽与 `0.75×` / `1.0×` / `1.25×` 倍速切换）。
+> 下方三段演示均通过 GitHub 官方视频 CDN 原生播放（支持播放/暂停、进度条拖拽与全屏）；离线环境下也可打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 使用本地多标签倍速播放器（`0.75×` / `1.0×` / `1.25×`）。
 
 **1. 研发工程师视角（`alice`）— 四模型单按钮下拉（`deepseek-v4.1.flash` + Claude 4.5/4.6）与 `skills/xxxx` 自动胶囊**
 
-<p align="center">
-  <a href="docs/validation/ui/en/demo-user-rd.mp4">
-    <img src="docs/validation/ui/en/demo-user-rd.gif" alt="角色 1 实操演示 — 研发工程师（alice）" width="100%" />
-  </a>
-</p>
+https://github.com/user-attachments/assets/6e0ae10c-78a9-42f0-bef3-4ee2fc5916cb
 
 <details>
 <summary><b>2. 财务专员视角（<code>bob</code>）— 自部署 <code>deepseek-v4.1.flash</code>、<code>claude-haiku-4-5</code> 与检索前跨部门隔离</b></summary>
-<br/>
-<p align="center">
-  <a href="docs/validation/ui/en/demo-role-finance.mp4">
-    <img src="docs/validation/ui/en/demo-role-finance.gif" alt="角色 2 实操演示 — 财务专员（bob）与跨部门隔离" width="100%" />
-  </a>
-</p>
+
+https://github.com/user-attachments/assets/5864c6f3-7f73-4922-b7ad-ae05052960e6
+
 </details>
 
 <details>
 <summary><b>3. 平台管理员视角（<code>admin</code>）— TTFT p50 / p95 / p99 延迟监控与模型白名单治理</b></summary>
-<br/>
-<p align="center">
-  <a href="docs/validation/ui/en/demo-admin-ops.mp4">
-    <img src="docs/validation/ui/en/demo-admin-ops.gif" alt="角色 3 实操演示 — 平台管理员（admin）监控与治理" width="100%" />
-  </a>
-</p>
+
+https://github.com/user-attachments/assets/81e21808-4602-4e41-95ea-4bbeb9218e59
+
 </details>
 
 这是一个面向企业内部的知识问答系统，在开源项目 [AnythingLLM][upstream] 的固定版本上二次开发而成。每个部门有自己的知识库和可选的模型，员工通过网页、官方命令行或 API 提问，回答附带能定位到原文的引用，模型还可以用员工本人的权限调用内部工具。
