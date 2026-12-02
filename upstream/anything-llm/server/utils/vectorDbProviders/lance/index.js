@@ -61,6 +61,14 @@ function embedBatchSize() {
 class LanceDb extends VectorDatabase {
   /** @type {import('@lancedb/lancedb').Connection|null} */
   static #connection = null;
+  static #tableCache = new Map();
+  static #schemaMetaCache = new Map();
+
+  static invalidateNamespace(namespace = null) {
+    if (!namespace) return;
+    LanceDb.#tableCache.delete(namespace);
+    LanceDb.#schemaMetaCache.delete(namespace);
+  }
 
   constructor() {
     super();
@@ -82,6 +90,36 @@ class LanceDb extends VectorDatabase {
     if (!LanceDb.#connection)
       LanceDb.#connection = await lancedb.connect(this.uri);
     return { client: LanceDb.#connection };
+  }
+
+  async #openTable(client, namespace) {
+    if (client === LanceDb.#connection && LanceDb.#tableCache.has(namespace)) {
+      return LanceDb.#tableCache.get(namespace);
+    }
+    const table = await client.openTable(namespace);
+    if (client === LanceDb.#connection && table) {
+      LanceDb.#tableCache.set(namespace, table);
+    }
+    return table;
+  }
+
+  async #getNamespaceMeta(client, collection, namespace) {
+    if (
+      client === LanceDb.#connection &&
+      LanceDb.#schemaMetaCache.has(namespace)
+    ) {
+      return LanceDb.#schemaMetaCache.get(namespace);
+    }
+    const hasDocIdColumn = await this.hasDocIdColumn(collection);
+    const hasNullDocId = hasDocIdColumn
+      ? (await collection.countRows("docId IS NULL")) > 0
+      : false;
+    const rowCount = (await collection.countRows()) || 0;
+    const meta = { hasDocIdColumn, hasNullDocId, rowCount };
+    if (client === LanceDb.#connection) {
+      LanceDb.#schemaMetaCache.set(namespace, meta);
+    }
+    return meta;
   }
 
   /**
@@ -120,12 +158,17 @@ class LanceDb extends VectorDatabase {
   }
 
   async namespaceCount(_namespace = null) {
+    if (!_namespace) return 0;
     const { client } = await this.connect();
+    if (LanceDb.#schemaMetaCache.has(_namespace)) {
+      return LanceDb.#schemaMetaCache.get(_namespace).rowCount;
+    }
     const exists = await this.namespaceExists(client, _namespace);
     if (!exists) return 0;
 
-    const table = await client.openTable(_namespace);
-    return (await table.countRows()) || 0;
+    const table = await this.#openTable(client, _namespace);
+    const meta = await this.#getNamespaceMeta(client, table, _namespace);
+    return meta.rowCount;
   }
 
   /**
@@ -150,49 +193,66 @@ class LanceDb extends VectorDatabase {
    * 以保证最多返回 topN 条）。
    * @param {import('@lancedb/lancedb').Table} collection
    * @param {string} namespace - 工作区 slug
+   * @param {Set<string>|null} [activeDocIds] - 可选已预取的活动文档 docId 集合
+   * @param {{hasDocIdColumn: boolean, hasNullDocId: boolean, rowCount: number}|null} [meta]
    * @returns {Promise<{empty: boolean, where?: string|null, keep?: (item: object) => boolean, overfetch?: number}>}
    */
-  async activeDocumentFilter(collection, namespace) {
-    const { activeDocIdsForNamespace } = require("../../helpers/chat/sources");
-    const docIds = await activeDocIdsForNamespace(namespace);
-    // 没有 docId 列的表是在记忆标记之前写入的，其中不可能有记忆行。
-    const hasColumn = await this.hasDocIdColumn(collection);
-    if (!hasColumn && docIds.size === 0) return { empty: true };
+  async activeDocumentFilter(
+    collection,
+    namespace,
+    activeDocIds = null,
+    meta = null
+  ) {
+    const { measureChatStage } = require("../../observability/metrics");
+    return measureChatStage("active_doc_filter", async () => {
+      const docIds =
+        activeDocIds instanceof Set
+          ? activeDocIds
+          : await require("../../helpers/chat/sources").activeDocIdsForNamespace(
+              namespace
+            );
+      // 没有 docId 列的表是在记忆标记之前写入的，其中不可能有记忆行。
+      const { client } = await this.connect();
+      const nsMeta =
+        meta ?? (await this.#getNamespaceMeta(client, collection, namespace));
+      const hasColumn = nsMeta.hasDocIdColumn;
+      if (!hasColumn && docIds.size === 0) return { empty: true };
 
-    // Agent 记忆没有文档登记记录，靠 docId 前缀识别（U4）。
-    const memoryClause = `docId LIKE '${AGENT_MEMORY_DOC_PREFIX}%'`;
-    if (hasColumn && (await collection.countRows("docId IS NULL")) === 0) {
-      const clauses = [memoryClause];
-      if (docIds.size > 0) {
-        const list = [...docIds]
-          .map((id) => `'${String(id).replace(/'/g, "''")}'`)
-          .join(",");
-        clauses.unshift(`docId IN (${list})`);
+      // Agent 记忆没有文档登记记录，靠 docId 前缀识别（U4）。
+      const memoryClause = `docId LIKE '${AGENT_MEMORY_DOC_PREFIX}%'`;
+      if (hasColumn && !nsMeta.hasNullDocId) {
+        const clauses = [memoryClause];
+        if (docIds.size > 0) {
+          const list = [...docIds]
+            .map((id) => `'${String(id).replace(/'/g, "''")}'`)
+            .join(",");
+          clauses.unshift(`docId IN (${list})`);
+        }
+        return {
+          empty: false,
+          where: clauses.join(" OR "),
+          keep: () => true,
+          overfetch: 1,
+        };
       }
+
+      const { DocumentVectors } = require("../../../models/vectors");
+      const activeVectorIds = new Set(
+        docIds.size === 0
+          ? []
+          : (await DocumentVectors.where({ docId: { in: [...docIds] } })).map(
+              (record) => record.vectorId
+            )
+      );
       return {
         empty: false,
-        where: clauses.join(" OR "),
-        keep: () => true,
-        overfetch: 1,
+        where: null,
+        keep: (item) =>
+          isAgentMemoryDocId(item.docId) ||
+          (item.docId ? docIds.has(item.docId) : activeVectorIds.has(item.id)),
+        overfetch: 4,
       };
-    }
-
-    const { DocumentVectors } = require("../../../models/vectors");
-    const activeVectorIds = new Set(
-      docIds.size === 0
-        ? []
-        : (await DocumentVectors.where({ docId: { in: [...docIds] } })).map(
-            (record) => record.vectorId
-          )
-    );
-    return {
-      empty: false,
-      where: null,
-      keep: (item) =>
-        isAgentMemoryDocId(item.docId) ||
-        (item.docId ? docIds.has(item.docId) : activeVectorIds.has(item.id)),
-      overfetch: 4,
-    };
+    });
   }
 
   async rerankedSimilarityResponse({
@@ -203,15 +263,22 @@ class LanceDb extends VectorDatabase {
     topN = 4,
     similarityThreshold = 0.25,
     filterIdentifiers = [],
+    activeDocIds = null,
   }) {
-    const collection = await client.openTable(namespace);
-    const totalEmbeddings = await this.namespaceCount(namespace);
+    const collection = await this.#openTable(client, namespace);
+    const meta = await this.#getNamespaceMeta(client, collection, namespace);
+    const totalEmbeddings = meta.rowCount;
     const result = {
       contextTexts: [],
       sourceDocuments: [],
       scores: [],
     };
-    const active = await this.activeDocumentFilter(collection, namespace);
+    const active = await this.activeDocumentFilter(
+      collection,
+      namespace,
+      activeDocIds,
+      meta
+    );
     if (active.empty) return result;
 
     /**
@@ -232,12 +299,15 @@ class LanceDb extends VectorDatabase {
       50,
       Math.max(10, topN, Math.ceil(totalEmbeddings * 0.1))
     );
+    const { measureChatStage } = require("../../observability/metrics");
     let search = collection
       .vectorSearch(queryVector)
       .distanceType("cosine")
       .limit(searchLimit * active.overfetch);
     if (active.where) search = search.where(active.where);
-    const vectorSearchResults = (await search.toArray())
+    const vectorSearchResults = (
+      await measureChatStage("lancedb_search", () => search.toArray())
+    )
       .filter(active.keep)
       .slice(0, searchLimit);
 
@@ -298,22 +368,32 @@ class LanceDb extends VectorDatabase {
     similarityThreshold = 0.25,
     topN = 4,
     filterIdentifiers = [],
+    activeDocIds = null,
   }) {
-    const collection = await client.openTable(namespace);
+    const collection = await this.#openTable(client, namespace);
+    const meta = await this.#getNamespaceMeta(client, collection, namespace);
     const result = {
       contextTexts: [],
       sourceDocuments: [],
       scores: [],
     };
-    const active = await this.activeDocumentFilter(collection, namespace);
+    const active = await this.activeDocumentFilter(
+      collection,
+      namespace,
+      activeDocIds,
+      meta
+    );
     if (active.empty) return result;
 
+    const { measureChatStage } = require("../../observability/metrics");
     let search = collection
       .vectorSearch(queryVector)
       .distanceType("cosine")
       .limit(topN * active.overfetch);
     if (active.where) search = search.where(active.where);
-    const response = (await search.toArray())
+    const response = (
+      await measureChatStage("lancedb_search", () => search.toArray())
+    )
       .filter(active.keep)
       .slice(0, topN);
 
@@ -371,9 +451,10 @@ class LanceDb extends VectorDatabase {
     return withNamespaceLock(namespace, async () => {
       const hasNamespace = await this.hasNamespace(namespace);
       if (hasNamespace) {
-        const collection = await client.openTable(namespace);
+        const collection = await this.#openTable(client, namespace);
         await this.ensureChunkColumns(collection);
         await collection.add(data);
+        LanceDb.invalidateNamespace(namespace);
         return true;
       }
 
@@ -381,6 +462,7 @@ class LanceDb extends VectorDatabase {
       // 缺失的 chunk 列随后再补加。
       const collection = await client.createTable(namespace, data);
       await this.ensureChunkColumns(collection);
+      LanceDb.invalidateNamespace(namespace);
       return true;
     });
   }
@@ -426,6 +508,9 @@ class LanceDb extends VectorDatabase {
    */
   async namespaceExists(client, namespace = null) {
     if (!namespace) throw new Error("No namespace value provided.");
+    if (client === LanceDb.#connection && LanceDb.#tableCache.has(namespace)) {
+      return true;
+    }
     const collections = await client.tableNames();
     return collections.includes(namespace);
   }
@@ -437,7 +522,10 @@ class LanceDb extends VectorDatabase {
    * @returns
    */
   async deleteVectorsInNamespace(client, namespace = null) {
-    await withNamespaceLock(namespace, () => client.dropTable(namespace));
+    await withNamespaceLock(namespace, async () => {
+      await client.dropTable(namespace);
+      LanceDb.invalidateNamespace(namespace);
+    });
     return true;
   }
 
@@ -453,7 +541,7 @@ class LanceDb extends VectorDatabase {
 
     const { DocumentVectors } = require("../../../models/vectors");
     return withNamespaceLock(namespace, async () => {
-      const table = await client.openTable(namespace);
+      const table = await this.#openTable(client, namespace);
       const vectorIds = (await DocumentVectors.where({ docId })).map(
         (record) => record.vectorId
       );
@@ -466,6 +554,7 @@ class LanceDb extends VectorDatabase {
       // 这些嵌入尚未来得及记录其 document_vectors 行。
       if (await this.hasDocIdColumn(table))
         await table.delete(`docId = '${String(docId).replace(/'/g, "''")}'`);
+      LanceDb.invalidateNamespace(namespace);
       return true;
     });
   }
@@ -657,6 +746,7 @@ class LanceDb extends VectorDatabase {
     topN = 4,
     filterIdentifiers = [],
     rerank = false,
+    activeDocIds = null,
   }) {
     if (!namespace || !input || !LLMConnector)
       throw new Error("Invalid request to performSimilaritySearch.");
@@ -670,7 +760,10 @@ class LanceDb extends VectorDatabase {
       };
     }
 
-    const queryVector = await LLMConnector.embedTextInput(input);
+    const { measureChatStage } = require("../../observability/metrics");
+    const queryVector = await measureChatStage("embedding", () =>
+      LLMConnector.embedTextInput(input)
+    );
     const result = rerank
       ? await this.rerankedSimilarityResponse({
           client,
@@ -680,6 +773,7 @@ class LanceDb extends VectorDatabase {
           similarityThreshold,
           topN,
           filterIdentifiers,
+          activeDocIds,
         })
       : await this.similarityResponse({
           client,
@@ -688,6 +782,7 @@ class LanceDb extends VectorDatabase {
           similarityThreshold,
           topN,
           filterIdentifiers,
+          activeDocIds,
         });
 
     const { contextTexts, sourceDocuments } = result;
@@ -728,6 +823,8 @@ class LanceDb extends VectorDatabase {
   async reset() {
     const { client } = await this.connect();
     LanceDb.#connection = null;
+    LanceDb.#tableCache.clear();
+    LanceDb.#schemaMetaCache.clear();
     const fs = require("fs");
     fs.rm(`${client.uri}`, { recursive: true }, () => null);
     return { reset: true };

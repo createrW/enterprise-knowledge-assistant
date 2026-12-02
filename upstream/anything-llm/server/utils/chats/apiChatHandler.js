@@ -279,8 +279,8 @@ async function chatSync({
 
   const VectorDb = getVectorDbClass();
   const messageLimit = workspace?.openAiHistory ?? 20;
-  const hasVectorizedSpace = await VectorDb.hasNamespace(workspace.slug);
   const embeddingsCount = await VectorDb.namespaceCount(workspace.slug);
+  const hasVectorizedSpace = embeddingsCount > 0;
 
   // User is trying to query-mode chat a workspace that has no data in it - so
   // we should exit early as no information can be found under these conditions.
@@ -319,35 +319,46 @@ async function chatSync({
   // If we are here we know that we are in a workspace that is:
   // 1. Chatting in "chat" mode and may or may _not_ have embeddings
   // 2. Chatting in "query" mode and has at least 1 embedding
+  const { fillSourceWindow } = require("../helpers/chat");
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
-  const { rawHistory, chatHistory } = await recentChatHistory({
-    user,
-    workspace,
-    thread,
-    messageLimit,
-    apiSessionId: sessionId,
-  });
+  const [histRes, pinnedRes, activeRes] = await Promise.allSettled([
+    Promise.resolve().then(() =>
+      recentChatHistory({
+        user,
+        workspace,
+        thread,
+        messageLimit,
+        apiSessionId: sessionId,
+      })
+    ),
+    Promise.resolve().then(() =>
+      new DocumentManager({
+        workspace,
+        maxTokens: LLMConnector.promptWindowLimit(),
+      }).pinnedDocs()
+    ),
+    Promise.resolve().then(() => activeDocIdsForWorkspace(workspace.id)),
+  ]);
+  if (histRes.status === "rejected") throw histRes.reason;
+  if (pinnedRes.status === "rejected") throw pinnedRes.reason;
+  if (activeRes.status === "rejected") throw activeRes.reason;
+  const { rawHistory, chatHistory } = histRes.value;
+  const pinnedDocs = pinnedRes.value;
+  const activeDocIds = activeRes.value;
 
-  await new DocumentManager({
-    workspace,
-    maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
-      pinnedDocs.forEach((doc) => {
-        const { pageContent, ...metadata } = doc;
-        pinnedDocIdentifiers.push(sourceIdentifier(doc));
-        contextTexts.push(doc.pageContent);
-        sources.push({
-          text:
-            pageContent.slice(0, 1_000) +
-            "...continued on in source document...",
-          ...metadata,
-        });
-      });
+  pinnedDocs.forEach((doc) => {
+    const { pageContent, ...metadata } = doc;
+    pinnedDocIdentifiers.push(sourceIdentifier(doc));
+    contextTexts.push(doc.pageContent);
+    sources.push({
+      text:
+        pageContent.slice(0, 1_000) + "...continued on in source document...",
+      ...metadata,
     });
+  });
 
   parsedDocuments.forEach((doc) => {
     if (doc.pageContent) {
@@ -371,6 +382,7 @@ async function chatSync({
           topN: workspace?.topN,
           filterIdentifiers: pinnedDocIdentifiers,
           rerank: workspace?.vectorSearchMode === "rerank",
+          activeDocIds,
         })
       : {
           contextTexts: [],
@@ -391,15 +403,12 @@ async function chatSync({
     };
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
-
-  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
-    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
+    activeDocIds,
   });
 
   // Why does contextTexts get all the info, but sources only get current search?
@@ -681,8 +690,8 @@ async function streamChat({
 
   const VectorDb = getVectorDbClass();
   const messageLimit = workspace?.openAiHistory ?? 20;
-  const hasVectorizedSpace = await VectorDb.hasNamespace(workspace.slug);
   const embeddingsCount = await VectorDb.namespaceCount(workspace.slug);
+  const hasVectorizedSpace = embeddingsCount > 0;
 
   // User is trying to query-mode chat a workspace that has no data in it - so
   // we should exit early as no information can be found under these conditions.
@@ -726,26 +735,36 @@ async function streamChat({
   let contextTexts = [];
   let sources = [];
   let pinnedDocIdentifiers = [];
-  const { rawHistory, chatHistory } = await recentChatHistory({
-    user,
-    workspace,
-    thread,
-    messageLimit,
-    apiSessionId: sessionId,
-  });
-
-  // Look for pinned documents and see if the user decided to use this feature. We will also do a vector search
-  // as pinning is a supplemental tool but it should be used with caution since it can easily blow up a context window.
-  // However we limit the maximum of appended context to 80% of its overall size, mostly because if it expands beyond this
-  // it will undergo prompt compression anyway to make it work. If there is so much pinned that the context here is bigger than
-  // what the model can support - it would get compressed anyway and that really is not the point of pinning. It is really best
-  // suited for high-context models.
-  await new DocumentManager({
-    workspace,
-    maxTokens: LLMConnector.promptWindowLimit(),
-  })
-    .pinnedDocs()
-    .then((pinnedDocs) => {
+  const { measureChatStage } = require("../observability/metrics");
+  const { fillSourceWindow } = require("../helpers/chat");
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
+  const { rawHistory, chatHistory, activeDocIds } = await measureChatStage(
+    "pre_context",
+    async () => {
+      const [histRes, pinnedRes, activeRes] = await Promise.allSettled([
+        Promise.resolve().then(() =>
+          recentChatHistory({
+            user,
+            workspace,
+            thread,
+            messageLimit,
+            apiSessionId: sessionId,
+          })
+        ),
+        Promise.resolve().then(() =>
+          new DocumentManager({
+            workspace,
+            maxTokens: LLMConnector.promptWindowLimit(),
+          }).pinnedDocs()
+        ),
+        Promise.resolve().then(() => activeDocIdsForWorkspace(workspace.id)),
+      ]);
+      if (histRes.status === "rejected") throw histRes.reason;
+      if (pinnedRes.status === "rejected") throw pinnedRes.reason;
+      if (activeRes.status === "rejected") throw activeRes.reason;
+      const hist = histRes.value;
+      const pinnedDocs = pinnedRes.value;
+      const activeIds = activeRes.value;
       pinnedDocs.forEach((doc) => {
         const { pageContent, ...metadata } = doc;
         pinnedDocIdentifiers.push(sourceIdentifier(doc));
@@ -757,7 +776,9 @@ async function streamChat({
           ...metadata,
         });
       });
-    });
+      return { ...hist, activeDocIds: activeIds };
+    }
+  );
 
   parsedDocuments.forEach((doc) => {
     if (doc.pageContent) {
@@ -781,6 +802,7 @@ async function streamChat({
           topN: workspace?.topN,
           filterIdentifiers: pinnedDocIdentifiers,
           rerank: workspace?.vectorSearchMode === "rerank",
+          activeDocIds,
         })
       : {
           contextTexts: [],
@@ -802,15 +824,12 @@ async function streamChat({
     return;
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
-
-  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
-    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
+    activeDocIds,
   });
 
   // Why does contextTexts get all the info, but sources only get current search?
@@ -859,75 +878,110 @@ async function streamChat({
 
   // Compress & Assemble message to ensure prompt passes token limit with room for response
   // and build system messages based on inputs and history.
-  const streamSystemPrompt = await chatPrompt(workspace, user, {
-    prompt: message,
-    rawHistory,
+  const messages = await measureChatStage("prompt_compress", async () => {
+    const streamSystemPrompt = await chatPrompt(workspace, user, {
+      prompt: message,
+      rawHistory,
+    });
+    return LLMConnector.compressMessages(
+      {
+        systemPrompt: streamSystemPrompt,
+        userPrompt: message,
+        contextTexts,
+        chatHistory,
+        attachments,
+      },
+      rawHistory
+    );
   });
-  const messages = await LLMConnector.compressMessages(
-    {
-      systemPrompt: streamSystemPrompt,
-      userPrompt: message,
-      contextTexts,
-      chatHistory,
-      attachments,
-    },
-    rawHistory
-  );
 
   // If streaming is not explicitly enabled for connector
   // we do regular waiting of a response and send a single chunk.
-  if (LLMConnector.streamingEnabled() !== true) {
-    console.log(
-      `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
-    );
-    const { textResponse, metrics: performanceMetrics } =
-      await LLMConnector.getChatCompletion(messages, {
-        user: user,
-      });
-    completeText = textResponse;
-    metrics = addChatCostToMetrics(performanceMetrics, {
-      routingMetadata,
-      // 成员所选模型的 provider，而不是工作区默认的 provider。
-      workspace: withModelChoice(workspace, modelChoice),
-      connector: LLMConnector,
+  const {
+    createTtftGuard,
+    classifyStreamError,
+  } = require("../helpers/chat/streamGuards");
+  const ttftGuard = createTtftGuard({ response, connector: LLMConnector });
+  try {
+    await measureChatStage("llm_stream", async () => {
+      if (LLMConnector.streamingEnabled() !== true) {
+        console.log(
+          `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
+        );
+        const { textResponse, metrics: performanceMetrics } =
+          await ttftGuard.race(
+            LLMConnector.getChatCompletion(messages, {
+              user: user,
+            })
+          );
+        ttftGuard.markFirstToken();
+        completeText = textResponse;
+        metrics = addChatCostToMetrics(performanceMetrics, {
+          routingMetadata,
+          // 成员所选模型的 provider，而不是工作区默认的 provider。
+          workspace: withModelChoice(workspace, modelChoice),
+          connector: LLMConnector,
+        });
+        writeResponseChunk(response, {
+          uuid,
+          sources,
+          type: "textResponseChunk",
+          textResponse: completeText,
+          close: true,
+          error: false,
+          metrics,
+        });
+      } else {
+        const stream = await ttftGuard.race(
+          LLMConnector.streamGetChatCompletion(messages, {
+            user: user,
+          })
+        );
+        completeText = await LLMConnector.handleStream(response, stream, {
+          uuid,
+          ttftGuard,
+        });
+        metrics = addChatCostToMetrics(stream.metrics, {
+          routingMetadata,
+          // 成员所选模型的 provider，而不是工作区默认的 provider。
+          workspace: withModelChoice(workspace, modelChoice),
+          connector: LLMConnector,
+        });
+      }
     });
+  } catch (err) {
+    const classified = classifyStreamError(err, ttftGuard);
     writeResponseChunk(response, {
       uuid,
-      sources,
-      type: "textResponseChunk",
-      textResponse: completeText,
+      type: "abort",
+      textResponse: null,
+      sources: [],
       close: true,
-      error: false,
-      metrics,
+      error: classified.message,
+      errorKind: classified.errorKind,
     });
-  } else {
-    const stream = await LLMConnector.streamGetChatCompletion(messages, {
-      user: user,
-    });
-    completeText = await LLMConnector.handleStream(response, stream, { uuid });
-    metrics = addChatCostToMetrics(stream.metrics, {
-      routingMetadata,
-      // 成员所选模型的 provider，而不是工作区默认的 provider。
-      workspace: withModelChoice(workspace, modelChoice),
-      connector: LLMConnector,
-    });
+    return;
+  } finally {
+    ttftGuard.clear();
   }
 
   if (completeText?.length > 0) {
-    const { chat } = await WorkspaceChats.new({
-      workspaceId: workspace.id,
-      prompt: message,
-      response: {
-        text: completeText,
-        sources,
-        type: chatMode,
-        metrics,
-        attachments,
-      },
-      threadId: thread?.id || null,
-      apiSessionId: sessionId,
-      user,
-    });
+    const { chat } = await measureChatStage("db_write", () =>
+      WorkspaceChats.new({
+        workspaceId: workspace.id,
+        prompt: message,
+        response: {
+          text: completeText,
+          sources,
+          type: chatMode,
+          metrics,
+          attachments,
+        },
+        threadId: thread?.id || null,
+        apiSessionId: sessionId,
+        user,
+      })
+    );
 
     writeResponseChunk(response, {
       uuid,

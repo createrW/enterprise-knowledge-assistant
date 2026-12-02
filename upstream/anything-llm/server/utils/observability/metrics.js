@@ -7,6 +7,7 @@
  */
 const http = require("node:http");
 const crypto = require("node:crypto");
+const { monitorEventLoopDelay } = require("node:perf_hooks");
 const client = require("prom-client");
 
 const registry = new client.Registry();
@@ -152,6 +153,44 @@ const dbBusyRetries = counter(
   "SQLite writes retried after a lock conflict, by model and action.",
   ["model", "action"]
 );
+
+const STAGE_BUCKETS = [
+  0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5,
+  10, 30,
+];
+const chatStageDuration = histogram(
+  "ckb_chat_stage_duration_seconds",
+  "Per-stage duration of chat request execution in seconds.",
+  ["stage"],
+  STAGE_BUCKETS
+);
+
+const EVENT_LOOP_LAG_BUCKETS = [
+  0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5,
+];
+const nodejsEventLoopLag = histogram(
+  "ckb_nodejs_eventloop_lag_seconds",
+  "Observed Node.js event loop delay (p99 per sampling window, perf_hooks.monitorEventLoopDelay).",
+  [],
+  EVENT_LOOP_LAG_BUCKETS
+);
+
+function recordChatStage(stage, durationSeconds) {
+  safely(() => {
+    if (Number.isFinite(durationSeconds) && durationSeconds >= 0) {
+      chatStageDuration.observe({ stage: label(stage) }, durationSeconds);
+    }
+  });
+}
+
+async function measureChatStage(stage, fn) {
+  const t0 = process.hrtime.bigint();
+  try {
+    return await fn();
+  } finally {
+    recordChatStage(stage, Number(process.hrtime.bigint() - t0) / 1e9);
+  }
+}
 
 // 由抓取时回调计算的指标：数据来源在数据库或就绪探针中，值随抓取刷新。
 let indexJobSource = null;
@@ -369,6 +408,26 @@ function startMetricsServer({
     )
   );
   server.unref();
+
+  try {
+    const elMonitor = monitorEventLoopDelay({ resolution: 20 });
+    elMonitor.enable();
+    const lagTimer = setInterval(() => {
+      const p99Sec = Number(elMonitor.percentile(99)) / 1e9;
+      elMonitor.reset();
+      safely(() => {
+        if (Number.isFinite(p99Sec) && p99Sec >= 0) {
+          nodejsEventLoopLag.observe(p99Sec);
+        }
+      });
+    }, 1000);
+    lagTimer.unref?.();
+    server.once("close", () => {
+      clearInterval(lagTimer);
+      elMonitor.disable();
+    });
+  } catch {}
+
   return server;
 }
 
@@ -392,6 +451,8 @@ module.exports = {
   recordToolCall,
   recordUnhandledError,
   recordDbBusyRetry,
+  recordChatStage,
+  measureChatStage,
   recordRateLimited,
   setProxyMisconfig,
 };

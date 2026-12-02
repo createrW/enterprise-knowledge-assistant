@@ -36,8 +36,17 @@ run_migrations() {
     exit 78
   fi
   npx prisma generate --schema=./prisma/schema.prisma
-  node "$snapshot_script" ./prisma/migrations
-  npx prisma migrate deploy --schema=./prisma/schema.prisma
+  local snap_out=""
+  if ! snap_out="$(node "$snapshot_script" ./prisma/migrations 2>&1)"; then
+    printf '%s\n' "$snap_out" >&2
+    return 1
+  fi
+  printf '%s\n' "$snap_out" >&2
+  if grep -qF "没有待执行的迁移，不需要快照" <<<"$snap_out"; then
+    log "无待执行迁移，跳过 prisma migrate deploy（避免 WAL 只读探测触发 SQLITE_BUSY）"
+  else
+    npx prisma migrate deploy --schema=./prisma/schema.prisma
+  fi
 }
 
 # 工作目录与上游入口一致：服务端在 /app/server，collector 在 /app（镜像的工作目录）。

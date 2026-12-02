@@ -23,4 +23,17 @@ installSqliteBusyRetry(prisma, {
   },
 });
 
+if (typeof prisma.$queryRawUnsafe === "function") {
+  Promise.resolve()
+    .then(() => prisma.$queryRawUnsafe("PRAGMA journal_mode = WAL"))
+    .then(() => prisma.$queryRawUnsafe("PRAGMA synchronous = NORMAL"))
+    .then(() => prisma.$queryRawUnsafe("PRAGMA busy_timeout = 5000"))
+    .catch((err) => {
+      console.warn(
+        "[db] Failed to apply SQLite WAL pragmas:",
+        err?.message || err
+      );
+    });
+}
+
 module.exports = prisma;

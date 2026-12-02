@@ -6,6 +6,11 @@ const { WorkspaceParsedFiles } = require("../../models/workspaceParsedFiles");
 const { getVectorDbClass, resolveProviderConnector } = require("../helpers");
 const { addChatCostToMetrics } = require("../helpers/modelPricing");
 const { writeResponseChunk } = require("../helpers/chat/responses");
+const {
+  createTtftGuard,
+  classifyStreamError,
+} = require("../helpers/chat/streamGuards");
+const { measureChatStage } = require("../observability/metrics");
 const { abortConnectorOnClientDisconnect } = require("../helpers/abortSignals");
 const { grepAgents } = require("./agents");
 const {
@@ -106,8 +111,8 @@ async function streamChatWithWorkspace(
   const VectorDb = getVectorDbClass();
 
   const messageLimit = workspace?.openAiHistory ?? 20;
-  const hasVectorizedSpace = await VectorDb.hasNamespace(workspace.slug);
   const embeddingsCount = await VectorDb.namespaceCount(workspace.slug);
+  const hasVectorizedSpace = embeddingsCount > 0;
 
   // User is trying to query-mode chat a workspace that has no data in it - so
   // we should exit early as no information can be found under these conditions.
@@ -149,50 +154,73 @@ async function streamChatWithWorkspace(
   let sources = [];
   let pinnedDocIdentifiers = [];
 
-  // If the router pre-fetched context we can reuse it; otherwise fetch fresh.
-  const {
-    rawHistory,
-    chatHistory,
-    pinnedDocs: prefetchedPinnedDocs,
-    parsedFiles: prefetchedParsedFiles,
-  } = prefetchedContext ??
-  (await recentChatHistory({ user, workspace, thread, messageLimit }));
+  const { fillSourceWindow } = require("../helpers/chat");
+  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
 
-  // Pinned docs — reuse pre-fetched if available, otherwise fetch with token cap.
-  const pinnedDocs =
-    prefetchedPinnedDocs ??
-    (await new DocumentManager({
-      workspace,
-      maxTokens: LLMConnector.promptWindowLimit(),
-    }).pinnedDocs());
-  pinnedDocs.forEach((doc) => {
-    const { pageContent, ...metadata } = doc;
-    pinnedDocIdentifiers.push(sourceIdentifier(doc));
-    contextTexts.push(doc.pageContent);
-    sources.push({
-      text:
-        pageContent.slice(0, 1_000) + "...continued on in source document...",
-      ...metadata,
-    });
-  });
+  // If the router pre-fetched context we can reuse it; otherwise fetch concurrently.
+  const { rawHistory, chatHistory, activeDocIds } = await measureChatStage(
+    "pre_context",
+    async () => {
+      const [ctxRes, activeRes, pinnedRes, parsedRes] =
+        await Promise.allSettled([
+          Promise.resolve().then(() =>
+            prefetchedContext
+              ? prefetchedContext
+              : recentChatHistory({ user, workspace, thread, messageLimit })
+          ),
+          Promise.resolve().then(() => activeDocIdsForWorkspace(workspace.id)),
+          Promise.resolve().then(() =>
+            prefetchedContext?.pinnedDocs
+              ? prefetchedContext.pinnedDocs
+              : new DocumentManager({
+                  workspace,
+                  maxTokens: LLMConnector.promptWindowLimit(),
+                }).pinnedDocs()
+          ),
+          Promise.resolve().then(() =>
+            prefetchedContext?.parsedFiles
+              ? prefetchedContext.parsedFiles
+              : WorkspaceParsedFiles.getContextFiles(
+                  workspace,
+                  thread || null,
+                  user || null
+                )
+          ),
+        ]);
+      if (ctxRes.status === "rejected") throw ctxRes.reason;
+      if (activeRes.status === "rejected") throw activeRes.reason;
+      if (pinnedRes.status === "rejected") throw pinnedRes.reason;
+      if (parsedRes.status === "rejected") throw parsedRes.reason;
+      const ctx = ctxRes.value;
+      const activeIds = activeRes.value;
+      const pinnedDocs = pinnedRes.value;
+      const parsedFiles = parsedRes.value;
 
-  // Parsed files — reuse pre-fetched if available, otherwise fetch fresh.
-  const parsedFiles =
-    prefetchedParsedFiles ??
-    (await WorkspaceParsedFiles.getContextFiles(
-      workspace,
-      thread || null,
-      user || null
-    ));
-  parsedFiles.forEach((doc) => {
-    const { pageContent, ...metadata } = doc;
-    contextTexts.push(doc.pageContent);
-    sources.push({
-      text:
-        pageContent.slice(0, 1_000) + "...continued on in source document...",
-      ...metadata,
-    });
-  });
+      pinnedDocs.forEach((doc) => {
+        const { pageContent, ...metadata } = doc;
+        pinnedDocIdentifiers.push(sourceIdentifier(doc));
+        contextTexts.push(doc.pageContent);
+        sources.push({
+          text:
+            pageContent.slice(0, 1_000) +
+            "...continued on in source document...",
+          ...metadata,
+        });
+      });
+
+      parsedFiles.forEach((doc) => {
+        const { pageContent, ...metadata } = doc;
+        contextTexts.push(doc.pageContent);
+        sources.push({
+          text:
+            pageContent.slice(0, 1_000) +
+            "...continued on in source document...",
+          ...metadata,
+        });
+      });
+      return { ...ctx, activeDocIds: activeIds };
+    }
+  );
 
   const vectorSearchResults =
     embeddingsCount !== 0
@@ -204,6 +232,7 @@ async function streamChatWithWorkspace(
           topN: workspace?.topN,
           filterIdentifiers: pinnedDocIdentifiers,
           rerank: workspace?.vectorSearchMode === "rerank",
+          activeDocIds,
         })
       : {
           contextTexts: [],
@@ -224,15 +253,12 @@ async function streamChatWithWorkspace(
     return;
   }
 
-  const { fillSourceWindow } = require("../helpers/chat");
-
-  const { activeDocIdsForWorkspace } = require("../helpers/chat/sources");
   const filledSources = fillSourceWindow({
     nDocs: workspace?.topN || 4,
     searchResults: vectorSearchResults.sources,
     history: rawHistory,
     filterIdentifiers: pinnedDocIdentifiers,
-    activeDocIds: await activeDocIdsForWorkspace(workspace.id),
+    activeDocIds,
   });
 
   // Why does contextTexts get all the info, but sources only get current search?
@@ -278,13 +304,15 @@ async function streamChatWithWorkspace(
 
   // Save the prompt before calling the LLM so it stays in the thread even if
   // the response fails or the user leaves before it finishes.
-  const { chat } = await WorkspaceChats.new({
-    workspaceId: workspace.id,
-    prompt: message,
-    response: { text: "", sources: [], type: chatMode, attachments },
-    threadId: thread?.id || null,
-    user,
-  });
+  const { chat } = await measureChatStage("db_write", () =>
+    WorkspaceChats.new({
+      workspaceId: workspace.id,
+      prompt: message,
+      response: { text: "", sources: [], type: chatMode, attachments },
+      threadId: thread?.id || null,
+      user,
+    })
+  );
   if (chat)
     writeResponseChunk(response, {
       uuid,
@@ -295,22 +323,24 @@ async function streamChatWithWorkspace(
   // Compress & Assemble message to ensure prompt passes token limit with room for response
   // and build system messages based on inputs and history.
   // Reuse the system prompt from routing pre-fetch when available.
-  const systemPrompt =
-    prefetchedContext?.systemPrompt ??
-    (await chatPrompt(workspace, user, {
-      prompt: updatedMessage,
-      rawHistory,
-    }));
-  const messages = await LLMConnector.compressMessages(
-    {
-      systemPrompt,
-      userPrompt: updatedMessage,
-      contextTexts,
-      chatHistory,
-      attachments,
-    },
-    rawHistory
-  );
+  const messages = await measureChatStage("prompt_compress", async () => {
+    const systemPrompt =
+      prefetchedContext?.systemPrompt ??
+      (await chatPrompt(workspace, user, {
+        prompt: updatedMessage,
+        rawHistory,
+      }));
+    return LLMConnector.compressMessages(
+      {
+        systemPrompt,
+        userPrompt: updatedMessage,
+        contextTexts,
+        chatHistory,
+        attachments,
+      },
+      rawHistory
+    );
+  });
 
   const reasoningEffort = await resolveReasoningEffort(
     LLMConnector,
@@ -319,47 +349,72 @@ async function streamChatWithWorkspace(
 
   // If streaming is not explicitly enabled for connector
   // we do regular waiting of a response and send a single chunk.
-  if (LLMConnector.streamingEnabled() !== true) {
-    console.log(
-      `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
-    );
-    const { textResponse, metrics: performanceMetrics } =
-      await LLMConnector.getChatCompletion(messages, {
-        user: user,
-        reasoningEffort,
-      });
+  const ttftGuard = createTtftGuard({ response, connector: LLMConnector });
+  try {
+    await measureChatStage("llm_stream", async () => {
+      if (LLMConnector.streamingEnabled() !== true) {
+        console.log(
+          `\x1b[31m[STREAMING DISABLED]\x1b[0m Streaming is not available for ${LLMConnector.constructor.name}. Will use regular chat method.`
+        );
+        const { textResponse, metrics: performanceMetrics } =
+          await ttftGuard.race(
+            LLMConnector.getChatCompletion(messages, {
+              user: user,
+              reasoningEffort,
+            })
+          );
+        ttftGuard.markFirstToken();
 
-    completeText = textResponse;
-    metrics = addChatCostToMetrics(performanceMetrics, {
-      routingMetadata,
-      // 成员所选模型的 provider，而不是工作区默认的 provider。
-      workspace: withModelChoice(workspace, modelChoice),
-      connector: LLMConnector,
+        completeText = textResponse;
+        metrics = addChatCostToMetrics(performanceMetrics, {
+          routingMetadata,
+          // 成员所选模型的 provider，而不是工作区默认的 provider。
+          workspace: withModelChoice(workspace, modelChoice),
+          connector: LLMConnector,
+        });
+        writeResponseChunk(response, {
+          uuid,
+          sources,
+          type: "textResponseChunk",
+          textResponse: completeText,
+          close: true,
+          error: false,
+          metrics,
+        });
+      } else {
+        const stream = await ttftGuard.race(
+          LLMConnector.streamGetChatCompletion(messages, {
+            user: user,
+            reasoningEffort,
+          })
+        );
+        completeText = await LLMConnector.handleStream(response, stream, {
+          uuid,
+          sources,
+          ttftGuard,
+        });
+        metrics = addChatCostToMetrics(stream.metrics, {
+          routingMetadata,
+          // 成员所选模型的 provider，而不是工作区默认的 provider。
+          workspace: withModelChoice(workspace, modelChoice),
+          connector: LLMConnector,
+        });
+      }
     });
+  } catch (err) {
+    const classified = classifyStreamError(err, ttftGuard);
     writeResponseChunk(response, {
       uuid,
-      sources,
-      type: "textResponseChunk",
-      textResponse: completeText,
+      type: "abort",
+      textResponse: null,
+      sources: [],
       close: true,
-      error: false,
-      metrics,
+      error: classified.message,
+      errorKind: classified.errorKind,
     });
-  } else {
-    const stream = await LLMConnector.streamGetChatCompletion(messages, {
-      user: user,
-      reasoningEffort,
-    });
-    completeText = await LLMConnector.handleStream(response, stream, {
-      uuid,
-      sources,
-    });
-    metrics = addChatCostToMetrics(stream.metrics, {
-      routingMetadata,
-      // 成员所选模型的 provider，而不是工作区默认的 provider。
-      workspace: withModelChoice(workspace, modelChoice),
-      connector: LLMConnector,
-    });
+    return;
+  } finally {
+    ttftGuard.clear();
   }
 
   if (completeText?.length > 0) {
@@ -378,9 +433,11 @@ async function streamChatWithWorkspace(
       include: true,
     };
     // The early save can fail, so fall back to creating the row here.
-    const { chat: savedChat } = chat
-      ? await WorkspaceChats.upsert(chat.id, completedChat)
-      : await WorkspaceChats.new(completedChat);
+    const { chat: savedChat } = await measureChatStage("db_write", () =>
+      chat
+        ? WorkspaceChats.upsert(chat.id, completedChat)
+        : WorkspaceChats.new(completedChat)
+    );
 
     writeResponseChunk(response, {
       uuid,
