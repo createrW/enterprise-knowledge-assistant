@@ -17,16 +17,16 @@
 
 ### 在线交互沙箱与分角色实操演示
 
-> **在线交互沙箱**：[**https://kb.kskb1.me**][live-demo] —— 支持一键免密进入**研发（`alice`）**、**财务（`bob`）**、**人力（`carol`）**、**安全（`dave`）**四类部门角色视角，站内右上角可秒切身份与中英双语界面，实测跨部门 0 泄漏、`skills/xxxx` 技能胶囊与 `claude-opus-4-6` 权限锁定（每日 `04:00 UTC` 自动恢复黄金快照）。
+> **在线交互沙箱**：[**https://kb.kskb1.me**][live-demo] —— 访客一键免密进入独立会话（`demo_<角色>_<hash>`，2 小时过期、每日 `04:00 UTC` 自动恢复黄金快照），覆盖**研发（`alice`）**、**财务（`bob`）**、**人力（`carol`）**、**安全（`dave`）**四个视角，支持站内右上角身份切换、中英双语、15s SSE 心跳保活及 20s 首字超时切模型提示。
 >
-> 下方三段演示视频通过 GitHub 官方视频 CDN 原生播放（支持播放/暂停、进度条拖拽与全屏）；离线环境下也可打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 使用本地多标签倍速播放器。
+> 下方三段演示视频通过 GitHub 官方视频 CDN 原生播放；`dev`/`test` 环境中使用诚实标识的确定性模型 `mock-llm`（前端显示 `Mock (deterministic)`）。
 
-**1. 研发工程师视角（`alice`）— 四模型单按钮下拉（`deepseek-v4.1.flash` + Claude 4.5/4.6）与 `skills/xxxx` 自动胶囊**
+**1. 研发工程师视角（`alice`）— 部门允许模型下拉与原文页级定位**
 
 https://github.com/user-attachments/assets/6e0ae10c-78a9-42f0-bef3-4ee2fc5916cb
 
 <details>
-<summary><b>2. 财务专员视角（<code>bob</code>）— 自部署 <code>deepseek-v4.1.flash</code>、<code>claude-haiku-4-5</code> 与检索前跨部门隔离</b></summary>
+<summary><b>2. 财务专员视角（<code>bob</code>）— 模型白名单路由与检索前跨部门隔离</b></summary>
 
 https://github.com/user-attachments/assets/5864c6f3-7f73-4922-b7ad-ae05052960e6
 
@@ -44,16 +44,15 @@ https://github.com/user-attachments/assets/81e21808-4602-4e41-95ea-4bbeb9218e59
 它针对的是企业把内部文档交给大模型之前必须先回答的三个问题：谁能看到什么，回答的依据在哪里，模型替谁做了什么。三者各有对应的实现和自动化测试。
 
 > [!NOTE]
-> 自动化测试与并发压测使用仓库自带的确定性 mock 模型（支持可控 TTFT 与分块流式延迟），保证所有断言离线可复现；独立的 `live` 栈可直接接入 Claude 官方 Anthropic API 与自部署 OpenAI 兼容端点。项目验证权限边界、状态一致性、协议行为与流式尾延迟，不对开放域回答做主观打分；系统架构边界见[已知限制](#已知限制)。
+> 自动化测试与并发压测使用诚实命名的确定性 `mock-llm`（前端显示 `Mock (deterministic)`，支持可控 TTFT 与分块流式延迟），保证所有断言离线可复现；独立的 `live` 栈可直接接入 Claude 官方 Anthropic API 与自部署 OpenAI 兼容端点。真实模型与双语神经嵌入评测见 [真实模型评测报告](eval/reports/real-20261202/report.md)，单节点吞吐优化消融见 [吞吐优化报告](perf/reports/20261202-throughput-optimization/report.md)。
 
 | 一览 | 说明 |
 |---|---|
-| 改动规模 | 相对上游 291 个文件，新增 43,335 行、删除 1,741 行，9 个数据库迁移 |
-| 测试 | jest 3,406 项通过（5 项跳过，与上游基线相同）；`node:test` 两阶段端到端 152 项（148 + 4）通过；Playwright 真浏览器 E2E 7 项通过 |
-| 并发与延迟 | `load` / `stress` 开环 SSE 压测最大可持续吞吐 5 RPS（10 RPS 触及拐点），跨部门泄漏 0；k6 10 RPS 混合接口 p95 = `446.50 ms`（0% 错误） |
-| 验证 | 27 行权限回归矩阵，19 项威胁逐项对应测试，记录见[验收报告][acceptance] |
-| 模型 | 支持 Claude 官方 API（`claude-sonnet-4-6` / `claude-opus-4-6`）与自部署 OpenAI 兼容端点，提供 `/settings/model-stats` TTFT 监控 |
-| 运行环境 | `dev`（13001）/ `test`（13003）/ `live`（13005）三栈完全隔离：本地默认用专属 Colima 虚拟机，CI 与 Linux 上用原生 docker |
+| 安全隔离 | 27 行权限回归矩阵、300s/2,963 请求压测与 158 题真实 Claude 评测均保持 **`0` 次跨部门泄露**、**`0` 次旧版本召回** |
+| 单节点吞吐 | LanceDB 元数据缓存 + `TokenManager` 多实例编码器 Map + SQLite WAL：10 RPS TTFT p50 **`5,018.49 → 67.46 ms`**（`-98.7%`）、p95 **`11,381.25 → 262.36 ms`**、丢包 **`19.67% → 0%`**；300s 持续压测达 **`9.88` 实际 RPS**，单进程峰值平台期 **`14.31 RPS`**（k6 混合 `p95 = 15.14 ms`） |
+| 真实模型评测 | 158 题 `v2` 双语语料（84 篇文档/6 部门，`claude-haiku-4-5` `$0.42` + `claude-sonnet-4-6` `$1.31` 合计 `$1.72`）：`all-MiniLM-L6-v2` 英文 Recall@1/3 达 **`100.0%`**（相比 BoW +40pp），同时实测暴露 CJK WordPiece 召回退化（`93.8% → 37.5%`） |
+| TypeScript 与工程 | 渐进式严格类型检查（`server/tsconfig.json`、`frontend/tsconfig.json`、`types/skill.ts`）+ 9 个 Prisma/SQLite 迁移 + `yarn typecheck` CI 门禁 |
+| 运行环境 | `dev`（13001）/ `test`（13003）/ `live`（13005）三栈隔离；375×812 移动端适配；20s 首字超时与“切换模型”恢复 |
 
 ## 目录
 

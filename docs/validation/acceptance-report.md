@@ -32,7 +32,7 @@
 | `tests/e2e/restart-recovery.sh` | 通过：嵌入进行中重启容器，任务在重启后完成，chunk 数为 3，与对照一致且没有重复 |
 | jest（上游与新增的全部单元测试，应用栈运行期间以 `--maxWorkers=2` 执行） | 2916 项通过、5 项跳过（共 2921 项；127 个 suite，跳过的 1 个是上游自带的 ffmpeg suite，与基线一致），0 失败 |
 | `scripts/verify-patches.sh patches/all.patch`（在纯净上游副本上应用全量补丁，再运行全部 jest） | 2916 项通过、5 项跳过，与工作树的结果一致 |
-| `scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`（只应用可提交上游的补丁 0001） | 2704 项通过、5 项跳过 |
+| `scripts/verify-patches.sh patches/0001-user-scoped-api-keys.patch`（只应用独立补丁 0001） | 2704 项通过、5 项跳过 |
 | `yarn lint:ci`、`yarn translations:verify`、前端 `vite build` | 通过 |
 | 重新生成 swagger | `openapi.json` 与路由注释一致（生成前后哈希相同） |
 | mock-llm、mock-mcp 的单元测试 | 通过 |

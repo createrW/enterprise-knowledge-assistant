@@ -131,3 +131,11 @@
 | `specs/04-mcp-approval.spec.mjs` | `v3-tool-call-logs.png` | 管理员在 `/settings/tool-call-logs` 查看汇总卡片（筛选命中总数 / 成功 / 待确认 / 失败）与调用记录明细表。 |
 | `specs/05-indexing.spec.mjs` | `v3-indexing.png` | 管理员上传测试文本文件、移动到临时工作区并点“保存并嵌入”，完成索引后右侧工作区文件列表显示绿色“已索引”状态。 |
 | `specs/06-model-stats.spec.mjs` | `v3-model-stats.png` | 管理员在 `/settings/model-stats` 查看总调用次数、综合错误率、最高 TTFT p95 汇总卡、TTFT 分位数柱状图与各模型指标表。 |
+
+## 待重采截图清单（去演出化与移动端修复后）
+
+以下旧截图或新特性画面在移除 `deepseek-v4.1.flash` / `skills/xxxx` 演出组件、增加 20 秒 TTFT 超时提示及 `375×812` 移动端适配后，需通过 `CKB_UPDATE_SCREENSHOTS=1 env/bin/browser-e2e` 重新采集：
+
+- `docs/validation/ui/en/en-model-picker.png`、`v3-model-picker.png`、`u16-4-alice-model-picker.png`（确认展示 `Mock (deterministic)` 标签，无锁定 `Opus` 假行）
+- `docs/validation/ui/en/en-sources-pages.png`、`v3-chat-citations.png`（确认无 `skills/xxxx` 胶囊）
+- 新增：`specs/07-ttft-switch-model.spec.mjs` 首字超时与“切换模型”按钮截图、`specs/08-mobile-layout.spec.mjs` 手机端 `375×812` 布局截图。
