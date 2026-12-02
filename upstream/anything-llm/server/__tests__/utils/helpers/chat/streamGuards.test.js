@@ -20,67 +20,85 @@ describe("streamGuards", () => {
   });
 
   it("writes : keepalive comment frames and cleans up on stop/close", async () => {
-    const res = new EventEmitter();
-    const writes = [];
-    let flushes = 0;
-    res.writableEnded = false;
-    res.destroyed = false;
-    res.write = (chunk) => writes.push(chunk);
-    res.flush = () => {
-      flushes += 1;
-    };
+    jest.useFakeTimers();
+    try {
+      const res = new EventEmitter();
+      const writes = [];
+      let flushes = 0;
+      res.writableEnded = false;
+      res.destroyed = false;
+      res.write = (chunk) => writes.push(chunk);
+      res.flush = () => {
+        flushes += 1;
+      };
 
-    const stop = startSseHeartbeat(res, 25);
-    await new Promise((r) => setTimeout(r, 90));
-    stop();
-    const countAfterStop = writes.length;
-    expect(countAfterStop).toBeGreaterThanOrEqual(2);
-    expect(writes.every((w) => w === ": keepalive\n\n")).toBe(true);
-    expect(flushes).toBe(countAfterStop);
+      const stop = startSseHeartbeat(res, 25);
+      await jest.advanceTimersByTimeAsync(75);
+      stop();
+      const countAfterStop = writes.length;
+      expect(countAfterStop).toBe(3);
+      expect(writes.every((w) => w === ": keepalive\n\n")).toBe(true);
+      expect(flushes).toBe(countAfterStop);
 
-    await new Promise((r) => setTimeout(r, 50));
-    expect(writes.length).toBe(countAfterStop);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(writes.length).toBe(countAfterStop);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("triggers ttft_timeout before first token and aborts bound connector", async () => {
-    const connector = {
-      openai: {
-        chat: {
-          completions: {
-            create: jest.fn(),
+    jest.useFakeTimers();
+    try {
+      const connector = {
+        openai: {
+          chat: {
+            completions: {
+              create: jest.fn(),
+            },
           },
         },
-      },
-    };
-    const res = new EventEmitter();
-    const guard = createTtftGuard({ response: res, connector, timeoutMs: 40 });
-    const neverResolves = new Promise(() => {});
+      };
+      const res = new EventEmitter();
+      const guard = createTtftGuard({ response: res, connector, timeoutMs: 40 });
+      const neverResolves = new Promise(() => {});
 
-    await expect(guard.race(neverResolves)).rejects.toMatchObject({
-      code: "ERR_TTFT_TIMEOUT",
-      errorKind: "ttft_timeout",
-    });
-    expect(guard.isTimedOut()).toBe(true);
-    expect(connector.abortSignal.aborted).toBe(true);
-    expect(classifyStreamError(new Error("aborted"), guard).errorKind).toBe(
-      "ttft_timeout"
-    );
-    guard.clear();
+      const rejection = expect(guard.race(neverResolves)).rejects.toMatchObject({
+        code: "ERR_TTFT_TIMEOUT",
+        errorKind: "ttft_timeout",
+      });
+      await jest.advanceTimersByTimeAsync(45);
+      await rejection;
+
+      expect(guard.isTimedOut()).toBe(true);
+      expect(connector.abortSignal.aborted).toBe(true);
+      expect(classifyStreamError(new Error("aborted"), guard).errorKind).toBe(
+        "ttft_timeout"
+      );
+      guard.clear();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("cancels TTFT timeout once the first token arrives", async () => {
-    const res = new EventEmitter();
-    const connector = {};
-    const guard = createTtftGuard({ response: res, connector, timeoutMs: 50 });
-    guard.markFirstToken();
-    await new Promise((r) => setTimeout(r, 80));
+    jest.useFakeTimers();
+    try {
+      const res = new EventEmitter();
+      const connector = {};
+      const guard = createTtftGuard({ response: res, connector, timeoutMs: 50 });
+      guard.markFirstToken();
+      await jest.advanceTimersByTimeAsync(80);
 
-    expect(guard.isTimedOut()).toBe(false);
-    expect(guard.hasFirstToken()).toBe(true);
-    expect(connector.abortSignal.aborted).toBe(false);
-    expect(classifyStreamError(new Error("boom"), guard)).toEqual({
-      errorKind: "upstream_error",
-      message: "boom",
-    });
+      expect(guard.isTimedOut()).toBe(false);
+      expect(guard.hasFirstToken()).toBe(true);
+      expect(connector.abortSignal.aborted).toBe(false);
+      expect(classifyStreamError(new Error("boom"), guard)).toEqual({
+        errorKind: "upstream_error",
+        message: "boom",
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
