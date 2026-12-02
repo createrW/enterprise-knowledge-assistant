@@ -575,6 +575,10 @@ function apiWorkspaceThreadEndpoints(app) {
         }
       }
       */
+      const {
+        startSseHeartbeat,
+        classifyStreamError,
+      } = require("../../../utils/helpers/chat/streamGuards");
       try {
         const {
           message,
@@ -613,54 +617,59 @@ function apiWorkspaceThreadEndpoints(app) {
         // 跨域头由全局的跨域策略统一设置（U13，KTD18），流式响应不再单独写通配符
         response.setHeader("Connection", "keep-alive");
         response.flushHeaders();
-
-        await ApiChatHandler.streamChat({
-          response,
-          workspace,
-          message,
-          mode: resolvedMode,
-          user,
-          thread,
-          attachments,
-          reset,
-          modelChoice: picked.choice,
-          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
-        });
-        // If thread was renamed emit event to the client via special `action` response.
-        await WorkspaceThread.autoRenameThread({
-          thread,
-          workspace,
-          user,
-          prompt: message,
-          onRename: (thread) => {
-            writeResponseChunk(response, {
-              action: "rename_thread",
-              thread: {
-                slug: thread.slug,
-                name: thread.name,
-              },
-            });
-          },
-        });
-        await Telemetry.sendTelemetry("sent_chat", {
-          LLMSelection: process.env.LLM_PROVIDER || "openai",
-          Embedder: process.env.EMBEDDING_ENGINE || "inherit",
-          VectorDbSelection: process.env.VECTOR_DB || "lancedb",
-          TTSSelection: process.env.TTS_PROVIDER || "native",
-          LLMModel: getModelTag(),
-        });
-        await logApiEvent(
-          "api_sent_chat",
-          {
-            workspaceName: workspace?.name,
-            ...chatEventModel(workspace, picked.choice),
-            threadName: thread?.name,
-            userId: user?.id,
-          },
-          response
-        );
-        response.end();
+        const stopHeartbeat = startSseHeartbeat(response);
+        try {
+          await ApiChatHandler.streamChat({
+            response,
+            workspace,
+            message,
+            mode: resolvedMode,
+            user,
+            thread,
+            attachments,
+            reset,
+            modelChoice: picked.choice,
+            apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
+          });
+          // If thread was renamed emit event to the client via special `action` response.
+          await WorkspaceThread.autoRenameThread({
+            thread,
+            workspace,
+            user,
+            prompt: message,
+            onRename: (thread) => {
+              writeResponseChunk(response, {
+                action: "rename_thread",
+                thread: {
+                  slug: thread.slug,
+                  name: thread.name,
+                },
+              });
+            },
+          });
+          await Telemetry.sendTelemetry("sent_chat", {
+            LLMSelection: process.env.LLM_PROVIDER || "openai",
+            Embedder: process.env.EMBEDDING_ENGINE || "inherit",
+            VectorDbSelection: process.env.VECTOR_DB || "lancedb",
+            TTSSelection: process.env.TTS_PROVIDER || "native",
+            LLMModel: getModelTag(),
+          });
+          await logApiEvent(
+            "api_sent_chat",
+            {
+              workspaceName: workspace?.name,
+              ...chatEventModel(workspace, picked.choice),
+              threadName: thread?.name,
+              userId: user?.id,
+            },
+            response
+          );
+          response.end();
+        } finally {
+          stopHeartbeat();
+        }
       } catch (e) {
+        const classified = classifyStreamError(e);
         console.error(e.message, e);
         writeResponseChunk(response, {
           id: uuidv4(),
@@ -668,7 +677,8 @@ function apiWorkspaceThreadEndpoints(app) {
           textResponse: null,
           sources: [],
           close: true,
-          error: e.message,
+          error: classified.message,
+          errorKind: classified.errorKind,
         });
         response.end();
       }

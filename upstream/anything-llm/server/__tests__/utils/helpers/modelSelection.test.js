@@ -353,5 +353,17 @@ describe("hostile provider names and event models (models-4, models-8)", () => {
       label: "Claude 官方 API",
       default: false,
     });
+    expect(
+      presentModelChoice(
+        { provider: "generic-openai", model: "mock-llm" },
+        { provider: "generic-openai", model: "mock-llm" },
+        { CKB_MODEL_LABELS: JSON.stringify({ "generic-openai": "Self-Hosted" }) }
+      )
+    ).toEqual({
+      provider: "generic-openai",
+      model: "mock-llm",
+      label: "Mock (deterministic)",
+      default: true,
+    });
   });
 });

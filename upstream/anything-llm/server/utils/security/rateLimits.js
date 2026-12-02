@@ -96,6 +96,13 @@ const replies = {
     error: `Too many requests with an unknown API key. Try again in ${minutes(seconds)} minute(s).`,
     retryAfterSeconds: seconds,
   }),
+  publicDemo: (seconds) => ({
+    valid: false,
+    user: null,
+    token: null,
+    message: `Too many demo session requests. Try again in ${minutes(seconds)} minute(s).`,
+    retryAfterSeconds: seconds,
+  }),
 };
 
 function limiter({ scope, windowMs, limit, key, countOnly = null, reply }) {
@@ -217,6 +224,16 @@ function installRateLimits(app, { env = process.env, logger = console } = {}) {
       key: clientKey,
       countOnly: (_request, response) => wasUnknownApiKey(response),
       reply: replies.v1,
+    })
+  );
+  app.post(
+    "/api/system/public-demo/login",
+    limiter({
+      scope: "public_demo",
+      windowMs: 5 * MINUTE,
+      limit: 30,
+      key: clientKey,
+      reply: replies.publicDemo,
     })
   );
   return { trustProxy: hops };

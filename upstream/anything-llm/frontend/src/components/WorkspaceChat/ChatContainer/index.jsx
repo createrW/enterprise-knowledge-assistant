@@ -4,7 +4,6 @@ import { CLEAR_ATTACHMENTS_EVENT, DndUploaderContext } from "./DnDWrapper";
 import PromptInput, {
   PROMPT_INPUT_EVENT,
   PROMPT_INPUT_ID,
-  announceLoadedSkill,
 } from "./PromptInput";
 import Workspace from "@/models/workspace";
 import handleChat, { ABORT_STREAM_EVENT } from "@/utils/chat";
@@ -39,6 +38,7 @@ import QuickActions from "@/components/lib/QuickActions";
 import SuggestedMessages from "@/components/lib/SuggestedMessages";
 import ChatSettingsMenu from "./ChatSettingsMenu";
 import WorkspaceModelPicker from "./WorkspaceModelPicker";
+import PublicDemoGuide from "./PublicDemoGuide";
 import { getModelChoice } from "@/utils/chat/modelChoice";
 import { ChatSidebarProvider } from "./ChatSidebar";
 import SourcesSidebar from "./SourcesSidebar";
@@ -110,7 +110,6 @@ export default function ChatContainer({
     // Clear the localStorage draft for this thread/workspace so that if the
     // PromptInput remounts (empty→chat transition), it won't restore stale text
     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
-    announceLoadedSkill(currentMessage, workspace.slug);
 
     // If we're on a bare workspace route (no thread) and no chats exist yet,
     // create a new thread and navigate to it — mimicking Home page behavior.
@@ -217,7 +216,6 @@ export default function ChatContainer({
     // (e.g. /reset causing empty→chat or chat→empty transitions),
     // it won't restore stale text.
     clearPromptInputDraft(activeThreadSlug ?? workspace.slug);
-    announceLoadedSkill(text, workspace.slug);
 
     // If we are auto-submitting
     // Then we can replace the current text since this is not accumulating.
@@ -497,6 +495,7 @@ export default function ChatContainer({
             />
             <DnDFileUploaderWrapper>
               <div className="flex flex-col h-full w-full items-center justify-center">
+                <PublicDemoGuide />
                 <div className="flex flex-col items-center w-full max-w-[750px]">
                   <h1 className="text-white text-2xl md:text-[32px] md:leading-10 mb-11 text-center">
                     {greeting}
@@ -558,6 +557,7 @@ export default function ChatContainer({
           />
           <DnDFileUploaderWrapper>
             <div className="flex flex-col h-full w-full pb-20 md:pb-0">
+              <PublicDemoGuide />
               <div className="contents">
                 <MetricsProvider>
                   <ChatHistory

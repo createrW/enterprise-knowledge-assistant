@@ -28,7 +28,7 @@ flowchart LR
 
 ## 第一步：配置 \$5 硬封顶模型 API Key（约 3 分钟）
 
-公网链接一旦放进简历或 GitHub README 首屏，切忌挂载无消费上限的主账号 API Key。
+公网在线演示环境切忌挂载无消费上限的主账号 API Key。
 
 ### 选项 A：Claude 官方 API（Anthropic Console）
 1. 登录 [Anthropic Console](https://console.anthropic.com/)，点击左上角组织菜单 -> **Workspaces** -> 新建独立工作区 `ckb-public-demo`。
@@ -41,9 +41,9 @@ flowchart LR
 
 ---
 
-## 第二步：使用 USC `.edu` 邮箱开通 Azure 学生虚拟机（约 8 分钟）
+## 第二步：开通云端 Ubuntu 虚拟机（约 8 分钟）
 
-1. 访问 [Azure for Students](https://azure.microsoft.com/en-us/free/students/)，使用 USC `@usc.edu` 邮箱验证学生身份，无需绑定信用卡即可领取 **\$100 额度（有效期 12 个月）**。
+1. 在 Azure Portal（或 Azure for Students，使用高校 `.edu` 邮箱验证学生身份）开通虚拟机实例。
 2. 在 Azure Portal 创建 **Virtual Machine**：
    - **Region**：`West US 2` 或 `West US 3`（距洛杉矶延迟最低且 B 系列库存充足）。
    - **Image**：`Ubuntu Server 24.04 LTS - x64 Gen2`（或高性价比 ARM64 机型搭配 `Ubuntu 24.04 LTS - Arm64`）。
@@ -60,8 +60,8 @@ flowchart LR
 
 ## 第三步：领取免费域名并配置 Cloudflare Tunnel + WAF 限流（约 10 分钟）
 
-1. **领取免费域名（已有域名可跳过）**：
-   - 用 USC `.edu` 邮箱激活 [GitHub Student Developer Pack](https://education.github.com/pack)，在包内 Namecheap 权益页免费注册 1 年 `.me` 域名（例如 `yourname.me`）。
+1. **绑定域名（已有域名可跳过）**：
+   - 使用自有域名或通过教育开发者权益注册 `.me` 域名（例如 `yourname.me`）。
 2. **托管 DNS 到 Cloudflare Free**：
    - 注册/登录 [Cloudflare Dashboard](https://dash.cloudflare.com/) -> **Add a domain** -> 输入你的域名 -> 选择 **Free (\$0)** 计划 -> 将 Namecheap 后台的 Custom DNS 改为 Cloudflare 分配的 2 个 Nameserver。
 3. **创建 Cloudflare Zero Trust Tunnel**：
@@ -123,19 +123,19 @@ SELF_HOSTED_API_KEY=""
 SELF_HOSTED_MODEL=""
 ```
 
-初始化并启动 `live` 栈（Linux 云主机需指定 `CKB_RUNTIME=docker`；公网简历演示建议开启 `CKB_PUBLIC_DEMO=1` 以启用登录页四角色一键免密体验与站内秒切角色按钮，日常开发或正式生产默认 `0` 完全隐藏）：
+初始化并启动 `live` 栈（Linux 云主机需指定 `CKB_RUNTIME=docker`；公网演示建议开启 `CKB_PUBLIC_DEMO=1` 以启用登录页四角色一键免密体验与按访客隔离的临时沙箱身份，日常开发或正式生产默认 `0` 完全隐藏）：
 ```bash
 export CKB_RUNTIME=docker
 export CKB_STACK=live
 export CKB_TRUST_PROXY=1
 export CKB_PUBLIC_DEMO=1
-export CKB_MODEL_LABELS='{"generic-openai":"Self-Hosted · OpenAI","anthropic":"Claude Official API"}'
+export CKB_MODEL_LABELS='{"generic-openai":"DeepSeek Official API","anthropic":"Claude Official API"}'
 
 env/bin/app-init
 ```
 
 > **安全提醒（公开展示演示账号前必读）**：
-> `env/stacks/live/ckb.env` 中自动生成的 `CKB_ADMIN_PASSWORD` **绝不能公开**！你可以保留随机强口令给 `admin`，仅把只读/普通部门员工账号 `CKB_ALICE_PASSWORD` 与 `CKB_BOB_PASSWORD` 改为简历/README 访客体验口令（例如 `Demo-Alice-2026!` / `Demo-Bob-2026!`），普通成员无权修改系统模型密钥或删除工作区。
+> `env/stacks/live/ckb.env` 中自动生成的 `CKB_ADMIN_PASSWORD` **绝不能公开**！你可以保留随机强口令给 `admin`，仅把只读/普通部门员工账号 `CKB_ALICE_PASSWORD` 与 `CKB_BOB_PASSWORD` 设为公开体验口令（或通过 `CKB_PUBLIC_DEMO=1` 为访客签发隔离的临时只读演示会话），普通成员无权修改系统模型密钥或删除工作区。
 
 构建并启动容器，随后一次性灌入中文原版与英文翻译版双语知识库：
 ```bash
@@ -147,8 +147,8 @@ env/bin/seed --corpus=abc-v1-en --lang=en
 env/bin/seed --corpus=abc-v1 --lang=en
 ```
 
-> **默认模型与技能权限说明**：
-> 上述 `seed` 命令已自动为所有部门角色（`alice`、`bob`、`carol`、`dave`）默认开通**全部工作区 `skills/xxxx` 技能与 MCP 工单工具授权**，并开放除 `claude-opus-4-6` 外的全部模型（`deepseek-v4.1.flash`、`claude-sonnet-4-6`、`claude-haiku-4-5`）。单价最高的 `claude-opus-4-6` 默认不在普通成员白名单中（后端返回 `403` 拦截，前端下拉显示锁定态「权限不足，请联系部门leader」），使 \$5 月度限额可支撑约 1,500–3,000 次高质量问答；管理员若需对特定部门放行 Opus，可在工作区设置页一键勾选解锁。
+> **默认模型与工具权限说明**：
+> 上述 `seed` 命令已自动为各部门角色（`alice`、`bob`、`carol`、`dave`）配置**授权工作区模型白名单（含 `claude-sonnet-4-6`、`claude-haiku-4-5` 以及已配置的自部署端点）与 MCP 工单工具权限**；高单价模型需由管理员在工作区白名单中显式放行，使 \$5 月度限额可支撑稳定在线演示；`CKB_AUTO_APPROVE_TOOLS` 默认保持 `0`，写操作工具调用在 Web 会话中须经用户确认。
 
 ### 4.3 生成黄金快照并开启每日 `04:00 UTC` 自动重置
 ```bash

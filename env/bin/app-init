@@ -44,6 +44,7 @@ else
     SELF_HOSTED_BASE_URL=""
     SELF_HOSTED_API_KEY=""
     SELF_HOSTED_MODEL=""
+    SELF_HOSTED_MODEL_2=""
     if [ -f "$secrets_file" ]; then
       set -a
       # shellcheck source=/dev/null
@@ -55,26 +56,29 @@ else
     custom_self_hosted=0
     if [ -n "${SELF_HOSTED_BASE_URL:-}" ]; then
       custom_self_hosted=1
+      SELF_HOSTED_BASE_URL="${SELF_HOSTED_BASE_URL%/}"
+      SELF_HOSTED_BASE_URL="${SELF_HOSTED_BASE_URL%/chat/completions}"
+      SELF_HOSTED_BASE_URL="${SELF_HOSTED_BASE_URL%/}"
     else
-      # 未单独填写外部自部署网关时，默认挂载内网 mock-llm-a 的 deepseek-v4.1.flash 端点，
-      # 使云端演示栈开箱同时具备 Self-Hosted (deepseek-v4.1.flash) 与 Claude 模型选项。
-      SELF_HOSTED_BASE_URL="http://mock-llm-a:8080/v1"
-      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL:-deepseek-v4.1.flash}"
-      SELF_HOSTED_API_KEY="${SELF_HOSTED_API_KEY:-mock-key}"
+      SELF_HOSTED_BASE_URL=""
+      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL:-}"
+      SELF_HOSTED_API_KEY="${SELF_HOSTED_API_KEY:-}"
     fi
+    SELF_HOSTED_MODEL_DEFAULT="${SELF_HOSTED_MODEL_2:-${SELF_HOSTED_MODEL:-}}"
     if [ "$custom_self_hosted" = 1 ]; then
       llm_provider="generic-openai"
     elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
       llm_provider="anthropic"
     else
-      llm_provider="generic-openai"
+      echo "警告：live 栈未配置 ANTHROPIC_API_KEY 或 SELF_HOSTED_BASE_URL（不自动回退 mock 模型）" >&2
+      llm_provider="anthropic"
     fi
     export JWT_SECRET_GEN="$jwt_secret" SIG_KEY_GEN="$sig_key" SIG_SALT_GEN="$sig_salt" \
       LLM_PROVIDER_GEN="$llm_provider" \
       ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
       SELF_HOSTED_BASE_URL="${SELF_HOSTED_BASE_URL:-}" \
       SELF_HOSTED_API_KEY="${SELF_HOSTED_API_KEY:-}" \
-      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL:-}"
+      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL_DEFAULT}"
     python3 - "$CKB_ENV_DIR/app.env.live.example" "$tmp_file" <<'PY'
 import os, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -115,6 +119,62 @@ PY
   mv "$tmp_file" "$CKB_APP_ENV_FILE"
   tmp_file=""
   echo "已生成 ${CKB_APP_ENV_FILE}（栈：${CKB_STACK}）"
+fi
+
+# live 栈每次启动前从 secrets.env 原位同步 API 密钥、端点与默认自部署模型（保留 JWT/SIG/SALT 不变，绝不打印密钥）
+if [ "$CKB_STACK" = live ] && [ -f "$CKB_APP_ENV_FILE" ] && [ -f "$CKB_STACK_DIR/secrets.env" ]; then
+  (
+    set -a
+    # shellcheck source=/dev/null
+    source "$CKB_STACK_DIR/secrets.env"
+    set +a
+    base_url="${SELF_HOSTED_BASE_URL:-}"
+    base_url="${base_url%/}"
+    base_url="${base_url%/chat/completions}"
+    base_url="${base_url%/}"
+    default_model="${SELF_HOSTED_MODEL_2:-${SELF_HOSTED_MODEL:-}}"
+    llm_provider="anthropic"
+    if [ -n "$base_url" ]; then
+      llm_provider="generic-openai"
+    fi
+    export LIVE_LLM_PROVIDER="$llm_provider" \
+      LIVE_ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" \
+      LIVE_GENERIC_BASE_PATH="$base_url" \
+      LIVE_GENERIC_API_KEY="${SELF_HOSTED_API_KEY:-}" \
+      LIVE_GENERIC_MODEL="$default_model"
+    python3 - "$CKB_APP_ENV_FILE" <<'PY'
+import os, sys
+
+path = sys.argv[1]
+updates = {
+    "LLM_PROVIDER": os.environ["LIVE_LLM_PROVIDER"],
+    "ANTHROPIC_API_KEY": os.environ["LIVE_ANTHROPIC_API_KEY"],
+    "GENERIC_OPEN_AI_BASE_PATH": os.environ["LIVE_GENERIC_BASE_PATH"],
+    "GENERIC_OPEN_AI_API_KEY": os.environ["LIVE_GENERIC_API_KEY"],
+    "GENERIC_OPEN_AI_MODEL_PREF": os.environ["LIVE_GENERIC_MODEL"],
+}
+seen = set()
+out = []
+for line in open(path, encoding="utf-8"):
+    key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+    if key in updates:
+        val = updates[key].replace("'", "'\\''")
+        out.append(f"{key}='{val}'\n")
+        seen.add(key)
+    else:
+        out.append(line)
+for k, v in updates.items():
+    if k not in seen:
+        val = v.replace("'", "'\\''")
+        out.append(f"{k}='{val}'\n")
+mode = os.stat(path).st_mode & 0o777
+tmp_path = f"{path}.sync.tmp"
+with open(tmp_path, "w", encoding="utf-8") as f:
+    f.write("".join(out))
+os.chmod(tmp_path, mode or 0o600)
+os.replace(tmp_path, path)
+PY
+  )
 fi
 
 # 已有 dev/test app.env 补齐 mock Anthropic 配置（live 栈不做此补齐）

@@ -172,11 +172,14 @@ const System = {
     }
     return this._publicDemoPromise;
   },
-  publicDemoLogin: async function (username) {
+  publicDemoLogin: async function (username, visitorId = null) {
     return await fetch(`${API_BASE}/system/public-demo/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username }),
+      body: JSON.stringify({
+        username,
+        ...(visitorId ? { visitorId } : {}),
+      }),
     })
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));

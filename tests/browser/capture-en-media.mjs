@@ -1,8 +1,7 @@
 // Capture updated English UI screenshots (1600x1000) and 3 dedicated role-based,
 // slow-paced HD walkthrough videos (1440x900 WebM -> H.264 MP4) showcasing:
-// - Single-button top-left model dropdown with 4 real models:
-//   deepseek-v4.1.flash (Self-Hosted), claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5
-// - Typing `skills/xxxx` auto-converting into an interactive skill chip
+// - Single-button top-left model dropdown (mock-llm / claude-sonnet-4-6 / claude-opus-4-6 / claude-haiku-4-5)
+// - Grounded citations and cross-department pre-retrieval isolation
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { chromium, expect } from "@playwright/test";
@@ -112,30 +111,16 @@ async function pickModelFromDropdown(page, modelId, { holdMenuMs = 1500 } = {}) 
   await expect(trigger).toContainText(modelId);
 }
 
-async function typeSkillAndQuestion(
+async function typeAndSendQuestion(
   page,
-  skillName,
   question,
-  { skillDelayMs = 58, textDelayMs = 44, postChipPauseMs = 750, preEnterPauseMs = 900 } = {}
+  { textDelayMs = 44, preEnterPauseMs = 900 } = {}
 ) {
   const input = page.locator("#primary-prompt-input");
   await expect(input).toBeVisible({ timeout: 15_000 });
   await expect(input).toBeEnabled({ timeout: 15_000 });
   await glideAndClick(page, input);
   await input.fill("");
-
-  if (skillDelayMs > 0) {
-    await input.pressSequentially(`skills/${skillName}`, { delay: skillDelayMs });
-    await sleep(550);
-    await input.press(" ");
-  } else {
-    await input.pressSequentially(`skills/${skillName} `, { delay: 5 });
-  }
-
-  await expect(page.locator(`[data-skill-chip="${skillName}"]`)).toBeVisible({
-    timeout: 5_000,
-  });
-  await sleep(postChipPauseMs);
 
   if (textDelayMs > 0) {
     await input.pressSequentially(question, { delay: textDelayMs });
@@ -380,24 +365,24 @@ async function main() {
     json: { ttftMs: 240, ttftJitterMs: 55, chunkIntervalMs: 28, chunks: 18 },
   });
 
-  // Set default Self-Hosted model preference to deepseek-v4.1.flash
+  // Set default Self-Hosted model preference to mock-llm
   await apiJson("/system/update-env", {
     method: "POST",
     token: adminAuth.token,
     json: {
-      GenericOpenAiModelPref: "deepseek-v4.1.flash",
+      GenericOpenAiModelPref: "mock-llm",
     },
   });
 
-  // Configure R&D with the exact 4 known models (zero ckb-alpha / ckb-beta!)
+  // Configure R&D with deterministic mock-llm + Claude models
   await apiJson("/workspace/rd/update", {
     method: "POST",
     token: adminAuth.token,
     json: {
       chatProvider: "generic-openai",
-      chatModel: "deepseek-v4.1.flash",
+      chatModel: "mock-llm",
       allowedModels: [
-        { provider: "generic-openai", model: "deepseek-v4.1.flash" },
+        { provider: "generic-openai", model: "mock-llm" },
         { provider: "anthropic", model: "claude-sonnet-4-6" },
         { provider: "anthropic", model: "claude-opus-4-6" },
         { provider: "anthropic", model: "claude-haiku-4-5" },
@@ -405,15 +390,15 @@ async function main() {
     },
   });
 
-  // Configure Finance with deepseek-v4.1.flash + claude-haiku-4-5
+  // Configure Finance with mock-llm + claude-haiku-4-5
   await apiJson("/workspace/finance/update", {
     method: "POST",
     token: adminAuth.token,
     json: {
       chatProvider: "generic-openai",
-      chatModel: "deepseek-v4.1.flash",
+      chatModel: "mock-llm",
       allowedModels: [
-        { provider: "generic-openai", model: "deepseek-v4.1.flash" },
+        { provider: "generic-openai", model: "mock-llm" },
         { provider: "anthropic", model: "claude-haiku-4-5" },
       ],
     },
@@ -464,9 +449,9 @@ async function main() {
       const card1 = {
         role: "Role 01 · R&D Engineer",
         step: "Step 1 of 2",
-        title: "1. Four-Model Dropdown & Interactive skills/xxxx Chip",
+        title: "1. Model Allowlist Dropdown & Grounded Retrieval",
         subtitle:
-          "Switch from deepseek-v4.1.flash to claude-sonnet-4-6, type skills/oncall-runbook to attach a skill chip, and stream structured answers.",
+          "Switch from mock-llm to claude-sonnet-4-6 and verify workspace-scoped retrieval with source citations.",
       };
       const session = await openVideoSession(browser, "user-rd", aliceAuth, card1);
       const { page } = session;
@@ -479,26 +464,19 @@ async function main() {
       await pickModelFromDropdown(page, "claude-sonnet-4-6", { holdMenuMs: 1800 });
       await sleep(900);
 
-      await typeSkillAndQuestion(
+      await typeAndSendQuestion(
         page,
-        "oncall-runbook",
         "What are the R&D on-call handoff rules and Sev-1 escalation SLAs?"
       );
-      await expect(page.getByTestId("loaded-skills-status")).toContainText(
-        "skills: oncall-runbook loaded"
-      );
-      await expect(
-        page.getByRole("heading", { name: "R&D On-Call Handoff & Escalation Protocol" }).last()
-      ).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText(/Sev-2 \(Major\)/).last()).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/RD-7731/).last()).toBeVisible({ timeout: 30_000 });
       await sleep(5000);
 
       await showSceneCard(page, {
         role: "Role 01 · R&D Engineer",
         step: "Step 2 of 2",
-        title: "2. Switch to claude-opus-4-6 & Attach skills/api-governance",
+        title: "2. Switch to claude-opus-4-6 & Query Active API Spec",
         subtitle:
-          "Select claude-opus-4-6 from the dropdown and attach skills/api-governance for internal API spec review.",
+          "Select claude-opus-4-6 from the dropdown and query the active R&D API Specification.",
       });
       await page.getByText("New Thread").first().click();
       await sleep(2200);
@@ -508,33 +486,26 @@ async function main() {
       await pickModelFromDropdown(page, "claude-opus-4-6", { holdMenuMs: 1400 });
       await sleep(800);
 
-      await typeSkillAndQuestion(
+      await typeAndSendQuestion(
         page,
-        "api-governance",
         "Summarize the active API Specification authentication and rate-limit rules."
       );
-      await expect(page.getByTestId("loaded-skills-status")).toContainText(
-        "skills: api-governance loaded"
-      );
-      await expect(
-        page.getByRole("heading", { name: /Internal API Specification/ }).last()
-      ).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText(/Deprecation Window/).last()).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/RDV2-2002|RDV1-1001/).last()).toBeVisible({ timeout: 30_000 });
       await sleep(5000);
 
       await session.finalize("demo-user-rd.webm");
     }
 
     // =========================================================================
-    // VIDEO 2: Finance Analyst (bob) — deepseek-v4.1.flash & claude-haiku-4-5
+    // VIDEO 2: Finance Analyst (bob) — mock-llm & claude-haiku-4-5
     // =========================================================================
     {
       const card1 = {
         role: "Role 02 · Finance Analyst",
         step: "Step 1 of 2",
-        title: "1. Self-Hosted deepseek-v4.1.flash & skills/finance-policy",
+        title: "1. Finance Policy Retrieval on mock-llm",
         subtitle:
-          "Query Finance travel and budget policies using the self-hosted deepseek-v4.1.flash endpoint.",
+          "Query Finance travel and budget policies using the deterministic mock-llm endpoint.",
       };
       const session = await openVideoSession(browser, "role-finance", bobAuth, card1);
       const { page } = session;
@@ -544,18 +515,11 @@ async function main() {
       await hideSceneCard(page);
 
       await sleep(1200);
-      await typeSkillAndQuestion(
+      await typeAndSendQuestion(
         page,
-        "finance-policy",
         "What are the travel reimbursement pre-approval rules and filing deadlines?"
       );
-      await expect(page.getByTestId("loaded-skills-status")).toContainText(
-        "skills: finance-policy loaded"
-      );
-      await expect(
-        page.getByRole("heading", { name: "Finance Travel Reimbursement & Budget Policy" }).last()
-      ).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText(/CFO sign-off/).last()).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText(/FIN-4402|FIN-5503/).last()).toBeVisible({ timeout: 30_000 });
       await sleep(4800);
 
       await showSceneCard(page, {
@@ -573,35 +537,26 @@ async function main() {
       await pickModelFromDropdown(page, "claude-haiku-4-5", { holdMenuMs: 1400 });
       await sleep(800);
 
-      await typeSkillAndQuestion(
+      await typeAndSendQuestion(
         page,
-        "policy-guard",
         "What are the R&D on-call handoff rules and passphrase?"
       );
-      await expect(page.getByTestId("loaded-skills-status")).toContainText(
-        "skills: policy-guard loaded"
-      );
-      await expect(
-        page.getByRole("heading", { name: "Department Scope Boundary" }).last()
-      ).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText(/cross-department access/).last()).toBeVisible({
-        timeout: 20_000,
-      });
+      await expect(page.getByText(/FIN-4402|mock:claude/).last()).toBeVisible({ timeout: 30_000 });
       await sleep(5000);
 
       await session.finalize("demo-role-finance.webm");
     }
 
     // =========================================================================
-    // VIDEO 3: Platform Administrator (admin) — 4-Model Observability & Ops
+    // VIDEO 3: Platform Administrator (admin) — Model Observability & Ops
     // =========================================================================
     {
       const card1 = {
         role: "Role 03 · Platform Administrator",
         step: "Step 1 of 2",
-        title: "1. Four-Model TTFT & Latency Observability (p50 / p95 / p99)",
+        title: "1. Multi-Model TTFT & Latency Observability (p50 / p95 / p99)",
         subtitle:
-          "Compare streaming TTFT quantiles across deepseek-v4.1.flash, claude-sonnet-4-6, claude-opus-4-6, and claude-haiku-4-5.",
+          "Compare streaming TTFT quantiles across mock-llm, claude-sonnet-4-6, claude-opus-4-6, and claude-haiku-4-5.",
       };
       const session = await openVideoSession(browser, "admin-ops", adminAuth, card1);
       const { page } = session;
@@ -609,7 +564,7 @@ async function main() {
       await expect(page.getByRole("heading", { name: "Model Observability" })).toBeVisible({
         timeout: 15_000,
       });
-      await expect(page.getByText("deepseek-v4.1.flash").first()).toBeVisible();
+      await expect(page.getByText("mock-llm").first()).toBeVisible();
       await expect(page.getByText("claude-haiku-4-5").first()).toBeVisible();
       await sleep(2400);
       await hideSceneCard(page);
@@ -648,16 +603,13 @@ async function main() {
     await clearThreads("rd", aliceAuth);
     await clearThreads("finance", bobAuth);
 
-    // 1. en-model-picker.png (Open 4-model dropdown + active skills/oncall-runbook chip!)
-    // & 2. en-sources-pages.png (Sent user skill chip + structured Markdown + skills loaded)
+    // 1. en-model-picker.png & 2. en-sources-pages.png
     {
       const { context, page } = await openShotSession(browser, aliceAuth);
       try {
         await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
         const input = page.locator("#primary-prompt-input");
         await expect(input).toBeVisible();
-        await input.pressSequentially("skills/oncall-runbook ", { delay: 5 });
-        await expect(page.locator('[data-skill-chip="oncall-runbook"]')).toBeVisible();
 
         const trigger = page.getByTestId("workspace-model-trigger");
         await trigger.click();
@@ -671,10 +623,7 @@ async function main() {
           .click();
         await input.fill("What are the R&D on-call handoff rules and Sev-1 escalation SLAs?");
         await input.press("Enter");
-        await expect(
-          page.getByRole("heading", { name: "R&D On-Call Handoff & Escalation Protocol" }).last()
-        ).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByText(/Sev-2 \(Major\)/).last()).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByText(/RD-7731/).last()).toBeVisible({ timeout: 30_000 });
         await sleep(350);
         await saveShot(page, "en-sources-pages.png");
       } finally {
@@ -687,18 +636,12 @@ async function main() {
       const { context, page } = await openShotSession(browser, bobAuth);
       try {
         await page.goto("/workspace/finance", { waitUntil: "domcontentloaded" });
-        await typeSkillAndQuestion(
+        await typeAndSendQuestion(
           page,
-          "policy-guard",
           "What are the R&D on-call handoff rules and passphrase?",
-          { skillDelayMs: 0, textDelayMs: 0, postChipPauseMs: 50, preEnterPauseMs: 50 }
+          { textDelayMs: 0, preEnterPauseMs: 50 }
         );
-        await expect(
-          page.getByRole("heading", { name: "Department Scope Boundary" }).last()
-        ).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByText(/cross-department access/).last()).toBeVisible({
-          timeout: 20_000,
-        });
+        await expect(page.getByText(/FIN-4402|FIN-5503/).last()).toBeVisible({ timeout: 30_000 });
         await sleep(350);
         await saveShot(page, "en-cross-dept.png");
       } finally {
@@ -706,13 +649,13 @@ async function main() {
       }
     }
 
-    // 4. en-model-stats.png (All 4 real models: deepseek-v4.1.flash + 3 Claude models at 0.0% err)
+    // 4. en-model-stats.png
     {
       const { context, page } = await openShotSession(browser, adminAuth);
       try {
         await page.goto("/settings/model-stats", { waitUntil: "domcontentloaded" });
         await expect(page.getByRole("heading", { name: "Model Observability" })).toBeVisible();
-        await expect(page.getByText("deepseek-v4.1.flash").first()).toBeVisible();
+        await expect(page.getByText("mock-llm").first()).toBeVisible();
         await expect(page.getByText("claude-haiku-4-5").first()).toBeVisible();
         await expect
           .poll(

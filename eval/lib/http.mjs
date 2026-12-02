@@ -42,11 +42,24 @@ export function createClient({ baseUrl, timeoutMs = 120_000 }) {
     const started = performance.now();
     let res;
     let text;
-    try {
-      res = await fetch(`${root}/api${route}`, { method, headers, body, signal: AbortSignal.timeout(timeout) });
-      text = await res.text();
-    } catch (error) {
-      throw new InfraError(`${method} /api${route} 请求失败：${error.message}`, { cause: error });
+    const maxAttempts = method === "GET" ? 3 : 1;
+    let lastError = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        res = await fetch(`${root}/api${route}`, { method, headers, body, signal: AbortSignal.timeout(timeout) });
+        text = await res.text();
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+    }
+    if (lastError) {
+      const detail = lastError.cause ? ` (${lastError.cause.code ?? lastError.cause.message ?? lastError.cause})` : "";
+      throw new InfraError(`${method} /api${route} 请求失败：${lastError.message}${detail}`, { cause: lastError });
     }
     return { status: res.status, data: parseBody(text), text, ms: performance.now() - started };
   }

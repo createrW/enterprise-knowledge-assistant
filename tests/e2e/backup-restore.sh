@@ -205,7 +205,7 @@ snapshots="$(ckb_oneoff -v "$CKB_APP_VOLUME:/data:ro" "$CKB_DEVBOX_IMAGE" bash -
 check "生成了迁移前快照，名称带迁移前最近一次的迁移（${latest_before}）" test "$(sed -n 2p <<<"$snapshots")" -ge 1
 check "快照目录权限 700（实际 $(sed -n 1p <<<"$snapshots")）" test "$(sed -n 1p <<<"$snapshots")" = 700
 check "快照文件权限 600（实际 $(sed -n 3p <<<"$snapshots")）" test "$(sed -n 3p <<<"$snapshots" | tr -d ' ')" = 600
-check "迁移已重新应用" test "$(ckb_oneoff -v "$CKB_APP_VOLUME:/data:ro" "$CKB_DEVBOX_IMAGE" sqlite3 /data/anythingllm.db "SELECT count(*) FROM sqlite_master WHERE name = 'instance_leases'")" = 1
+check "迁移已重新应用" test "$(ckb_oneoff -v "$CKB_APP_VOLUME:/data:ro" "$CKB_DEVBOX_IMAGE" bash -c "cp /data/anythingllm.db* /tmp/ && sqlite3 /tmp/anythingllm.db \"SELECT count(*) FROM sqlite_master WHERE name = 'instance_leases'\"")" = 1
 
 if [ "$failures" -gt 0 ]; then
   echo "备份与恢复测试：${failures} 项失败" >&2

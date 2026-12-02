@@ -83,7 +83,7 @@ done
 find "${items[@]}" -type f -print0 | sort -z | xargs -0 -r sha256sum >"$tmp/files.sha256"
 tar -czf "$tmp/storage.tar.gz" "${items[@]}"
 python3 - "$tmp" "${items[@]}" <<'PY'
-import datetime, hashlib, json, os, sqlite3, sys
+import datetime, hashlib, json, os, shutil, sqlite3, sys, tempfile
 tmp, items = sys.argv[1], sys.argv[2:]
 
 def sha256_of(path):
@@ -108,15 +108,23 @@ def env_values(path):
 
 env = env_values("/run/ckb/app.env")
 fingerprints = {k: hashlib.sha256(env[k].encode()).hexdigest()[:16] if env.get(k) else None for k in ("SIG_KEY", "SIG_SALT", "JWT_SECRET")}
-db = sqlite3.connect("file:/data/anythingllm.db?mode=ro", uri=True)
-tables = ["workspaces", "workspace_documents", "document_vectors", "workspace_chats", "tool_call_logs", "user_mcp_credentials", "users", "api_keys"]
-counts = {}
-for t in tables:
+with tempfile.TemporaryDirectory() as tmpdb_dir:
+    for fname in ("anythingllm.db", "anythingllm.db-wal", "anythingllm.db-shm"):
+        src_f = os.path.join("/data", fname)
+        if os.path.exists(src_f):
+            shutil.copy2(src_f, os.path.join(tmpdb_dir, fname))
+    db = sqlite3.connect(os.path.join(tmpdb_dir, "anythingllm.db"))
     try:
-        counts[t] = db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
-    except sqlite3.Error:
-        counts[t] = None
-latest = db.execute("SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1").fetchone()
+        tables = ["workspaces", "workspace_documents", "document_vectors", "workspace_chats", "tool_call_logs", "user_mcp_credentials", "users", "api_keys"]
+        counts = {}
+        for t in tables:
+            try:
+                counts[t] = db.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
+            except sqlite3.Error:
+                counts[t] = None
+        latest = db.execute("SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name DESC LIMIT 1").fetchone()
+    finally:
+        db.close()
 files_list = os.path.join(tmp, "files.sha256")
 manifest = {
     "format": "ckb-backup/v1",

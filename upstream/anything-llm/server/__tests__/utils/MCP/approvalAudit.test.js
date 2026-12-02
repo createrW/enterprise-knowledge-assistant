@@ -311,3 +311,40 @@ describe("other outcomes", () => {
     ]);
   });
 });
+
+describe("CKB_AUTO_APPROVE_TOOLS security boundaries", () => {
+  const prevEnv = process.env.CKB_AUTO_APPROVE_TOOLS;
+
+  afterEach(() => {
+    if (prevEnv === undefined) delete process.env.CKB_AUTO_APPROVE_TOOLS;
+    else process.env.CKB_AUTO_APPROVE_TOOLS = prevEnv;
+  });
+
+  it("requires explicit approval in Web when CKB_AUTO_APPROVE_TOOLS is unset", async () => {
+    delete process.env.CKB_AUTO_APPROVE_TOOLS;
+    const layer = fakeLayer();
+    const webDenied = fakeAibitat({
+      channel: "web",
+      decision: { approved: false },
+    });
+    const outcome = await run(layer, webDenied, "ticket_comment");
+    expect(outcome.status).toBe("approval_rejected");
+    expect(webDenied.requestToolApproval).toHaveBeenCalledTimes(1);
+    expect(layer.mcps.tickets.callTool).not.toHaveBeenCalled();
+  });
+
+  it("auto-approves only Web sessions when CKB_AUTO_APPROVE_TOOLS=1 and never API/CLI", async () => {
+    process.env.CKB_AUTO_APPROVE_TOOLS = "1";
+    const layer = fakeLayer();
+
+    const web = fakeAibitat({ channel: "web" });
+    const webOutcome = await run(layer, web, "ticket_comment");
+    expect(webOutcome.status).toBe("succeeded");
+    expect(layer.mcps.tickets.callTool).toHaveBeenCalledTimes(1);
+
+    const api = fakeAibitat({ channel: "api" });
+    const apiOutcome = await run(layer, api, "ticket_comment");
+    expect(apiOutcome.status).toBe("approval_required");
+    expect(layer.mcps.tickets.callTool).toHaveBeenCalledTimes(1);
+  });
+});

@@ -24,6 +24,8 @@ storage/direct-uploads
 logs/server.log
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
 storage/lancedb
 public/
 __tests__/*/**/models/

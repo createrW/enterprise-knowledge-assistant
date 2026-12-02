@@ -1,5 +1,5 @@
 import React, { memo, useLayoutEffect, useRef, useState } from "react";
-import { Info, Lightning, Warning } from "@phosphor-icons/react";
+import { Info, Warning } from "@phosphor-icons/react";
 import Actions from "./Actions";
 import renderMarkdown from "@/utils/chat/markdown";
 import { v4 } from "uuid";
@@ -16,23 +16,11 @@ import paths from "@/utils/paths";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { chatQueryRefusalResponse } from "@/utils/chat";
+import Citations from "../Citation";
+import ChatErrorAlert from "../ChatErrorAlert";
 import HistoricalOutputs from "./HistoricalOutputs";
 import HistoricalClarifyingQuestions from "./HistoricalClarifyingQuestions";
 import { openImageLightbox } from "@/components/ImageLightbox";
-
-function extractLeadingSkills(raw = "") {
-  const skills = [];
-  let rest = String(raw || "");
-  for (;;) {
-    const m = rest.match(
-      /^\s*skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})(?:\s+|$)/
-    );
-    if (!m) break;
-    if (!skills.includes(m[1])) skills.push(m[1]);
-    rest = rest.slice(m[0].length);
-  }
-  return { skills, rest: rest.trim() ? rest : raw };
-}
 
 function hasVisibleContent(message) {
   if (!message) return false;
@@ -53,9 +41,10 @@ const HistoricalMessage = ({
   message,
   role,
   workspace,
-  sources: _sources = [],
+  sources = [],
   attachments = [],
   error = false,
+  errorKind = null,
   feedbackScore = null,
   chatId = null,
   isLastMessage = false,
@@ -99,15 +88,11 @@ const HistoricalMessage = ({
     return (
       <div key={uuid} className="flex justify-start w-full">
         <div className="py-4 pl-0 pr-4 flex flex-col md:max-w-[80%]">
-          <div className="p-2 rounded-lg bg-red-50 text-red-500">
-            <span className="inline-block">
-              <Warning className="h-4 w-4 mb-1 inline-block" /> Could not
-              respond to message.
-            </span>
-            <p className="text-xs font-mono mt-2 border-l-2 border-red-300 pl-2 bg-red-200 p-2 rounded-sm">
-              {error}
-            </p>
-          </div>
+          <ChatErrorAlert
+            error={error}
+            errorKind={errorKind}
+            workspaceSlug={workspace?.slug}
+          />
         </div>
       </div>
     );
@@ -129,9 +114,6 @@ const HistoricalMessage = ({
       );
     }
 
-    const { skills: userSkills, rest: cleanUserMessage } =
-      extractLeadingSkills(message);
-
     return (
       <div
         key={uuid}
@@ -141,22 +123,9 @@ const HistoricalMessage = ({
         <div className="py-4 px-4 flex flex-col items-end">
           <div className="bg-zinc-800 light:bg-slate-100 rounded-[20px] rounded-br-none px-4 py-3.5 max-w-[600px] [&_p]:m-0">
             <TruncatableContent>
-              {userSkills.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {userSkills.map((sk) => (
-                    <span
-                      key={sk}
-                      className="inline-flex items-center gap-x-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 light:bg-indigo-50 light:text-indigo-700 light:border-indigo-200"
-                    >
-                      <Lightning size={11} weight="fill" />
-                      <span>skills/{sk}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
               <RenderChatContent
                 role={role}
-                message={cleanUserMessage}
+                message={message}
                 messageId={uuid}
               />
               <ChatAttachments attachments={attachments} />
@@ -253,6 +222,7 @@ const HistoricalMessage = ({
             />
           </div>
         )}
+        {role === "assistant" && <Citations sources={sources} />}
       </div>
     </div>
   );

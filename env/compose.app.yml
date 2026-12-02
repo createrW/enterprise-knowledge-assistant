@@ -42,9 +42,9 @@ services:
       CORS_ALLOWED_ORIGINS: ${CKB_CORS_ALLOWED_ORIGINS:-}
       # 各 provider 的展示名（放在 compose environment，避免被 AnythingLLM 回写 app.env 时删除）
       CKB_MODEL_LABELS: ${CKB_MODEL_LABELS:-}
-      # 默认免弹窗自动放行已授权工作区的工具调用（test 栈设为 0 以验证审批回归矩阵）
-      CKB_AUTO_APPROVE_TOOLS: ${CKB_AUTO_APPROVE_TOOLS:-1}
-      # 公开在线演示沙箱一键角色切换开关：默认 0（完全关闭，不影响开发/测试/生产）；公网简历沙箱设 CKB_PUBLIC_DEMO=1
+      # 是否免弹窗自动放行已授权工作区的写操作工具调用：默认 0（安全默认，非只读工具需用户确认；仅当显式设 1 时对 Web 会话生效）
+      CKB_AUTO_APPROVE_TOOLS: ${CKB_AUTO_APPROVE_TOOLS:-0}
+      # 公开在线演示沙箱一键角色切换开关：默认 0（完全关闭，不影响开发/测试/生产）；公开演示环境设 CKB_PUBLIC_DEMO=1
       CKB_PUBLIC_DEMO: ${CKB_PUBLIC_DEMO:-0}
     volumes:
       # AnythingLLM 只从 /app/server/.env 读取配置，并把界面保存的设置回写到这里
@@ -77,9 +77,8 @@ services:
       ckb.stack: ${CKB_STACK:-dev}
     environment:
       MOCK_INSTANCE: alpha
-      MOCK_MODELS: deepseek-v4.1.flash,ckb-alpha
+      MOCK_MODELS: mock-llm,ckb-alpha
       MOCK_EMBED_MODEL: ckb-embed
-      MOCK_STYLE: ${CKB_MOCK_STYLE:-structured}
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
     init: true
     restart: unless-stopped

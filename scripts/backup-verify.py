@@ -19,8 +19,11 @@
 """
 import argparse
 import json
+import os
+import shutil
 import sqlite3
 import sys
+import tempfile
 
 CHECKED_TABLES = [
     "workspaces",
@@ -51,38 +54,51 @@ def main():
         report["checks"][name] = False
         report["problems"].append(f"{name}: {message}")
 
-    db = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+    tmpdb_dir = tempfile.TemporaryDirectory()
+    db = None
+    try:
+        db_dir = os.path.dirname(os.path.abspath(args.db))
+        db_base = os.path.basename(args.db)
+        for suffix in ("", "-wal", "-shm"):
+            src = os.path.join(db_dir, f"{db_base}{suffix}")
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(tmpdb_dir.name, f"{db_base}{suffix}"))
+        db = sqlite3.connect(os.path.join(tmpdb_dir.name, db_base))
 
-    integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
-    report["checks"]["integrity"] = integrity == "ok"
-    if integrity != "ok":
-        report["problems"].append(f"integrity: {integrity}")
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+        report["checks"]["integrity"] = integrity == "ok"
+        if integrity != "ok":
+            report["problems"].append(f"integrity: {integrity}")
 
-    counts = {}
-    for table in CHECKED_TABLES:
-        try:
-            counts[table] = db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
-        except sqlite3.Error:
-            counts[table] = None
-    report["table_counts"] = counts
-    expected_counts = manifest.get("table_counts", {})
-    differing = {
-        table: {"backup": expected_counts.get(table), "restored": counts.get(table)}
-        for table in CHECKED_TABLES
-        if expected_counts.get(table) != counts.get(table)
-    }
-    if differing:
-        fail("table_counts", json.dumps(differing, ensure_ascii=False))
-    else:
-        report["checks"]["table_counts"] = True
+        counts = {}
+        for table in CHECKED_TABLES:
+            try:
+                counts[table] = db.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+            except sqlite3.Error:
+                counts[table] = None
+        report["table_counts"] = counts
+        expected_counts = manifest.get("table_counts", {})
+        differing = {
+            table: {"backup": expected_counts.get(table), "restored": counts.get(table)}
+            for table in CHECKED_TABLES
+            if expected_counts.get(table) != counts.get(table)
+        }
+        if differing:
+            fail("table_counts", json.dumps(differing, ensure_ascii=False))
+        else:
+            report["checks"]["table_counts"] = True
 
-    rows = db.execute(
-        """
-        SELECT w.slug, wd.docId,
-               (SELECT count(*) FROM document_vectors dv WHERE dv.docId = wd.docId)
-        FROM workspace_documents wd JOIN workspaces w ON w.id = wd.workspaceId
-        """
-    ).fetchall()
+        rows = db.execute(
+            """
+            SELECT w.slug, wd.docId,
+                   (SELECT count(*) FROM document_vectors dv WHERE dv.docId = wd.docId)
+            FROM workspace_documents wd JOIN workspaces w ON w.id = wd.workspaceId
+            """
+        ).fetchall()
+    finally:
+        if db is not None:
+            db.close()
+        tmpdb_dir.cleanup()
     lancedb = facts.get("lancedb", {})
     missing = []
     for slug, doc_id, vector_records in rows:

@@ -30,7 +30,7 @@
 | i18n | i18next、`translations:normalize`、`translations:verify` | 新增文案写中英文，其余语言用英文回退 |
 | 部署 | 上游 Dockerfile | 原样构建，在 compose 中加固配置 |
 
-## 真实缺口：API key 绑定用户（可提交上游）
+## 真实缺口：API key 绑定用户（独立补丁）
 
 上游的 `/api/v1` 不知道请求来自哪个用户：任意一个 key 都能读取所有工作区、管理用户与系统设置，key 还以明文存储。U3 在纯净上游上复现了这个缺口（[validation/reproduction.md](validation/reproduction.md)）。U4 至 U6 补上了它：
 

@@ -16,7 +16,7 @@ const LANGUAGE_CHOICES = [
 /**
  * 全局右上角工具栏：
  * 1. Languages 按钮：在任意页面一键切换整站中英文界面；
- * 2. Switch Role 按钮（仅在 CKB_PUBLIC_DEMO=1 沙箱模式且已登录时显示）：面试官/访客一键秒切不同部门演示角色。
+ * 2. Switch Role 按钮（仅在 CKB_PUBLIC_DEMO=1 沙箱模式且已登录时显示）：访客一键切换不同部门演示角色。
  */
 export default function LanguageSwitcher() {
   const location = useLocation();
@@ -80,13 +80,17 @@ export default function LanguageSwitcher() {
     LANGUAGE_CHOICES[1];
 
   const currentUser = userFromStorage();
+  const activePersonaUsername =
+    currentUser?.demoPersona ||
+    currentUser?.username?.match(/^demo_([a-z]+)_[0-9a-f]+$/)?.[1] ||
+    currentUser?.username;
   const showRoleSwitcher =
     !isAuthFreePage &&
     publicDemo.enabled &&
     Array.isArray(publicDemo.personas) &&
     publicDemo.personas.length > 0;
   const activePersona = publicDemo.personas.find(
-    (p) => p.username === currentUser?.username
+    (p) => p.username === activePersonaUsername
   );
 
   function selectLanguage(code) {
@@ -95,7 +99,7 @@ export default function LanguageSwitcher() {
   }
 
   async function handleRoleSwitch(username) {
-    if (username === currentUser?.username) {
+    if (username === activePersonaUsername) {
       setRoleOpen(false);
       return;
     }
@@ -111,7 +115,7 @@ export default function LanguageSwitcher() {
   return (
     <div
       ref={containerRef}
-      className={`fixed ${positionClass} z-40 flex items-center gap-x-2`}
+      className={`fixed ${positionClass} z-40 flex items-center gap-x-1 sm:gap-x-2`}
     >
       {showRoleSwitcher && (
         <div className="relative">
@@ -123,7 +127,7 @@ export default function LanguageSwitcher() {
               setRoleOpen((prev) => !prev);
               setLangOpen(false);
             }}
-            className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
+            className={`h-[32px] sm:h-[35px] px-2 sm:px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1 sm:gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
               roleOpen
                 ? "bg-zinc-700 border-emerald-400/60 text-white light:bg-white light:border-sky-300 light:text-slate-900"
                 : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"
@@ -138,11 +142,17 @@ export default function LanguageSwitcher() {
               {isZh ? "切换角色" : "Switch Role"}
             </span>
             <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 light:bg-sky-50 light:text-sky-700">
-              {activePersona
-                ? `${activePersona.displayName} · ${
-                    isZh ? activePersona.roleZh : activePersona.roleEn
-                  }`
-                : currentUser?.username || "Demo"}
+              {activePersona ? (
+                <>
+                  <span>{activePersona.displayName}</span>
+                  <span className="hidden sm:inline">
+                    {" · "}
+                    {isZh ? activePersona.roleZh : activePersona.roleEn}
+                  </span>
+                </>
+              ) : (
+                activePersonaUsername || "Demo"
+              )}
             </span>
             <CaretDown
               size={10}
@@ -164,7 +174,7 @@ export default function LanguageSwitcher() {
                   : "1-Click Persona Switch (Test RBAC)"}
               </p>
               {publicDemo.personas.map((persona) => {
-                const selected = persona.username === currentUser?.username;
+                const selected = persona.username === activePersonaUsername;
                 const busy = switchingUser === persona.username;
                 return (
                   <button
@@ -219,7 +229,7 @@ export default function LanguageSwitcher() {
             setLangOpen((prev) => !prev);
             setRoleOpen(false);
           }}
-          className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
+          className={`h-[32px] sm:h-[35px] px-2 sm:px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1 sm:gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
             langOpen
               ? "bg-zinc-700 border-zinc-500 text-white light:bg-white light:border-sky-300 light:text-slate-900"
               : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"

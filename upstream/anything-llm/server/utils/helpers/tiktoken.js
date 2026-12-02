@@ -10,21 +10,25 @@ const { getEncodingNameForModel, getEncoding } = require("js-tiktoken");
  * So here we are stuck doing the actual tokenization and encoding until we figure out what to do with prompt overflows.
  */
 class TokenManager {
-  static instance = null;
-  static currentModel = null;
+  static instances = new Map();
+  static encoders = new Map();
 
   constructor(model = "gpt-3.5-turbo") {
-    if (TokenManager.instance && TokenManager.currentModel === model) {
+    if (TokenManager.instances.has(model)) {
       this.log("Returning existing instance for model:", model);
-      return TokenManager.instance;
+      return TokenManager.instances.get(model);
     }
 
     this.model = model;
     this.encoderName = this.#getEncodingFromModel(model);
-    this.encoder = getEncoding(this.encoderName);
+    if (TokenManager.encoders.has(this.encoderName)) {
+      this.encoder = TokenManager.encoders.get(this.encoderName);
+    } else {
+      this.encoder = getEncoding(this.encoderName);
+      TokenManager.encoders.set(this.encoderName, this.encoder);
+    }
 
-    TokenManager.instance = this;
-    TokenManager.currentModel = model;
+    TokenManager.instances.set(model, this);
     this.log("Initialized new TokenManager instance for model:", model);
     return this;
   }

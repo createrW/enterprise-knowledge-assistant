@@ -11,7 +11,6 @@ fi
 
 export CKB_STACK=test
 export CKB_MCP_LANG=en
-export CKB_MOCK_STYLE=structured
 export CKB_AUTO_APPROVE_TOOLS=1
 CKB_MODEL_LABELS="$(printf '%s' '{"generic-openai":"Self-Hosted","litellm":"LiteLLM","anthropic":"Claude"}')"
 export CKB_MODEL_LABELS

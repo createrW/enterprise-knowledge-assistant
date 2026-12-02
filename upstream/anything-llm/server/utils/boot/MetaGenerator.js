@@ -17,6 +17,11 @@
  * static property and will not be reloaded until the page is loaded AND #customConfig is explicitly null. So anytime a setting
  * for meta-props is updated you should get this singleton class and call `.clearConfig` so the next page load will show the new props.
  */
+const DEFAULT_PAGE_TITLE =
+  "Enterprise Knowledge Base — Multi-Department RAG & Agent Governance";
+const DEFAULT_PAGE_DESCRIPTION =
+  "Multi-department enterprise RAG with pre-retrieval isolation, durable indexing, and audited MCP tool governance.";
+
 class MetaGenerator {
   name = "MetaGenerator";
 
@@ -59,50 +64,45 @@ class MetaGenerator {
       {
         tag: "title",
         props: null,
-        content: "AnythingLLM | Your personal LLM trained on anything",
+        content: DEFAULT_PAGE_TITLE,
       },
 
       {
         tag: "meta",
         props: {
           name: "title",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          content: DEFAULT_PAGE_TITLE,
         },
       },
       {
         tag: "meta",
         props: {
-          description: "title",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          name: "description",
+          content: DEFAULT_PAGE_DESCRIPTION,
         },
       },
 
-      // <!-- Facebook -->
+      // <!-- OpenGraph -->
       { tag: "meta", props: { property: "og:type", content: "website" } },
-      {
-        tag: "meta",
-        props: { property: "og:url", content: "https://anythingllm.com" },
-      },
       {
         tag: "meta",
         props: {
           property: "og:title",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          content: DEFAULT_PAGE_TITLE,
         },
       },
       {
         tag: "meta",
         props: {
           property: "og:description",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          content: DEFAULT_PAGE_DESCRIPTION,
         },
       },
       {
         tag: "meta",
         props: {
           property: "og:image",
-          content:
-            "https://raw.githubusercontent.com/Mintplex-Labs/anything-llm/master/images/promo.png",
+          content: "/favicon.png",
         },
       },
 
@@ -113,28 +113,23 @@ class MetaGenerator {
       },
       {
         tag: "meta",
-        props: { property: "twitter:url", content: "https://anythingllm.com" },
-      },
-      {
-        tag: "meta",
         props: {
           property: "twitter:title",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          content: DEFAULT_PAGE_TITLE,
         },
       },
       {
         tag: "meta",
         props: {
           property: "twitter:description",
-          content: "AnythingLLM | Your personal LLM trained on anything",
+          content: DEFAULT_PAGE_DESCRIPTION,
         },
       },
       {
         tag: "meta",
         props: {
           property: "twitter:image",
-          content:
-            "https://raw.githubusercontent.com/Mintplex-Labs/anything-llm/master/images/promo.png",
+          content: "/favicon.png",
         },
       },
 
@@ -243,9 +238,7 @@ class MetaGenerator {
           return {
             tag: "title",
             props: null,
-            content:
-              customTitle ??
-              "AnythingLLM | Your personal LLM trained on anything",
+            content: customTitle ?? DEFAULT_PAGE_TITLE,
           };
         }
         // Override meta title
@@ -254,9 +247,7 @@ class MetaGenerator {
             tag: "meta",
             props: {
               name: "title",
-              content:
-                customTitle ??
-                "AnythingLLM | Your personal LLM trained on anything",
+              content: customTitle ?? DEFAULT_PAGE_TITLE,
             },
           };
         }
@@ -266,9 +257,7 @@ class MetaGenerator {
             tag: "meta",
             props: {
               property: "og:title",
-              content:
-                customTitle ??
-                "AnythingLLM | Your personal LLM trained on anything",
+              content: customTitle ?? DEFAULT_PAGE_TITLE,
             },
           };
         }
@@ -278,9 +267,7 @@ class MetaGenerator {
             tag: "meta",
             props: {
               property: "twitter:title",
-              content:
-                customTitle ??
-                "AnythingLLM | Your personal LLM trained on anything",
+              content: customTitle ?? DEFAULT_PAGE_TITLE,
             },
           };
         }

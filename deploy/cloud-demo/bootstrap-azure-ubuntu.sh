@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 在全新的 Ubuntu 22.04 / 24.04（例如 USC Azure for Students 虚拟机）上初始化运行环境：
+# 在全新的 Ubuntu 22.04 / 24.04（例如 Azure VM）上初始化运行环境：
 #   1. 安装官方 Docker Engine 与 Compose 插件
 #   2. 安装官方 cloudflared（Cloudflare Tunnel 客户端）
 #   3. 配置 UFW 防火墙：仅放行 SSH（22/tcp），不暴露 80/443/13005 公网入站端口

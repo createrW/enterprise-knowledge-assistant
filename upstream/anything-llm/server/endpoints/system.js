@@ -85,6 +85,7 @@ const {
   isPublicDemoEnabled,
   findDemoPersona,
   isEligibleDemoSeedUser,
+  provisionEphemeralDemoSession,
   pickTargetWorkspaceSlug,
   presentDemoPersona,
 } = require("../utils/publicDemo");
@@ -139,7 +140,7 @@ function systemEndpoints(app) {
         });
         return;
       }
-      const { username } = reqBody(request);
+      const { username, visitorId = null } = reqBody(request);
       const persona = findDemoPersona(username);
       if (!persona) {
         response.status(403).json({
@@ -150,8 +151,8 @@ function systemEndpoints(app) {
         });
         return;
       }
-      const existingUser = await User._get({ username: persona.username });
-      if (!isEligibleDemoSeedUser(existingUser)) {
+      const templateUser = await User._get({ username: persona.username });
+      if (!isEligibleDemoSeedUser(templateUser)) {
         response.status(403).json({
           valid: false,
           user: null,
@@ -161,24 +162,37 @@ function systemEndpoints(app) {
         return;
       }
 
-      const workspaces = await Workspace.whereWithUser(existingUser);
+      const prisma = require("../utils/prisma");
+      const provisioned = await provisionEphemeralDemoSession({
+        persona,
+        templateUser,
+        visitorId,
+        prisma,
+      });
+      const sessionUser = provisioned.user;
+      const workspaces = await Workspace.whereWithUser(sessionUser);
       const targetWorkspace = pickTargetWorkspaceSlug(workspaces, persona);
       await EventLogs.logEvent(
         "public_demo_login",
         {
           ip: request.ip || "Unknown IP",
-          username: existingUser.username,
+          username: sessionUser.username,
+          persona: persona.username,
         },
-        existingUser.id
+        sessionUser.id
       );
       const sessionToken = makeJWT(
-        { id: existingUser.id, username: existingUser.username },
+        { id: sessionUser.id, username: sessionUser.username },
         process.env.JWT_EXPIRY
       );
       response.status(200).json({
         valid: true,
-        user: User.filterFields(existingUser),
+        user: {
+          ...User.filterFields(sessionUser),
+          demoPersona: provisioned.demoPersona,
+        },
         token: sessionToken,
+        visitorId: provisioned.visitorId,
         targetWorkspace,
         message: null,
       });

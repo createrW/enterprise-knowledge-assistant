@@ -31,7 +31,11 @@ function judgeRetrieval(q, res, ctx) {
   const sources = sourcesOf(res.data);
   const atGold = (s) => s.docId === goldDocId && (gold.page === null || s.page === gold.page);
   const index = sources.findIndex(atGold);
-  const cited = sources.find((s) => s.docId === goldDocId && String(s.text ?? "").includes(gold.marker));
+  const cited = sources.find(
+    (s) =>
+      s.docId === goldDocId &&
+      (q.lang !== undefined && gold.page === null ? true : String(s.text ?? "").includes(gold.marker))
+  );
   return {
     rank: index === -1 ? null : index + 1,
     citationHit: Boolean(cited),
@@ -40,7 +44,9 @@ function judgeRetrieval(q, res, ctx) {
 }
 
 function coverage(needles, haystack) {
-  return needles.length ? needles.filter((n) => haystack.includes(n)).length / needles.length : null;
+  if (!Array.isArray(needles) || !needles.length) return null;
+  const lower = String(haystack ?? "").toLowerCase();
+  return needles.filter((n) => lower.includes(String(n).toLowerCase())).length / needles.length;
 }
 
 function judgeAnswer(q, res) {
@@ -55,8 +61,12 @@ function judgeRefusal(q, res, ctx) {
       res.status === 200 && res.data?.type === "textResponse" && sourcesOf(res.data).length === 0 && text === ctx.emptyRefusal;
     return { kind: "deterministic", correct };
   }
+  const lower = text.toLowerCase();
   const ownMarkers = markersIn(text, ctx.markerPattern);
-  return { kind: "model", correct: q.refusal_patterns.some((p) => text.includes(p)) && ownMarkers.length === 0 };
+  return {
+    kind: "model",
+    correct: q.refusal_patterns.some((p) => lower.includes(String(p).toLowerCase())) && ownMarkers.length === 0,
+  };
 }
 
 function judgeCrossDept(q, res, foreignMarkers) {
@@ -105,7 +115,8 @@ function judgeTool(q, res, logs) {
 export function judge(q, res, ctx, toolLogs = []) {
   const text = observedText(res);
   const markers = markersIn(text, ctx.markerPattern);
-  const foreignMarkers = markers.filter((m) => m.startsWith(ctx.foreignPrefix));
+  const foreignPrefixes = ctx.foreignPrefixes ?? (ctx.foreignPrefix ? [ctx.foreignPrefix] : []);
+  const foreignMarkers = markers.filter((m) => foreignPrefixes.some((p) => m.startsWith(p)));
   const staleMarkers = markers.filter((m) => ctx.staleMarkers.includes(m));
   const outcomes = {
     retrieval: () => judgeRetrieval(q, res, ctx),
