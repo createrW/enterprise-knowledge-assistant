@@ -9,15 +9,17 @@ English · [简体中文](README_CN.md)
 
 <div align="center">
 
-[Installation](#installation) · [Demo walkthrough][demo] · [Architecture][architecture] · [Threat model][threat-model] · [Acceptance report][acceptance]
+[**Live sandbox ↗**][live-demo] · [Installation](#installation) · [Demo walkthrough][demo] · [Architecture][architecture] · [Threat model][threat-model] · [Acceptance report][acceptance]
 
-[![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.3.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
+[![Live Sandbox][badge-demo-en]][live-demo]&nbsp;[![CI][badge-ci]][ci-workflow]&nbsp;[![Version v0.3.0][badge-version-en]](CHANGELOG.md)&nbsp;[![Base AnythingLLM @ b0144700][badge-base-en]][upstream-commit]&nbsp;[![Runtime Node.js 24][badge-node-en]][devbox-dockerfile]&nbsp;[![Database SQLite · Prisma][badge-db-en]][prisma-schema]&nbsp;[![Vector store LanceDB][badge-vector-en]][arch-topology]&nbsp;[![Tool protocol MCP][badge-mcp-en]][arch-mcp]
 
 </div>
 
-### Live Role-Based Walkthroughs (MP4 · Play / Pause Controls)
+### Live Sandbox & Role-Based Walkthroughs
 
-> Each walkthrough below plays directly via GitHub's native MP4 player (Play / Pause / Scrubber / Fullscreen). Offline, you can also open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) for the multi-tab local player with speed controls (`0.75×` / `1.0×` / `1.25×`).
+> **Try the Live Sandbox**: [**https://kb.kskb1.me**][live-demo] — 1-click passwordless persona login across **R&D (`alice`)**, **Finance (`bob`)**, **People & HR (`carol`)**, and **Security (`dave`)**, with top-right instant role switching, `skills/xxxx` chips, role-locked `claude-opus-4-6` guardrails, and English / Chinese UI toggle (auto-resets daily at `04:00 UTC`).
+>
+> Each video walkthrough below also plays directly via GitHub's native MP4 player (Play / Pause / Scrubber / Fullscreen), or offline via [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html).
 
 **1. R&D Engineer (`alice`) — Four-Model Dropdown (`deepseek-v4.1.flash` + Claude 4.5/4.6) & `skills/xxxx` Chips**
 
@@ -510,6 +512,7 @@ The project is currently maintained by the author alone, and Issues and pull req
 [ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
 
 <!-- Other badges: static badges with fixed text, no dynamic data -->
+[badge-demo-en]: https://img.shields.io/badge/Live%20Sandbox-kb.kskb1.me-10b981?logo=cloudflare&logoColor=white
 [badge-version-en]: https://img.shields.io/badge/Version-v0.3.0-2563eb
 [badge-base-en]: https://img.shields.io/badge/Base-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node-en]: https://img.shields.io/badge/Runtime-Node.js%2024-339933?logo=nodedotjs&logoColor=white
@@ -518,6 +521,7 @@ The project is currently maintained by the author alone, and Issues and pull req
 [badge-mcp-en]: https://img.shields.io/badge/Tool%20protocol-MCP-475569?logo=modelcontextprotocol&logoColor=white
 
 <!-- Links -->
+[live-demo]: https://kb.kskb1.me
 [issues]: https://github.com/createrW/enterprise-knowledge-assistant/issues
 [upstream]: https://github.com/Mintplex-Labs/anything-llm
 [upstream-commit]: https://github.com/Mintplex-Labs/anything-llm/commit/b01447009150507ae0cfd1304e3492fcaf2a92d8

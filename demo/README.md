@@ -1,5 +1,7 @@
 # 演示数据
 
+> 公网在线演示环境已播种中英双语全量语料并开放免密多角色体验：**<https://kb.kskb1.me>**（部署与每日自动快照回滚配置见 [`docs/operations/cloud-demo-azure-cloudflare.md`](../docs/operations/cloud-demo-azure-cloudflare.md)）。
+
 `env/bin/seed` 通过 AnythingLLM 的 HTTP API 播种一套完整的演示场景，可以重复执行：已有的部分保持不变，缺的部分补齐。
 
 播种的两条护栏：

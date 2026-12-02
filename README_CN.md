@@ -9,15 +9,17 @@
 
 <div align="center">
 
-[安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
+[**在线体验沙箱 ↗**][live-demo] · [安装](#安装) · [演示路线][demo] · [架构说明][architecture] · [威胁模型][threat-model] · [验收报告][acceptance]
 
-[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.3.0][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
+[![在线沙箱][badge-demo]][live-demo]&nbsp;[![CI][badge-ci]][ci-workflow]&nbsp;[![版本 v0.3.0][badge-version]](CHANGELOG.md)&nbsp;[![底座 AnythingLLM @ b0144700][badge-base]][upstream-commit]&nbsp;[![运行时 Node.js 24][badge-node]][devbox-dockerfile]&nbsp;[![数据库 SQLite · Prisma][badge-db]][prisma-schema]&nbsp;[![向量库 LanceDB][badge-vector]][arch-topology]&nbsp;[![工具协议 MCP][badge-mcp]][arch-mcp]
 
 </div>
 
-### 分角色实操演示（MP4 原生播放器 · 支持播放 / 暂停 / 拖动进度）
+### 在线交互沙箱与分角色实操演示
 
-> 下方三段演示均通过 GitHub 官方视频 CDN 原生播放（支持播放/暂停、进度条拖拽与全屏）；离线环境下也可打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 使用本地多标签倍速播放器（`0.75×` / `1.0×` / `1.25×`）。
+> **在线交互沙箱**：[**https://kb.kskb1.me**][live-demo] —— 支持一键免密进入**研发（`alice`）**、**财务（`bob`）**、**人力（`carol`）**、**安全（`dave`）**四类部门角色视角，站内右上角可秒切身份与中英双语界面，实测跨部门 0 泄漏、`skills/xxxx` 技能胶囊与 `claude-opus-4-6` 权限锁定（每日 `04:00 UTC` 自动恢复黄金快照）。
+>
+> 下方三段演示视频通过 GitHub 官方视频 CDN 原生播放（支持播放/暂停、进度条拖拽与全屏）；离线环境下也可打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 使用本地多标签倍速播放器。
 
 **1. 研发工程师视角（`alice`）— 四模型单按钮下拉（`deepseek-v4.1.flash` + Claude 4.5/4.6）与 `skills/xxxx` 自动胶囊**
 
@@ -508,6 +510,7 @@ scripts/lint-shell.sh
 [ci-workflow]: https://github.com/createrW/enterprise-knowledge-assistant/actions/workflows/ci.yml
 
 <!-- 其余徽章：文字固定的静态徽章，不读取任何动态数据 -->
+[badge-demo]: https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%B2%99%E7%AE%B1-kb.kskb1.me-10b981?logo=cloudflare&logoColor=white
 [badge-version]: https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.3.0-2563eb
 [badge-base]: https://img.shields.io/badge/%E5%BA%95%E5%BA%A7-AnythingLLM%20%40%20b0144700-6d28d9
 [badge-node]: https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E6%97%B6-Node.js%2024-339933?logo=nodedotjs&logoColor=white
@@ -516,6 +519,7 @@ scripts/lint-shell.sh
 [badge-mcp]: https://img.shields.io/badge/%E5%B7%A5%E5%85%B7%E5%8D%8F%E8%AE%AE-MCP-475569?logo=modelcontextprotocol&logoColor=white
 
 <!-- 链接 -->
+[live-demo]: https://kb.kskb1.me
 [issues]: https://github.com/createrW/enterprise-knowledge-assistant/issues
 [upstream]: https://github.com/Mintplex-Labs/anything-llm
 [upstream-commit]: https://github.com/Mintplex-Labs/anything-llm/commit/b01447009150507ae0cfd1304e3492fcaf2a92d8

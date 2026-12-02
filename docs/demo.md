@@ -1,5 +1,7 @@
 # 演示路线
 
+> **免安装在线体验**：可直接访问公网在线沙箱 **<https://kb.kskb1.me>**，在登录页一键免密进入 `Alice`（研发）、`Bob`（财务）、`Carol`（人力）、`Dave`（安全）四个角色视角，并通过右上角 **切换角色 / Languages** 按钮实时体验跨部门检索隔离、`skills/xxxx` 胶囊与 `claude-opus-4-6` 权限锁定。下文给出本地完整复现步骤（含故障注入与管理员操作）。
+
 本文按角色给出一条完整的演示路线，覆盖 AE1–AE8 的界面部分。每一步都写明操作、预期看到什么，以及对应的截图（位于 `docs/validation/ui/`）。
 演示数据的内容见 [demo/README.md](../demo/README.md)，环境的启动见 [docs/startup.md](startup.md)。
 
