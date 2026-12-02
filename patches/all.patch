@@ -36914,10 +36914,10 @@ index 0000000..dc8d484
 +});
 diff --git a/server/__tests__/utils/publicDemo.test.js b/server/__tests__/utils/publicDemo.test.js
 new file mode 100644
-index 0000000..4841ce6
+index 0000000..9ab9b6d
 --- /dev/null
 +++ b/server/__tests__/utils/publicDemo.test.js
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,221 @@
 +const {
 +  SEED_BIO_PREFIX,
 +  EPHEMERAL_BIO_PREFIX,
@@ -37093,9 +37093,9 @@ index 0000000..4841ce6
 +        findMany: jest.fn(async ({ where }) =>
 +          state.workspace_users.filter((l) => l.user_id === where.user_id)
 +        ),
-+        createMany: jest.fn(async ({ data }) => {
-+          state.workspace_users.push(...data);
-+          return { count: data.length };
++        create: jest.fn(async ({ data }) => {
++          state.workspace_users.push(data);
++          return data;
 +        }),
 +      },
 +      user_mcp_credentials: {
@@ -37119,7 +37119,6 @@ index 0000000..4841ce6
 +      templateUser: state.users[0],
 +      visitorId: "visitor-isolated-abc",
 +      prisma: mockPrisma,
-+      bcryptHash: (s) => `hashed:${s}`,
 +      nowMs: 1_700_000_000_000,
 +      ttlMs: 7_200_000,
 +    });
@@ -58069,10 +58068,10 @@ index 0000000..a7611b8
 +module.exports = { writeTransaction };
 diff --git a/server/utils/publicDemo/index.js b/server/utils/publicDemo/index.js
 new file mode 100644
-index 0000000..cbabfab
+index 0000000..2a3fd4f
 --- /dev/null
 +++ b/server/utils/publicDemo/index.js
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,347 @@
 +const crypto = require("node:crypto");
 +
 +const SEED_BIO_PREFIX = "[ckb-demo-seed]";
@@ -58285,7 +58284,7 @@ index 0000000..cbabfab
 +  let ephemeralUser = await prisma.users.findUnique({ where: { username } });
 +  if (!ephemeralUser) {
 +    const hashFn =
-+      bcryptHash || ((secret) => require("bcrypt").hashSync(secret, 10));
++      bcryptHash || ((secret) => require("bcryptjs").hashSync(secret, 10));
 +    const randomPassword = `Demo-${crypto.randomBytes(16).toString("hex")}!Aa1`;
 +    try {
 +      ephemeralUser = await prisma.users.create({
@@ -58298,8 +58297,12 @@ index 0000000..cbabfab
 +          bio,
 +        },
 +      });
-+    } catch {
-+      ephemeralUser = await prisma.users.findUnique({ where: { username } });
++    } catch (err) {
++      if (err?.code === "P2002") {
++        ephemeralUser = await prisma.users.findUnique({ where: { username } });
++      } else {
++        throw err;
++      }
 +    }
 +  } else {
 +    if (ephemeralUser.role !== "default" || Boolean(ephemeralUser.suspended)) {
@@ -58329,12 +58332,14 @@ index 0000000..cbabfab
 +      .map((m) => m.workspace_id)
 +      .filter((wsId) => !haveWsIds.has(wsId));
 +    if (missingWs.length > 0) {
-+      await prisma.workspace_users.createMany({
-+        data: missingWs.map((workspace_id) => ({
-+          user_id: ephemeralUser.id,
-+          workspace_id,
-+        })),
-+      });
++      for (const workspace_id of missingWs) {
++        await prisma.workspace_users.create({
++          data: {
++            user_id: ephemeralUser.id,
++            workspace_id,
++          },
++        });
++      }
 +    }
 +  }
 +

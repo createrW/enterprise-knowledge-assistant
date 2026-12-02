@@ -173,9 +173,9 @@ describe("publicDemo security, feature-flag & visitor isolation invariants", () 
         findMany: jest.fn(async ({ where }) =>
           state.workspace_users.filter((l) => l.user_id === where.user_id)
         ),
-        createMany: jest.fn(async ({ data }) => {
-          state.workspace_users.push(...data);
-          return { count: data.length };
+        create: jest.fn(async ({ data }) => {
+          state.workspace_users.push(data);
+          return data;
         }),
       },
       user_mcp_credentials: {
@@ -199,7 +199,6 @@ describe("publicDemo security, feature-flag & visitor isolation invariants", () 
       templateUser: state.users[0],
       visitorId: "visitor-isolated-abc",
       prisma: mockPrisma,
-      bcryptHash: (s) => `hashed:${s}`,
       nowMs: 1_700_000_000_000,
       ttlMs: 7_200_000,
     });

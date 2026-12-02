@@ -210,7 +210,7 @@ async function provisionEphemeralDemoSession({
   let ephemeralUser = await prisma.users.findUnique({ where: { username } });
   if (!ephemeralUser) {
     const hashFn =
-      bcryptHash || ((secret) => require("bcrypt").hashSync(secret, 10));
+      bcryptHash || ((secret) => require("bcryptjs").hashSync(secret, 10));
     const randomPassword = `Demo-${crypto.randomBytes(16).toString("hex")}!Aa1`;
     try {
       ephemeralUser = await prisma.users.create({
@@ -223,8 +223,12 @@ async function provisionEphemeralDemoSession({
           bio,
         },
       });
-    } catch {
-      ephemeralUser = await prisma.users.findUnique({ where: { username } });
+    } catch (err) {
+      if (err?.code === "P2002") {
+        ephemeralUser = await prisma.users.findUnique({ where: { username } });
+      } else {
+        throw err;
+      }
     }
   } else {
     if (ephemeralUser.role !== "default" || Boolean(ephemeralUser.suspended)) {
@@ -254,12 +258,14 @@ async function provisionEphemeralDemoSession({
       .map((m) => m.workspace_id)
       .filter((wsId) => !haveWsIds.has(wsId));
     if (missingWs.length > 0) {
-      await prisma.workspace_users.createMany({
-        data: missingWs.map((workspace_id) => ({
-          user_id: ephemeralUser.id,
-          workspace_id,
-        })),
-      });
+      for (const workspace_id of missingWs) {
+        await prisma.workspace_users.create({
+          data: {
+            user_id: ephemeralUser.id,
+            workspace_id,
+          },
+        });
+      }
     }
   }
 
