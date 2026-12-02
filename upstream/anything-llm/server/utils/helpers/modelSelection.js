@@ -134,7 +134,12 @@ function resolveModelChoice(workspace, value) {
  * @returns {{choice: ModelChoice|null}|null} 请求已被响应时为 null
  */
 function pickModelOrReject(response, workspace, model) {
+  const startedAt = process.hrtime.bigint();
   const picked = resolveModelChoice(workspace, model);
+  require("../observability/metrics").recordChatStage(
+    "auth_allowlist",
+    Number(process.hrtime.bigint() - startedAt) / 1e9
+  );
   if (picked.status === 200) return { choice: picked.choice };
   response.status(picked.status).json({
     id: uuidv4(),
@@ -330,7 +335,10 @@ function providerLabel(provider, env = process.env) {
 function presentModelChoice(choice, fallback = null, env = process.env) {
   return {
     ...choice,
-    label: providerLabel(choice.provider, env),
+    label:
+      choice?.model === "mock-llm"
+        ? "Mock (deterministic)"
+        : providerLabel(choice.provider, env),
     default: sameChoice(choice, fallback),
   };
 }

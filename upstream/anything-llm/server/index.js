@@ -242,5 +242,11 @@ app.all("*", function (_, response) {
 // 启动任务在监听之前按顺序执行，失败时以明确的退出码退出；HTTP 与 HTTPS 共用（KTD15）
 bootServer(app, server, { port: process.env.SERVER_PORT || 3001, protocol });
 
+if (process.env.CKB_AUTO_APPROVE_TOOLS === "1") {
+  console.warn(
+    "[SECURITY WARNING] CKB_AUTO_APPROVE_TOOLS=1 is enabled: non-read-only MCP tools will be auto-approved in Web sessions without explicit confirmation."
+  );
+}
+
 // 指标（KTD6）：独立的内部端口，不向宿主机发布；METRICS_PORT=off 时不启动
 startMetricsServer();

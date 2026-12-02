@@ -274,7 +274,9 @@ async function runMcpToolCallInner({
     const refused = await verify();
     if (refused) return finish(refused);
 
-    const autoApprove = process.env.CKB_AUTO_APPROVE_TOOLS === "1";
+    // 安全默认：仅当显式启用 CKB_AUTO_APPROVE_TOOLS=1 且通道为 Web 会话时跳过审批；API/CLI 通道永不自动放行写操作
+    const autoApprove =
+      channel === "web" && process.env.CKB_AUTO_APPROVE_TOOLS === "1";
     const readOnly = autoApprove || policy.readOnlyTools.includes(toolName);
     if (!readOnly) {
       if (

@@ -22,7 +22,6 @@ export function configFromEnv(env = process.env) {
     models: (env.MOCK_MODELS || "mock-model").split(",").map((m) => m.trim()).filter(Boolean),
     embedModel: env.MOCK_EMBED_MODEL || "ckb-embed",
     embedDim: Number(env.MOCK_EMBED_DIM || 384),
-    style: env.MOCK_STYLE || "echo",
     apiKey: env.MOCK_API_KEY || null,
     testToken: env.MOCK_TEST_TOKEN || null,
     triggers,

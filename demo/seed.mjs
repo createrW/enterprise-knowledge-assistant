@@ -181,7 +181,9 @@ function resolveConfiguredModels(candidates = [], configuredProviders = []) {
   for (const entry of candidates) {
     if (!configured.has(entry.provider)) continue;
     const model = entry.modelEnv ? process.env[entry.modelEnv] || entry.defaultModel || "" : entry.model;
-    if (model) out.push({ provider: entry.provider, model });
+    if (model && !out.some((x) => x.provider === entry.provider && x.model === model)) {
+      out.push({ provider: entry.provider, model });
+    }
   }
   return out;
 }
