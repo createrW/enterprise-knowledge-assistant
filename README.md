@@ -15,29 +15,29 @@ English · [简体中文](README_CN.md)
 
 </div>
 
-### Live Role-Based Walkthroughs (MP4 · Play / Pause Controls)
+### Live Role-Based Walkthroughs (MP4 · Play / Pause & GitHub Inline Preview)
 
-> Open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) locally for the interactive tabbed player with speed controls (`0.75×` / `1.0×` / `1.25×`).
+> Open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) locally for the interactive tabbed MP4 player with Play/Pause, timeline scrubbing, and speed controls (`0.75×` / `1.0×` / `1.25×`). On GitHub.com, the inline walkthrough animations render directly below (click any animation to open its `.mp4` video file).
 
 **1. R&D Engineer (`alice`) — Four-Model Dropdown (`deepseek-v4.1.flash` + Claude 4.5/4.6) & `skills/xxxx` Chips**
 
 <video src="docs/validation/ui/en/demo-user-rd.mp4" poster="docs/validation/ui/en/en-sources-pages.png" controls playsinline preload="metadata" width="100%">
-  <a href="docs/validation/ui/en/demo-user-rd.mp4">Watch Role 1 MP4: R&amp;D Engineer Walkthrough</a>
+  <a href="docs/validation/ui/en/demo-user-rd.mp4"><img src="docs/validation/ui/en/demo-user-rd.gif" alt="Role 1 Walkthrough — R&D Engineer (alice)" width="100%" /></a>
 </video>
 
 <details>
-<summary><b>2. Finance Analyst (<code>bob</code>) — Self-Hosted <code>deepseek-v4.1.flash</code>, <code>claude-haiku-4-5</code> &amp; Pre-Retrieval Isolation (MP4)</b></summary>
+<summary><b>2. Finance Analyst (<code>bob</code>) — Self-Hosted <code>deepseek-v4.1.flash</code>, <code>claude-haiku-4-5</code> &amp; Pre-Retrieval Isolation</b></summary>
 <br/>
 <video src="docs/validation/ui/en/demo-role-finance.mp4" poster="docs/validation/ui/en/en-cross-dept.png" controls playsinline preload="metadata" width="100%">
-  <a href="docs/validation/ui/en/demo-role-finance.mp4">Watch Role 2 MP4: Finance Analyst &amp; Cross-Department Isolation</a>
+  <a href="docs/validation/ui/en/demo-role-finance.mp4"><img src="docs/validation/ui/en/demo-role-finance.gif" alt="Role 2 Walkthrough — Finance Analyst (bob) & Cross-Department Isolation" width="100%" /></a>
 </video>
 </details>
 
 <details>
-<summary><b>3. Platform Administrator (<code>admin</code>) — TTFT p50 / p95 / p99 Observability &amp; Allowlist Ops (MP4)</b></summary>
+<summary><b>3. Platform Administrator (<code>admin</code>) — TTFT p50 / p95 / p99 Observability &amp; Allowlist Ops</b></summary>
 <br/>
 <video src="docs/validation/ui/en/demo-admin-ops.mp4" poster="docs/validation/ui/en/en-model-stats.png" controls playsinline preload="metadata" width="100%">
-  <a href="docs/validation/ui/en/demo-admin-ops.mp4">Watch Role 3 MP4: Administrator Observability &amp; Governance</a>
+  <a href="docs/validation/ui/en/demo-admin-ops.mp4"><img src="docs/validation/ui/en/demo-admin-ops.gif" alt="Role 3 Walkthrough — Platform Administrator (admin) Observability & Governance" width="100%" /></a>
 </video>
 </details>
 

@@ -15,6 +15,32 @@
 
 </div>
 
+### 分角色实操演示（MP4 播放器 · GitHub 网页内联预览）
+
+> 本地打开 [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) 可使用多标签交互式 MP4 播放器（支持播放/暂停、进度条拖拽与 `0.75×` / `1.0×` / `1.25×` 倍速切换）；在 GitHub 网页端可直接内联观看下方实操动图（点击任意画面即可跳转对应的 `.mp4` 高清视频）。
+
+**1. 研发工程师视角（`alice`）— 四模型单按钮下拉（`deepseek-v4.1.flash` + Claude 4.5/4.6）与 `skills/xxxx` 自动胶囊**
+
+<video src="docs/validation/ui/en/demo-user-rd.mp4" poster="docs/validation/ui/en/en-sources-pages.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-user-rd.mp4"><img src="docs/validation/ui/en/demo-user-rd.gif" alt="角色 1 实操演示 — 研发工程师（alice）" width="100%" /></a>
+</video>
+
+<details>
+<summary><b>2. 财务专员视角（<code>bob</code>）— 自部署 <code>deepseek-v4.1.flash</code>、<code>claude-haiku-4-5</code> 与检索前跨部门隔离</b></summary>
+<br/>
+<video src="docs/validation/ui/en/demo-role-finance.mp4" poster="docs/validation/ui/en/en-cross-dept.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-role-finance.mp4"><img src="docs/validation/ui/en/demo-role-finance.gif" alt="角色 2 实操演示 — 财务专员（bob）与跨部门隔离" width="100%" /></a>
+</video>
+</details>
+
+<details>
+<summary><b>3. 平台管理员视角（<code>admin</code>）— TTFT p50 / p95 / p99 延迟监控与模型白名单治理</b></summary>
+<br/>
+<video src="docs/validation/ui/en/demo-admin-ops.mp4" poster="docs/validation/ui/en/en-model-stats.png" controls playsinline preload="metadata" width="100%">
+  <a href="docs/validation/ui/en/demo-admin-ops.mp4"><img src="docs/validation/ui/en/demo-admin-ops.gif" alt="角色 3 实操演示 — 平台管理员（admin）监控与治理" width="100%" /></a>
+</video>
+</details>
+
 这是一个面向企业内部的知识问答系统，在开源项目 [AnythingLLM][upstream] 的固定版本上二次开发而成。每个部门有自己的知识库和可选的模型，员工通过网页、官方命令行或 API 提问，回答附带能定位到原文的引用，模型还可以用员工本人的权限调用内部工具。
 
 它针对的是企业把内部文档交给大模型之前必须先回答的三个问题：谁能看到什么，回答的依据在哪里，模型替谁做了什么。三者各有对应的实现和自动化测试。
@@ -427,7 +453,8 @@ scripts/lint-shell.sh
 | `env/` | 隔离环境：虚拟机、开发容器、应用编排与命令脚本 |
 | `services/mock-llm/`、`services/mock-mcp/` | mock 模型端点与 mock 工单系统 |
 | `tests/e2e/` | 端到端测试与权限回归矩阵 |
-| `demo/` | 演示文档、播种脚本与故障注入脚本 |
+| `demo/` | 中英双语演示文档、33 份企业制度语料（`abc-v1` / `abc-v1-en`）、播种脚本与故障注入脚本 |
+| `deploy/cloud-demo/` | 公网沙箱部署脚本、Cloudflare Tunnel 模板、黄金卷快照与每日 `04:00 UTC` 自动重置定时任务 |
 | `cli/` | 官方 CLI 的构建脚本与包装 |
 | `scripts/` | 补丁的导出与验证 |
 | `docs/` | 计划、架构、验证记录、贡献记录与经验记录 |
@@ -446,6 +473,7 @@ scripts/lint-shell.sh
 | [验收报告](docs/validation/acceptance-report.md) | 验收场景与权限回归矩阵的测试映射和运行结果 |
 | [贡献记录](docs/contributions.md) | 复用清单、各单元的改动、上游补丁的边界、后续工作 |
 | [环境隔离与接入](docs/operations/environments.md) | `dev`/`test`/`live` 三栈隔离、安全护栏与 Claude / 自部署端点接入步骤 |
+| [公网沙箱部署指南](docs/operations/cloud-demo-azure-cloudflare.md) | Azure 学生机 + Cloudflare Tunnel + 每日黄金快照自动重置 + 封顶 API Key |
 | [实施计划](docs/plans/2026-11-27-001-feat-enterprise-knowledge-assistant-mvp-plan.md) | 需求、关键技术决策与 17 个实施单元 |
 | [经验记录](docs/solutions/) | 已解决问题的记录，按类别存放 |
 
