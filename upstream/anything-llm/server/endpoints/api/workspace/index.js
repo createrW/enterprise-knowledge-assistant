@@ -909,6 +909,10 @@ function apiWorkspaceEndpoints(app) {
      }
    }
    */
+      const {
+        startSseHeartbeat,
+        classifyStreamError,
+      } = require("../../../utils/helpers/chat/streamGuards");
       try {
         const {
           message,
@@ -945,37 +949,42 @@ function apiWorkspaceEndpoints(app) {
         // 跨域头由全局的跨域策略统一设置（U13，KTD18），流式响应不再单独写通配符
         response.setHeader("Connection", "keep-alive");
         response.flushHeaders();
-
-        await ApiChatHandler.streamChat({
-          response,
-          workspace,
-          message,
-          mode: resolvedMode,
-          user: apiUser(response),
-          thread: null,
-          sessionId: !!sessionId ? String(sessionId) : null,
-          attachments,
-          reset,
-          modelChoice: picked.choice,
-          apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
-        });
-        await Telemetry.sendTelemetry("sent_chat", {
-          LLMSelection:
-            workspace.chatProvider ?? process.env.LLM_PROVIDER ?? "openai",
-          Embedder: process.env.EMBEDDING_ENGINE || "inherit",
-          VectorDbSelection: process.env.VECTOR_DB || "lancedb",
-          TTSSelection: process.env.TTS_PROVIDER || "native",
-        });
-        await logApiEvent(
-          "api_sent_chat",
-          {
-            workspaceName: workspace?.name,
-            ...chatEventModel(workspace, picked.choice),
-          },
-          response
-        );
-        response.end();
+        const stopHeartbeat = startSseHeartbeat(response);
+        try {
+          await ApiChatHandler.streamChat({
+            response,
+            workspace,
+            message,
+            mode: resolvedMode,
+            user: apiUser(response),
+            thread: null,
+            sessionId: !!sessionId ? String(sessionId) : null,
+            attachments,
+            reset,
+            modelChoice: picked.choice,
+            apiKeyPrefix: response.locals.apiKey?.secretPrefix ?? null,
+          });
+          await Telemetry.sendTelemetry("sent_chat", {
+            LLMSelection:
+              workspace.chatProvider ?? process.env.LLM_PROVIDER ?? "openai",
+            Embedder: process.env.EMBEDDING_ENGINE || "inherit",
+            VectorDbSelection: process.env.VECTOR_DB || "lancedb",
+            TTSSelection: process.env.TTS_PROVIDER || "native",
+          });
+          await logApiEvent(
+            "api_sent_chat",
+            {
+              workspaceName: workspace?.name,
+              ...chatEventModel(workspace, picked.choice),
+            },
+            response
+          );
+          response.end();
+        } finally {
+          stopHeartbeat();
+        }
       } catch (e) {
+        const classified = classifyStreamError(e);
         console.error(e.message, e);
         writeResponseChunk(response, {
           id: uuidv4(),
@@ -983,7 +992,8 @@ function apiWorkspaceEndpoints(app) {
           textResponse: null,
           sources: [],
           close: true,
-          error: e.message,
+          error: classified.message,
+          errorKind: classified.errorKind,
         });
         response.end();
       }

@@ -369,6 +369,8 @@ function buildMessages({
             pending={props.pending}
             sources={props.sources}
             error={props.error}
+            errorKind={props.errorKind}
+            workspaceSlug={workspace?.slug}
             closed={props.closed}
           />
         );
@@ -384,6 +386,7 @@ function buildMessages({
             feedbackScore={props.feedbackScore}
             chatId={props.chatId}
             error={props.error}
+            errorKind={props.errorKind}
             attachments={props.attachments}
             regenerateMessage={regenerateAssistantMessage}
             isLastMessage={isLastBotReply}

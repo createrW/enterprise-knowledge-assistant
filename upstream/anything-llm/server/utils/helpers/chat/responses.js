@@ -33,7 +33,7 @@ function clientAbortedHandler(resolve, fullText) {
  * @returns {Promise<string>}
  */
 function handleDefaultStreamResponseV2(response, stream, responseProps) {
-  const { uuid = uuidv4(), sources = [] } = responseProps;
+  const { uuid = uuidv4(), sources = [], ttftGuard = null } = responseProps;
 
   // Why are we doing this?
   // OpenAI do enable the usage metrics in the stream response but:
@@ -51,24 +51,50 @@ function handleDefaultStreamResponseV2(response, stream, responseProps) {
   return new Promise(async (resolve) => {
     let fullText = "";
     let reasoningText = "";
+    let settled = false;
 
-    // Establish listener to early-abort a streaming response
-    // in case things go sideways or the user does not like the response.
-    // We preserve the generated text but continue as if chat was completed
-    // to preserve previously generated content.
     const handleAbort = () => {
+      if (settled) return;
+      settled = true;
+      ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+      ttftGuard?.clear?.();
       stream?.endMeasurement(usage);
       clientAbortedHandler(resolve, fullText);
     };
+    const onTtftTimeout = () => {
+      if (settled) return;
+      settled = true;
+      response.removeListener("close", handleAbort);
+      try {
+        stream?.controller?.abort?.();
+        stream?.abort?.();
+      } catch {}
+      writeResponseChunk(response, {
+        uuid,
+        type: "abort",
+        textResponse: null,
+        sources: [],
+        close: true,
+        error: ttftGuard.errorMessage(),
+        errorKind: "ttft_timeout",
+      });
+      stream?.endMeasurement(usage);
+      resolve(fullText);
+    };
     response.on("close", handleAbort);
+    ttftGuard?.signal?.addEventListener?.("abort", onTtftTimeout, {
+      once: true,
+    });
 
     // Now handle the chunks from the streamed response and append to fullText.
     try {
       for await (const chunk of stream) {
+        if (settled) break;
         const message = chunk?.choices?.[0];
         const token = message?.delta?.content;
 
         const reasoningToken = extractReasoningContent(message?.delta);
+        if (token || reasoningToken) ttftGuard?.markFirstToken?.();
 
         // If we see usage metrics in the chunk, we can use them directly
         // instead of estimating them, but we only want to assign values if
@@ -166,21 +192,32 @@ function handleDefaultStreamResponseV2(response, stream, responseProps) {
             close: true,
             error: false,
           });
+          settled = true;
           response.removeListener("close", handleAbort);
+          ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+          ttftGuard?.clear?.();
           stream?.endMeasurement(usage);
           resolve(fullText);
           break; // Break streaming when a valid finish_reason is first encountered
         }
       }
     } catch (e) {
+      if (settled) return;
+      if (ttftGuard?.isTimedOut?.()) return onTtftTimeout();
       // Cancelling the upstream request rejects the iterator - that is the client
       // leaving, not a failure, so it is not reported as a streaming error.
       if (isAbortError(e)) {
+        settled = true;
+        ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+        ttftGuard?.clear?.();
         stream?.endMeasurement(usage);
         return clientAbortedHandler(resolve, fullText);
       }
 
       console.log(`\x1b[43m\x1b[34m[STREAMING ERROR]\x1b[0m ${e.message}`);
+      settled = true;
+      ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+      ttftGuard?.clear?.();
       writeResponseChunk(response, {
         uuid,
         type: "abort",
@@ -188,6 +225,7 @@ function handleDefaultStreamResponseV2(response, stream, responseProps) {
         sources: [],
         close: true,
         error: e.message,
+        errorKind: "upstream_error",
       });
       stream?.endMeasurement(usage);
       resolve(fullText); // Return what we currently have - if anything.

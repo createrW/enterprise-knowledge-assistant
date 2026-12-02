@@ -1,15 +1,24 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { Warning } from "@phosphor-icons/react";
 import renderMarkdown from "@/utils/chat/markdown";
 import DOMPurify from "@/utils/chat/purify";
+import Citations from "../Citation";
+import ChatErrorAlert from "../ChatErrorAlert";
 import {
   THOUGHT_REGEX_CLOSE,
   THOUGHT_REGEX_COMPLETE,
   THOUGHT_REGEX_OPEN,
 } from "../ThoughtContainer";
 
-const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
+const PromptReply = ({
+  uuid,
+  reply,
+  pending,
+  error,
+  errorKind = null,
+  workspaceSlug = null,
+  sources = [],
+}) => {
   const { t } = useTranslation();
   if (!reply && sources.length === 0 && !pending && !error) return null;
 
@@ -40,23 +49,11 @@ const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
     return (
       <div className="flex justify-start w-full">
         <div className="py-4 pl-0 pr-4 flex flex-col md:max-w-[80%]">
-          {/*
-            role="alert" rather than "status": a failed reply is the one case
-            where the user needs interrupting, because nothing else on the page
-            changes to tell them the turn ended.
-          */}
-          <span
-            className="inline-block p-2 rounded-lg bg-red-50 text-red-500"
-            role="alert"
-          >
-            <Warning className="h-4 w-4 mb-1 inline-block" />{" "}
-            {t("chat_window.response_failed")}
-            <span className="text-xs">
-              {t("chat_window.response_failed_reason", {
-                reason: error || "unknown",
-              })}
-            </span>
-          </span>
+          <ChatErrorAlert
+            error={error}
+            errorKind={errorKind}
+            workspaceSlug={workspaceSlug}
+          />
         </div>
       </div>
     );
@@ -69,6 +66,7 @@ const PromptReply = ({ uuid, reply, pending, error, sources = [] }) => {
           key={`${uuid}-prompt-reply-content`}
           message={reply}
         />
+        <Citations sources={sources} />
       </div>
     </div>
   );

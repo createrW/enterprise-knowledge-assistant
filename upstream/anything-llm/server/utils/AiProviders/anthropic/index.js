@@ -305,29 +305,59 @@ class AnthropicLLM {
   handleStream(response, stream, responseProps) {
     return new Promise((resolve) => {
       let fullText = "";
-      const { uuid = v4(), sources = [] } = responseProps;
+      let settled = false;
+      const { uuid = v4(), sources = [], ttftGuard = null } = responseProps;
       let usage = {
         prompt_tokens: 0,
         completion_tokens: 0,
       };
 
-      // Establish listener to early-abort a streaming response
-      // in case things go sideways or the user does not like the response.
-      // We preserve the generated text but continue as if chat was completed
-      // to preserve previously generated content.
       const handleAbort = () => {
+        if (settled) return;
+        settled = true;
+        ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+        ttftGuard?.clear?.();
         stream?.endMeasurement(usage);
         clientAbortedHandler(resolve, fullText);
       };
+      const onTtftTimeout = () => {
+        if (settled) return;
+        settled = true;
+        response.removeListener("close", handleAbort);
+        try {
+          stream?.abort?.();
+        } catch {}
+        writeResponseChunk(response, {
+          uuid,
+          sources: [],
+          type: "abort",
+          textResponse: null,
+          close: true,
+          error: ttftGuard.errorMessage(),
+          errorKind: "ttft_timeout",
+        });
+        stream?.endMeasurement(usage);
+        resolve(fullText);
+      };
       response.on("close", handleAbort);
+      ttftGuard?.signal?.addEventListener?.("abort", onTtftTimeout, {
+        once: true,
+      });
 
       stream.on("abort", () => {
+        if (settled) return;
+        if (ttftGuard?.isTimedOut?.()) return onTtftTimeout();
+        settled = true;
         response.removeListener("close", handleAbort);
+        ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+        ttftGuard?.clear?.();
         stream?.endMeasurement(usage);
         resolve(fullText);
       });
 
       stream.on("error", (event) => {
+        if (settled) return;
+        if (ttftGuard?.isTimedOut?.()) return onTtftTimeout();
         const parseErrorMsg = (event) => {
           const error = event?.error?.error;
           if (!!error)
@@ -337,6 +367,9 @@ class AnthropicLLM {
           return event.message;
         };
 
+        settled = true;
+        ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+        ttftGuard?.clear?.();
         writeResponseChunk(response, {
           uuid,
           sources: [],
@@ -344,6 +377,7 @@ class AnthropicLLM {
           textResponse: null,
           close: true,
           error: parseErrorMsg(event),
+          errorKind: "upstream_error",
         });
         response.removeListener("close", handleAbort);
         stream?.endMeasurement(usage);
@@ -351,6 +385,7 @@ class AnthropicLLM {
       });
 
       stream.on("streamEvent", (message) => {
+        if (settled) return;
         const data = message;
 
         if (data.type === "message_start")
@@ -363,6 +398,7 @@ class AnthropicLLM {
           data.delta.type === "text_delta"
         ) {
           const text = data.delta.text;
+          if (text) ttftGuard?.markFirstToken?.();
           fullText += text;
 
           writeResponseChunk(response, {
@@ -379,6 +415,9 @@ class AnthropicLLM {
           message.type === "message_stop" ||
           (data.stop_reason && data.stop_reason === "end_turn")
         ) {
+          settled = true;
+          ttftGuard?.signal?.removeEventListener?.("abort", onTtftTimeout);
+          ttftGuard?.clear?.();
           writeResponseChunk(response, {
             uuid,
             sources,

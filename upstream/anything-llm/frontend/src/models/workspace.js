@@ -354,6 +354,7 @@ const Workspace = {
               sources: [],
               close: true,
               error: `An error occurred while streaming response. Unknown Error.`,
+              errorKind: "upstream_error",
             });
             ctrl.abort();
             throw new Error("Unknown error");
@@ -371,6 +372,7 @@ const Workspace = {
             sources: [],
             close: true,
             error: `An error occurred while streaming response. ${err.message}`,
+            errorKind: "upstream_error",
           });
           ctrl.abort();
           throw new Error();
