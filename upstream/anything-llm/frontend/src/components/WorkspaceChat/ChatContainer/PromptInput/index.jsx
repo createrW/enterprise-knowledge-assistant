@@ -1,7 +1,7 @@
 import "regenerator-runtime";
 import { useState, useRef, useEffect } from "react";
 import debounce from "lodash.debounce";
-import { ArrowUp } from "@phosphor-icons/react";
+import { ArrowUp, Lightning, X } from "@phosphor-icons/react";
 import StopGenerationButton from "./StopGenerationButton";
 import { Tooltip } from "react-tooltip";
 import AttachmentManager from "./Attachments";
@@ -20,11 +20,47 @@ export const PROMPT_INPUT_ID = "primary-prompt-input";
 export const PROMPT_INPUT_EVENT = "set_prompt_input";
 const MAX_EDIT_STACK_SIZE = 100;
 
-// 跨空白态 -> 对话态组件重挂载保留最近一次自动加载的技能标签
+// 跨空白态 -> 对话态组件重挂载保留最近一次加载的技能标签
 const LOADED_SKILLS_BY_WS = new Map();
 const SKILL_LOADED_EVENT = "ckb_skill_loaded";
 
-function resolveLoadedSkill(prompt = "", slug = "") {
+// 内置常见企业技能建议列表（用户输入 skills/ 时提供补全提示；任意自定义 skills/xxxx 同样支持转成胶囊）
+const BUILTIN_SKILLS = [
+  {
+    id: "oncall-runbook",
+    desc: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
+  },
+  {
+    id: "api-governance",
+    desc: "Internal API auth, rate-limiting & deprecation gates",
+  },
+  {
+    id: "finance-policy",
+    desc: "Travel pre-approval, receipt rules & budget caps",
+  },
+  {
+    id: "policy-guard",
+    desc: "Department scope & pre-retrieval access boundary check",
+  },
+  {
+    id: "sec-compliance",
+    desc: "Data classification & 24/7 incident response baseline",
+  },
+];
+
+// 匹配输入中完整的 `skills/<name> `（末尾带空格）以自动转为技能胶囊
+const COMPLETED_SKILL_TOKEN_RE =
+  /(?:^|\s)skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})\s$/;
+// 匹配正在输入中的 `skills/<partial>` 以弹出候选提示
+const TYPING_SKILL_TOKEN_RE = /(?:^|\s)skills\/([a-zA-Z0-9._-]*)$/;
+// 匹配提交瞬间尚未敲空格的 `skills/<name>`
+const SUBMIT_SKILL_TOKEN_RE =
+  /^\s*skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})(?:\s+([\s\S]*))?$/;
+
+function resolveLoadedSkill(prompt = "", slug = "", explicitSkill = null) {
+  if (explicitSkill) return explicitSkill;
+  const direct = String(prompt).match(SUBMIT_SKILL_TOKEN_RE);
+  if (direct?.[1]) return direct[1];
   const q = String(prompt).toLowerCase();
   const s = String(slug).toLowerCase();
   if (/tkt-|ticket|工单|comment|评论/.test(q)) return "ticket-ops";
@@ -65,10 +101,14 @@ function resolveLoadedSkill(prompt = "", slug = "") {
   return "enterprise-kb";
 }
 
-export function announceLoadedSkill(rawText, slug = "default") {
+export function announceLoadedSkill(
+  rawText,
+  slug = "default",
+  explicitSkill = null
+) {
   const trimmed = String(rawText || "").trim();
-  if (!trimmed) return;
-  const skill = resolveLoadedSkill(trimmed, slug);
+  if (!trimmed && !explicitSkill) return;
+  const skill = resolveLoadedSkill(trimmed, slug, explicitSkill);
   LOADED_SKILLS_BY_WS.set(slug, skill);
   if (typeof window !== "undefined") {
     window.dispatchEvent(
@@ -92,6 +132,7 @@ export default function PromptInput({
   const activeSlug = workspaceSlug ?? workspace?.slug ?? "default";
   const { isDisabled } = useIsDisabled();
   const [promptInput, setPromptInput] = useState("");
+  const [selectedSkills, setSelectedSkills] = useState([]);
   const [loadedSkill, setLoadedSkill] = useState(
     () => LOADED_SKILLS_BY_WS.get(activeSlug) || null
   );
@@ -121,8 +162,57 @@ export default function PromptInput({
     return () => window.removeEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
   }, [activeSlug]);
 
-  function announceSkillForPrompt(rawText) {
-    announceLoadedSkill(rawText, activeSlug);
+  function addSkillChip(skillName) {
+    const clean = String(skillName || "").trim();
+    if (!clean) return;
+    setSelectedSkills((prev) =>
+      prev.includes(clean) ? prev : [...prev, clean]
+    );
+  }
+
+  function removeSkillChip(skillName) {
+    setSelectedSkills((prev) => prev.filter((s) => s !== skillName));
+    textareaRef.current?.focus();
+  }
+
+  // 检测是否正在输入 `skills/<partial>` 以展示自动补全浮层
+  const typingMatch = promptInput.match(TYPING_SKILL_TOKEN_RE);
+  const typingPartial = typingMatch ? typingMatch[1].toLowerCase() : null;
+  const skillSuggestions =
+    typingPartial !== null
+      ? BUILTIN_SKILLS.filter((item) =>
+          item.id.toLowerCase().startsWith(typingPartial)
+        )
+      : [];
+
+  function acceptSkillSuggestion(skillId) {
+    const nextValue = promptInput
+      .replace(TYPING_SKILL_TOKEN_RE, (full) =>
+        full.startsWith(" ") ? " " : ""
+      )
+      .trimStart();
+    addSkillChip(skillId);
+    setPromptInput(nextValue);
+    textareaRef.current?.focus();
+  }
+
+  // 提交前将胶囊技能统一拼回消息头部，使后端与用户气泡都能识别该技能标签
+  function prepareSubmissionPayload() {
+    let bodyText = promptInput;
+    const inlineMatch = bodyText.match(SUBMIT_SKILL_TOKEN_RE);
+    const chips = [...selectedSkills];
+    if (inlineMatch?.[1]) {
+      if (!chips.includes(inlineMatch[1])) chips.push(inlineMatch[1]);
+      bodyText = inlineMatch[2] || "";
+    }
+    const primarySkill = chips[0] || null;
+    const prefix = chips.map((c) => `skills/${c}`).join(" ");
+    const fullMessage = [prefix, bodyText.trim()].filter(Boolean).join(" ");
+    if (textareaRef.current && fullMessage) {
+      textareaRef.current.value = fullMessage;
+    }
+    announceLoadedSkill(fullMessage, activeSlug, primarySkill);
+    return Boolean(fullMessage.trim());
   }
 
   function handlePromptUpdate(e) {
@@ -160,8 +250,12 @@ export default function PromptInput({
   function handleSubmit(e) {
     if (e.target !== e.currentTarget) return;
     setFocused(false);
-    announceSkillForPrompt(promptInput);
+    if (!prepareSubmissionPayload()) {
+      e.preventDefault();
+      return;
+    }
     submit(e);
+    setSelectedSkills([]);
   }
 
   function resetTextAreaHeight() {
@@ -170,11 +264,35 @@ export default function PromptInput({
   }
 
   function captureEnterOrUndo(event) {
+    // 正在输入 skills/xxx 时按 Tab 直接转成技能胶囊
+    if (event.key === "Tab" && typingMatch) {
+      const candidate =
+        skillSuggestions[0]?.id || (typingMatch[1] ? typingMatch[1] : null);
+      if (candidate) {
+        event.preventDefault();
+        acceptSkillSuggestion(candidate);
+        return;
+      }
+    }
+
+    // 输入框为空时按 Backspace 删除最后一个技能胶囊
+    if (
+      event.key === "Backspace" &&
+      !promptInput.length &&
+      selectedSkills.length > 0
+    ) {
+      event.preventDefault();
+      setSelectedSkills((prev) => prev.slice(0, -1));
+      return;
+    }
+
     if (event.keyCode === 13 && !event.shiftKey) {
       event.preventDefault();
       if (isStreaming || isDisabled) return;
-      announceSkillForPrompt(promptInput);
-      return submit(event);
+      if (!prepareSubmissionPayload()) return;
+      const res = submit(event);
+      setSelectedSkills([]);
+      return res;
     }
 
     if (
@@ -280,8 +398,27 @@ export default function PromptInput({
   function handleChange(e) {
     debouncedSaveState(-1);
     adjustTextArea(e);
-    setPromptInput(e.target.value);
+    const rawValue = e.target.value;
+
+    // 当用户输入完 `skills/xxxx `（敲下空格）时，立即将其自动转换为技能胶囊样式
+    const completed = rawValue.match(COMPLETED_SKILL_TOKEN_RE);
+    if (completed?.[1]) {
+      const skillName = completed[1];
+      const stripped = rawValue
+        .replace(COMPLETED_SKILL_TOKEN_RE, (full) =>
+          full.startsWith(" ") ? " " : ""
+        )
+        .trimStart();
+      addSkillChip(skillName);
+      setPromptInput(stripped);
+      return;
+    }
+
+    setPromptInput(rawValue);
   }
+
+  const hasSendableContent =
+    Boolean(promptInput.trim().length) || selectedSkills.length > 0;
 
   return (
     <div
@@ -304,8 +441,66 @@ export default function PromptInput({
           className={`flex items-center rounded-lg md:w-full ${centered ? "mb-0" : "mb-4"}`}
         >
           <div className="relative w-[95vw] md:w-[750px]">
+            {typingPartial !== null && skillSuggestions.length > 0 && (
+              <div
+                data-testid="skill-autocomplete-menu"
+                className="absolute left-0 bottom-full mb-2 w-full max-w-[420px] rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-lg py-1.5 z-30 overflow-hidden"
+              >
+                <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 light:text-slate-400">
+                  Workspace Skills (Space / Tab to attach)
+                </p>
+                {skillSuggestions.map((sk) => (
+                  <button
+                    key={sk.id}
+                    type="button"
+                    onClick={() => acceptSkillSuggestion(sk.id)}
+                    className="w-full px-3 py-1.5 flex items-center justify-between gap-x-3 text-left border-none cursor-pointer bg-transparent hover:bg-zinc-700/60 light:hover:bg-indigo-50/70"
+                  >
+                    <span className="inline-flex items-center gap-x-1.5 font-mono text-xs font-medium text-indigo-300 light:text-indigo-700">
+                      <Lightning size={12} weight="fill" />
+                      skills/{sk.id}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate">
+                      {sk.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 shadow-sm overflow-hidden">
               <AttachmentManager attachments={attachments} />
+
+              {selectedSkills.length > 0 && (
+                <div
+                  data-testid="active-skill-chips"
+                  className="flex flex-wrap items-center gap-1.5 pt-3.5 -mb-1"
+                >
+                  {selectedSkills.map((sk) => (
+                    <span
+                      key={sk}
+                      data-skill-chip={sk}
+                      className="inline-flex items-center gap-x-1.5 pl-2.5 pr-1.5 py-0.5 rounded-lg font-mono text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-400/30 light:bg-indigo-50 light:text-indigo-700 light:border-indigo-200 shadow-2xs transition-all"
+                    >
+                      <Lightning
+                        size={12}
+                        weight="fill"
+                        className="text-indigo-400 light:text-indigo-600 shrink-0"
+                      />
+                      <span>skills/{sk}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeSkillChip(sk)}
+                        aria-label={`Remove skill ${sk}`}
+                        className="border-none bg-transparent cursor-pointer p-0.5 rounded hover:bg-indigo-500/20 light:hover:bg-indigo-100 text-indigo-300 light:text-indigo-500 flex items-center justify-center"
+                      >
+                        <X size={11} weight="bold" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <div className="flex items-center">
                 <textarea
                   id={PROMPT_INPUT_ID}
@@ -316,7 +511,7 @@ export default function PromptInput({
                     saveCurrentState();
                     handlePasteEvent(e);
                   }}
-                  required={true}
+                  required={selectedSkills.length === 0}
                   onFocus={() => setFocused(true)}
                   onBlur={(e) => {
                     setFocused(false);
@@ -324,10 +519,15 @@ export default function PromptInput({
                   }}
                   value={promptInput}
                   spellCheck={Appearance.get("enableSpellCheck")}
-                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[18px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
-                  placeholder={t("chat_window.send_message")}
+                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[16px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
+                  placeholder={
+                    selectedSkills.length > 0
+                      ? "Ask a question with this skill..."
+                      : `${t("chat_window.send_message")} (try typing skills/oncall-runbook)`
+                  }
                 />
               </div>
+
               <div className="flex justify-between items-center pt-2.5 pb-3 min-h-[42px]">
                 <div className="flex items-center min-w-0">
                   {loadedSkill && (
@@ -353,7 +553,7 @@ export default function PromptInput({
                   ) : (
                     <SendPromptButton
                       formRef={formRef}
-                      promptInput={promptInput}
+                      hasContent={hasSendableContent}
                       isDisabled={isDisabled}
                     />
                   )}
@@ -367,7 +567,7 @@ export default function PromptInput({
   );
 }
 
-function SendPromptButton({ formRef, promptInput, isDisabled }) {
+function SendPromptButton({ formRef, hasContent, isDisabled }) {
   const { t } = useTranslation();
 
   return (
@@ -375,9 +575,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
       <button
         ref={formRef}
         type="submit"
-        disabled={isDisabled || !promptInput.trim().length}
+        disabled={isDisabled || !hasContent}
         className={`border-none flex justify-center items-center rounded-full w-8 h-8 transition-all ${
-          promptInput.trim().length && !isDisabled
+          hasContent && !isDisabled
             ? "cursor-pointer bg-white hover:bg-zinc-200 light:bg-slate-800 light:hover:bg-slate-600"
             : "cursor-not-allowed bg-zinc-600 light:bg-slate-400"
         }`}

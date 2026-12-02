@@ -11,25 +11,23 @@ test.use({
   viewport: { width: 1600, height: 1000 },
 });
 
-test("左上角平铺模型胶囊直接展示可选模型并可单次点击切换至 ckb-beta", async ({
+test("左上角单按钮下拉模型选择器展示可选模型并可切换至 ckb-beta", async ({
   page,
 }) => {
   await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
 
-  const pillGroup = page.getByTestId("workspace-model-pills");
-  await expect(pillGroup).toBeVisible();
+  const pickerTrigger = page.getByTestId("workspace-model-trigger");
+  await expect(pickerTrigger).toBeVisible();
+  await expect(pickerTrigger).toContainText("ckb-alpha");
 
-  const alphaPill = pillGroup.locator('button[data-model-id="ckb-alpha"]');
-  const betaPill = pillGroup.locator('button[data-model-id="ckb-beta"]');
-  await expect(alphaPill).toBeVisible();
-  await expect(betaPill).toBeVisible();
-  await expect(alphaPill).toHaveAttribute("aria-pressed", "true");
+  await pickerTrigger.click();
 
+  const menu = page.getByTestId("workspace-model-menu");
+  await expect(menu).toBeVisible();
   await maybeSaveScreenshot(page, "v3-model-picker.png");
 
-  await betaPill.click();
-  await expect(betaPill).toHaveAttribute("aria-pressed", "true");
-  await expect(alphaPill).toHaveAttribute("aria-pressed", "false");
+  await menu.locator('button[data-model-id="ckb-beta"]').click();
+  await expect(pickerTrigger).toContainText("ckb-beta");
 
   const tag = `bw-beta-${Date.now()}`;
   await sendChatPrompt(page, `请说明研发部值班要求 ${tag}`);

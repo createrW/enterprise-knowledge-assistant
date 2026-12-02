@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { GearSix } from "@phosphor-icons/react";
+import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
 import useUser from "@/hooks/useUser";
 import Workspace from "@/models/workspace";
 import paths from "@/utils/paths";
@@ -31,8 +31,7 @@ function shortProviderLabel(model) {
 }
 
 /**
- * 聊天区左上角平铺式模型选择胶囊栏（紧邻侧边栏折叠按钮右侧）。
- * 直接展示当前工作区白名单内的可选模型，单次点击即可切换，无需展开二级下拉菜单。
+ * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表。
  */
 export default function WorkspaceModelPicker({
   workspaceSlug = null,
@@ -42,8 +41,12 @@ export default function WorkspaceModelPicker({
   const { slug: urlSlug } = useParams();
   const slug = urlSlug ?? workspaceSlug;
   const { user } = useUser();
+  const panelId = useId();
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
   const [options, setOptions] = useState(null);
   const [choice, setChoice] = useState(() => getModelChoice(slug));
+  const [open, setOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(
     () => window.localStorage.getItem("anythingllm_sidebar_toggle") !== "closed"
   );
@@ -94,6 +97,14 @@ export default function WorkspaceModelPicker({
     return () => window.removeEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
   }, [slug, load, t]);
 
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  useEffect(() => {
+    if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
+  }, [open]);
+
   if (!slug || !options?.models?.length) return null;
   const models = options.models;
   const current =
@@ -101,87 +112,152 @@ export default function WorkspaceModelPicker({
     models.find((m) => m.default) ??
     models[0];
 
+  function close() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
   function pick(model) {
-    if (disabled) return;
     const next = model.default ? null : model;
     setModelChoice(slug, next);
     setChoice(next);
+    close();
   }
 
-  const position = `block absolute top-2.5 z-30 max-w-[calc(100%-6.5rem)] transition-all duration-300 left-12 ${
+  const position = `block absolute top-2.5 z-30 max-w-[calc(100vw-6rem)] transition-all duration-300 left-12 ${
     sidebarOpen ? "md:left-4" : "md:left-12"
   }`;
 
-  const single = models.length === 1;
+  const currentBadge = shortProviderLabel(current);
+
+  if (models.length === 1) {
+    return (
+      <div className={position}>
+        <span
+          data-testid="workspace-model-trigger"
+          className="inline-flex items-center gap-x-2 px-3 py-1.5 rounded-xl bg-zinc-800/90 light:bg-slate-100 border border-zinc-700/70 light:border-slate-200/90 text-xs font-medium text-zinc-200 light:text-slate-800 shadow-sm"
+          title={t("chat_window.model.only_model")}
+        >
+          <span
+            aria-hidden="true"
+            className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-sky-500 shrink-0"
+          />
+          <span className="truncate">{current.model}</span>
+          {currentBadge && (
+            <span className="shrink-0 rounded-md bg-white/10 light:bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-600 light:border light:border-slate-200/80">
+              {currentBadge}
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  }
 
   return (
-    <div className={position}>
-      <div
-        role="group"
-        aria-label={t("chat_window.model.allowed_models")}
-        data-testid="workspace-model-pills"
-        className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-zinc-800/90 light:bg-slate-100/95 border border-zinc-700/80 light:border-slate-200/90 p-1 shadow-sm backdrop-blur-sm"
-      >
-        {models.map((model) => {
-          const selected = sameModel(model, current);
-          const badge = shortProviderLabel(model);
-          return (
-            <button
-              key={`${model.provider}/${model.model}`}
-              type="button"
-              disabled={disabled || single}
-              aria-pressed={selected}
-              data-model-id={model.model}
-              title={
-                disabled
-                  ? t("chat_window.model.locked")
-                  : single
-                    ? t("chat_window.model.only_model")
-                    : `${model.model}${badge ? ` · ${badge}` : ""}`
-              }
-              onClick={() => !single && pick(model)}
-              className={`border-none inline-flex items-center gap-x-1.5 px-2.5 py-1 rounded-lg text-xs transition-all outline-none ${
-                single ? "cursor-default" : "cursor-pointer"
-              } disabled:opacity-80 ${
-                selected
-                  ? "bg-zinc-700 text-white font-semibold shadow-sm light:bg-white light:text-slate-900 light:ring-1 light:ring-slate-200/90"
-                  : "bg-transparent text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/50 light:text-slate-600 light:hover:text-slate-900 light:hover:bg-white/70"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                  selected
-                    ? "bg-emerald-400 light:bg-sky-500"
-                    : "bg-zinc-600 light:bg-slate-300"
-                }`}
-              />
-              <span className="truncate max-w-[165px]">{model.model}</span>
-              {badge && (
-                <span
-                  className={`hidden sm:inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+    <>
+      {open && <div className="fixed inset-0 z-20" onClick={() => close()} />}
+      <div className={position}>
+        <button
+          ref={triggerRef}
+          type="button"
+          disabled={disabled}
+          data-testid="workspace-model-trigger"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={t("chat_window.model.picker_label", {
+            model: current.model,
+          })}
+          title={disabled ? t("chat_window.model.locked") : undefined}
+          onClick={() => setOpen(!open)}
+          className={`group border cursor-pointer px-3 py-1.5 flex items-center gap-x-2 rounded-xl transition-all disabled:cursor-not-allowed disabled:opacity-50 max-w-full shadow-sm ${
+            open
+              ? "bg-zinc-800 border-zinc-600 light:bg-white light:border-sky-300 light:ring-2 light:ring-sky-500/15"
+              : "bg-zinc-800/90 border-zinc-700/80 hover:bg-zinc-800 light:bg-slate-50/95 light:border-slate-200/90 light:hover:bg-white light:hover:border-slate-300"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-sky-500 shrink-0"
+          />
+          <span className="text-xs font-semibold text-white light:text-slate-800 truncate">
+            {current.model}
+          </span>
+          {currentBadge && (
+            <span className="hidden sm:inline-block shrink-0 rounded-md bg-white/10 light:bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-sky-700">
+              {currentBadge}
+            </span>
+          )}
+          <CaretDown
+            size={11}
+            weight="bold"
+            className={`shrink-0 text-zinc-400 light:text-slate-500 transition-transform duration-150 ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {open && (
+          <div
+            id={panelId}
+            ref={panelRef}
+            role="group"
+            data-testid="workspace-model-menu"
+            aria-label={t("chat_window.model.allowed_models")}
+            onKeyDown={(e) => e.key === "Escape" && close()}
+            className="absolute left-0 top-full mt-1.5 min-w-[272px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
+          >
+            <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-400 light:text-slate-400 uppercase tracking-wider">
+              {t("chat_window.model.allowed_models")}
+            </p>
+            {models.map((model) => {
+              const selected = sameModel(model, current);
+              const badge = shortProviderLabel(model);
+              return (
+                <button
+                  key={`${model.provider}/${model.model}`}
+                  type="button"
+                  data-model-id={model.model}
+                  aria-pressed={selected}
+                  onClick={() => pick(model)}
+                  className={`w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-none cursor-pointer transition-colors outline-none ${
                     selected
-                      ? "bg-white/15 text-zinc-200 light:bg-sky-50 light:text-sky-700"
-                      : "bg-white/5 text-zinc-400 light:bg-slate-200/70 light:text-slate-500"
+                      ? "bg-zinc-700/70 light:bg-sky-50/70"
+                      : "bg-transparent hover:bg-zinc-700/50 light:hover:bg-slate-50"
                   }`}
                 >
-                  {badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-        {user?.role === "admin" && (
-          <Link
-            to={paths.workspace.settings.chatSettings(slug)}
-            title={t("chat_window.model.manage")}
-            aria-label={t("chat_window.model.manage")}
-            className="ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/60 light:text-slate-500 light:hover:text-slate-900 light:hover:bg-white/80"
-          >
-            <GearSix size={13} />
-          </Link>
+                  <span className="flex flex-col min-w-0">
+                    <span className="text-xs font-semibold text-white light:text-slate-900 truncate">
+                      {model.model}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 light:text-slate-500">
+                      {badge}
+                      {model.default
+                        ? ` · ${t("chat_window.model.default")}`
+                        : ""}
+                    </span>
+                  </span>
+                  {selected && (
+                    <Check
+                      size={14}
+                      weight="bold"
+                      className="text-emerald-400 light:text-sky-600 shrink-0"
+                    />
+                  )}
+                </button>
+              );
+            })}
+            {user?.role === "admin" && (
+              <Link
+                to={paths.workspace.settings.chatSettings(slug)}
+                className="mt-1 flex items-center gap-x-2 border-t border-zinc-700 light:border-slate-100 px-3 py-2 text-xs text-zinc-400 light:text-slate-500 hover:text-white light:hover:text-slate-900"
+              >
+                <GearSix size={14} />
+                {t("chat_window.model.manage")}
+              </Link>
+            )}
+          </div>
         )}
       </div>
-    </div>
+    </>
   );
 }

@@ -173,6 +173,7 @@ const SUGGESTED_MESSAGES_BY_LANG = {
 // 模型白名单从 env/stacks/models.json 读取：rd/finance 保持与 e2e 50/90 一致，
 // 后续企业语料工作区则按当前栈已配置的 provider 动态解析（跳过未配置项）。
 const ALLOWED_MODELS = MODEL_CONFIG.demo;
+const SHOWCASE_MODELS = MODEL_CONFIG.showcase || MODEL_CONFIG.demo;
 
 function resolveConfiguredModels(candidates = [], configuredProviders = []) {
   const configured = new Set(configuredProviders);
@@ -304,7 +305,7 @@ async function ensureSuggestedMessages(token, slug, lang = "zh") {
   await call("POST", `/workspace/${slug}/suggested-messages`, { token, json: { messages } });
 }
 
-async function ensureWorkspaces(token, userIds, { lang = "zh", defs = DEPARTMENTS_BY_LANG[lang], candidatesFn = (slug) => ALLOWED_MODELS[slug] || [], membersFn = (slug) => MEMBERS.filter((m) => m.department === slug).map((m) => userIds[m.username]), mcpFn = (slug) => (MCP_DEPARTMENTS.includes(slug) ? [MCP_SERVER] : []) } = {}) {
+async function ensureWorkspaces(token, userIds, { lang = "zh", defs = DEPARTMENTS_BY_LANG[lang], candidatesFn = (slug) => ((lang === "en" ? SHOWCASE_MODELS : ALLOWED_MODELS)[slug] || []), membersFn = (slug) => MEMBERS.filter((m) => m.department === slug).map((m) => userIds[m.username]), mcpFn = (slug) => (MCP_DEPARTMENTS.includes(slug) ? [MCP_SERVER] : []) } = {}) {
   const { workspaces } = await call("GET", "/admin/workspaces", { token });
   const bySlug = new Map(workspaces.map((w) => [w.slug, w]));
   const result = {};

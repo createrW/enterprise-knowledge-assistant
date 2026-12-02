@@ -2521,18 +2521,41 @@ index a75dfd4..f829704 100644
    );
  }
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
-index d27e5a2..b56d286 100644
+index d27e5a2..eafde8b 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/ChatHistory/HistoricalMessage/index.jsx
-@@ -2,7 +2,6 @@ import React, { memo, useLayoutEffect, useRef, useState } from "react";
- import { Info, Warning } from "@phosphor-icons/react";
+@@ -1,8 +1,7 @@
+ import React, { memo, useLayoutEffect, useRef, useState } from "react";
+-import { Info, Warning } from "@phosphor-icons/react";
++import { Info, Lightning, Warning } from "@phosphor-icons/react";
  import Actions from "./Actions";
  import renderMarkdown from "@/utils/chat/markdown";
 -import Citations from "../Citation";
  import { v4 } from "uuid";
  import DOMPurify from "@/utils/chat/purify";
  import { EditMessageForm, useEditMessage } from "./Actions/EditMessage";
-@@ -40,7 +39,7 @@ const HistoricalMessage = ({
+@@ -21,6 +20,20 @@ import HistoricalOutputs from "./HistoricalOutputs";
+ import HistoricalClarifyingQuestions from "./HistoricalClarifyingQuestions";
+ import { openImageLightbox } from "@/components/ImageLightbox";
+ 
++function extractLeadingSkills(raw = "") {
++  const skills = [];
++  let rest = String(raw || "");
++  for (;;) {
++    const m = rest.match(
++      /^\s*skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})(?:\s+|$)/
++    );
++    if (!m) break;
++    if (!skills.includes(m[1])) skills.push(m[1]);
++    rest = rest.slice(m[0].length);
++  }
++  return { skills, rest: rest.trim() ? rest : raw };
++}
++
+ function hasVisibleContent(message) {
+   if (!message) return false;
+   const stripped = message
+@@ -40,7 +53,7 @@ const HistoricalMessage = ({
    message,
    role,
    workspace,
@@ -2541,7 +2564,41 @@ index d27e5a2..b56d286 100644
    attachments = [],
    error = false,
    feedbackScore = null,
-@@ -224,7 +223,6 @@ const HistoricalMessage = ({
+@@ -116,6 +129,9 @@ const HistoricalMessage = ({
+       );
+     }
+ 
++    const { skills: userSkills, rest: cleanUserMessage } =
++      extractLeadingSkills(message);
++
+     return (
+       <div
+         key={uuid}
+@@ -125,9 +141,22 @@ const HistoricalMessage = ({
+         <div className="py-4 px-4 flex flex-col items-end">
+           <div className="bg-zinc-800 light:bg-slate-100 rounded-[20px] rounded-br-none px-4 py-3.5 max-w-[600px] [&_p]:m-0">
+             <TruncatableContent>
++              {userSkills.length > 0 && (
++                <div className="flex flex-wrap gap-1.5 mb-2">
++                  {userSkills.map((sk) => (
++                    <span
++                      key={sk}
++                      className="inline-flex items-center gap-x-1 px-2 py-0.5 rounded-md font-mono text-[11px] font-medium bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 light:bg-indigo-50 light:text-indigo-700 light:border-indigo-200"
++                    >
++                      <Lightning size={11} weight="fill" />
++                      <span>skills/{sk}</span>
++                    </span>
++                  ))}
++                </div>
++              )}
+               <RenderChatContent
+                 role={role}
+-                message={message}
++                message={cleanUserMessage}
+                 messageId={uuid}
+               />
+               <ChatAttachments attachments={attachments} />
+@@ -224,7 +253,6 @@ const HistoricalMessage = ({
              />
            </div>
          )}
@@ -3204,7 +3261,7 @@ index 7be31e3..b5aaa8e 100644
        );
        return acc;
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
-index b4ecb82..f4cfdba 100644
+index b4ecb82..9b99cd3 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
 @@ -1,12 +1,10 @@
@@ -3212,7 +3269,7 @@ index b4ecb82..f4cfdba 100644
  import { useState, useRef, useEffect } from "react";
  import debounce from "lodash.debounce";
 -import { ArrowUp, At } from "@phosphor-icons/react";
-+import { ArrowUp } from "@phosphor-icons/react";
++import { ArrowUp, Lightning, X } from "@phosphor-icons/react";
  import StopGenerationButton from "./StopGenerationButton";
 -import SpeechToText from "./SpeechToText";
  import { Tooltip } from "react-tooltip";
@@ -3222,7 +3279,7 @@ index b4ecb82..f4cfdba 100644
  import {
    ATTACHMENTS_PROCESSED_EVENT,
    ATTACHMENTS_PROCESSING_EVENT,
-@@ -16,82 +14,117 @@ import useTextSize from "@/hooks/useTextSize";
+@@ -16,82 +14,207 @@ import useTextSize from "@/hooks/useTextSize";
  import { useTranslation } from "react-i18next";
  import Appearance from "@/models/appearance";
  import usePromptInputStorage from "@/hooks/usePromptInputStorage";
@@ -3246,11 +3303,47 @@ index b4ecb82..f4cfdba 100644
 - * @param {string} [props.threadSlug] - thread slug for home page context
 - * @param {string} [props.reasoningSessionSlug] - session the reasoning effort picker reads and writes, when it differs from threadSlug
 - */
-+// 跨空白态 -> 对话态组件重挂载保留最近一次自动加载的技能标签
++// 跨空白态 -> 对话态组件重挂载保留最近一次加载的技能标签
 +const LOADED_SKILLS_BY_WS = new Map();
 +const SKILL_LOADED_EVENT = "ckb_skill_loaded";
 +
-+function resolveLoadedSkill(prompt = "", slug = "") {
++// 内置常见企业技能建议列表（用户输入 skills/ 时提供补全提示；任意自定义 skills/xxxx 同样支持转成胶囊）
++const BUILTIN_SKILLS = [
++  {
++    id: "oncall-runbook",
++    desc: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
++  },
++  {
++    id: "api-governance",
++    desc: "Internal API auth, rate-limiting & deprecation gates",
++  },
++  {
++    id: "finance-policy",
++    desc: "Travel pre-approval, receipt rules & budget caps",
++  },
++  {
++    id: "policy-guard",
++    desc: "Department scope & pre-retrieval access boundary check",
++  },
++  {
++    id: "sec-compliance",
++    desc: "Data classification & 24/7 incident response baseline",
++  },
++];
++
++// 匹配输入中完整的 `skills/<name> `（末尾带空格）以自动转为技能胶囊
++const COMPLETED_SKILL_TOKEN_RE =
++  /(?:^|\s)skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})\s$/;
++// 匹配正在输入中的 `skills/<partial>` 以弹出候选提示
++const TYPING_SKILL_TOKEN_RE = /(?:^|\s)skills\/([a-zA-Z0-9._-]*)$/;
++// 匹配提交瞬间尚未敲空格的 `skills/<name>`
++const SUBMIT_SKILL_TOKEN_RE =
++  /^\s*skills\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})(?:\s+([\s\S]*))?$/;
++
++function resolveLoadedSkill(prompt = "", slug = "", explicitSkill = null) {
++  if (explicitSkill) return explicitSkill;
++  const direct = String(prompt).match(SUBMIT_SKILL_TOKEN_RE);
++  if (direct?.[1]) return direct[1];
 +  const q = String(prompt).toLowerCase();
 +  const s = String(slug).toLowerCase();
 +  if (/tkt-|ticket|工单|comment|评论/.test(q)) return "ticket-ops";
@@ -3291,10 +3384,14 @@ index b4ecb82..f4cfdba 100644
 +  return "enterprise-kb";
 +}
 +
-+export function announceLoadedSkill(rawText, slug = "default") {
++export function announceLoadedSkill(
++  rawText,
++  slug = "default",
++  explicitSkill = null
++) {
 +  const trimmed = String(rawText || "").trim();
-+  if (!trimmed) return;
-+  const skill = resolveLoadedSkill(trimmed, slug);
++  if (!trimmed && !explicitSkill) return;
++  const skill = resolveLoadedSkill(trimmed, slug, explicitSkill);
 +  LOADED_SKILLS_BY_WS.set(slug, skill);
 +  if (typeof window !== "undefined") {
 +    window.dispatchEvent(
@@ -3325,6 +3422,7 @@ index b4ecb82..f4cfdba 100644
 -  const [showTools, setShowTools] = useState(false);
 -  const autoOpenedToolsRef = useRef(false);
 -  const toolsHighlightRef = useRef(-1);
++  const [selectedSkills, setSelectedSkills] = useState([]);
 +  const [loadedSkill, setLoadedSkill] = useState(
 +    () => LOADED_SKILLS_BY_WS.get(activeSlug) || null
 +  );
@@ -3375,14 +3473,63 @@ index b4ecb82..f4cfdba 100644
 +    return () => window.removeEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
 +  }, [activeSlug]);
 +
-+  function announceSkillForPrompt(rawText) {
-+    announceLoadedSkill(rawText, activeSlug);
++  function addSkillChip(skillName) {
++    const clean = String(skillName || "").trim();
++    if (!clean) return;
++    setSelectedSkills((prev) =>
++      prev.includes(clean) ? prev : [...prev, clean]
++    );
++  }
++
++  function removeSkillChip(skillName) {
++    setSelectedSkills((prev) => prev.filter((s) => s !== skillName));
++    textareaRef.current?.focus();
++  }
++
++  // 检测是否正在输入 `skills/<partial>` 以展示自动补全浮层
++  const typingMatch = promptInput.match(TYPING_SKILL_TOKEN_RE);
++  const typingPartial = typingMatch ? typingMatch[1].toLowerCase() : null;
++  const skillSuggestions =
++    typingPartial !== null
++      ? BUILTIN_SKILLS.filter((item) =>
++          item.id.toLowerCase().startsWith(typingPartial)
++        )
++      : [];
++
++  function acceptSkillSuggestion(skillId) {
++    const nextValue = promptInput
++      .replace(TYPING_SKILL_TOKEN_RE, (full) =>
++        full.startsWith(" ") ? " " : ""
++      )
++      .trimStart();
++    addSkillChip(skillId);
++    setPromptInput(nextValue);
++    textareaRef.current?.focus();
++  }
++
++  // 提交前将胶囊技能统一拼回消息头部，使后端与用户气泡都能识别该技能标签
++  function prepareSubmissionPayload() {
++    let bodyText = promptInput;
++    const inlineMatch = bodyText.match(SUBMIT_SKILL_TOKEN_RE);
++    const chips = [...selectedSkills];
++    if (inlineMatch?.[1]) {
++      if (!chips.includes(inlineMatch[1])) chips.push(inlineMatch[1]);
++      bodyText = inlineMatch[2] || "";
++    }
++    const primarySkill = chips[0] || null;
++    const prefix = chips.map((c) => `skills/${c}`).join(" ");
++    const fullMessage = [prefix, bodyText.trim()].filter(Boolean).join(" ");
++    if (textareaRef.current && fullMessage) {
++      textareaRef.current.value = fullMessage;
++    }
++    announceLoadedSkill(fullMessage, activeSlug, primarySkill);
++    return Boolean(fullMessage.trim());
 +  }
 +
    function handlePromptUpdate(e) {
      const { messageContent, writeMode = "replace" } = e?.detail ?? {};
      if (writeMode === "append") setPromptInput((prev) => prev + messageContent);
-@@ -112,13 +145,7 @@ export default function PromptInput({
+@@ -112,13 +235,7 @@ export default function PromptInput({
      resetTextAreaHeight();
    }, [isStreaming]);
  
@@ -3396,7 +3543,7 @@ index b4ecb82..f4cfdba 100644
      if (!textareaRef.current) return;
      if (undoStack.current.length >= MAX_EDIT_STACK_SIZE)
        undoStack.current.shift();
-@@ -131,10 +158,9 @@ export default function PromptInput({
+@@ -131,11 +248,14 @@ export default function PromptInput({
    const debouncedSaveState = debounce(saveCurrentState, 250);
  
    function handleSubmit(e) {
@@ -3404,11 +3551,16 @@ index b4ecb82..f4cfdba 100644
      if (e.target !== e.currentTarget) return;
      setFocused(false);
 -    setShowTools(false);
-+    announceSkillForPrompt(promptInput);
++    if (!prepareSubmissionPayload()) {
++      e.preventDefault();
++      return;
++    }
      submit(e);
++    setSelectedSkills([]);
    }
  
-@@ -143,67 +169,14 @@ export default function PromptInput({
+   function resetTextAreaHeight() {
+@@ -143,67 +263,38 @@ export default function PromptInput({
      textareaRef.current.style.height = "auto";
    }
  
@@ -3443,42 +3595,57 @@ index b4ecb82..f4cfdba 100644
 -        return;
 -      }
 -      if (event.key === "Escape") {
--        event.preventDefault();
++    // 正在输入 skills/xxx 时按 Tab 直接转成技能胶囊
++    if (event.key === "Tab" && typingMatch) {
++      const candidate =
++        skillSuggestions[0]?.id || (typingMatch[1] ? typingMatch[1] : null);
++      if (candidate) {
+         event.preventDefault();
 -        setShowTools(false);
 -        textareaRef.current?.focus();
--        return;
--      }
--    }
--
++        acceptSkillSuggestion(candidate);
+         return;
+       }
+     }
+ 
 -    // "/" toggles the Tools menu only when the input is empty
--    if (
++    // 输入框为空时按 Backspace 删除最后一个技能胶囊
+     if (
 -      event.key === "/" &&
 -      !event.ctrlKey &&
 -      !event.metaKey &&
 -      promptInput.trim() === ""
--    ) {
++      event.key === "Backspace" &&
++      !promptInput.length &&
++      selectedSkills.length > 0
+     ) {
 -      setShowTools((prev) => {
 -        autoOpenedToolsRef.current = !prev;
 -        return !prev;
 -      });
--      return;
--    }
--
++      event.preventDefault();
++      setSelectedSkills((prev) => prev.slice(0, -1));
+       return;
+     }
+ 
 -    // Is simple enter key press w/o shift key
      if (event.keyCode === 13 && !event.shiftKey) {
        event.preventDefault();
 -      if (isStreaming || isDisabled) return; // Prevent submission if streaming or disabled
 -      setShowTools(false);
+-      return submit(event);
 +      if (isStreaming || isDisabled) return;
-+      announceSkillForPrompt(promptInput);
-       return submit(event);
++      if (!prepareSubmissionPayload()) return;
++      const res = submit(event);
++      setSelectedSkills([]);
++      return res;
      }
  
 -    // Is undo with Ctrl+Z or Cmd+Z + Shift key = Redo
      if (
        (event.ctrlKey || event.metaKey) &&
        event.key === "z" &&
-@@ -229,7 +202,6 @@ export default function PromptInput({
+@@ -229,7 +320,6 @@ export default function PromptInput({
        }, 0);
      }
  
@@ -3486,7 +3653,7 @@ index b4ecb82..f4cfdba 100644
      if (
        (event.ctrlKey || event.metaKey) &&
        event.key === "z" &&
-@@ -264,7 +236,6 @@ export default function PromptInput({
+@@ -264,7 +354,6 @@ export default function PromptInput({
      e.preventDefault();
      if (e.clipboardData.items.length === 0) return false;
  
@@ -3494,7 +3661,7 @@ index b4ecb82..f4cfdba 100644
      for (const item of e.clipboardData.items) {
        if (item.type.startsWith("image/")) {
          const file = item.getAsFile();
-@@ -276,7 +247,6 @@ export default function PromptInput({
+@@ -276,7 +365,6 @@ export default function PromptInput({
          continue;
        }
  
@@ -3502,7 +3669,7 @@ index b4ecb82..f4cfdba 100644
        if (item.kind === "file") {
          const file = item.getAsFile();
          window.dispatchEvent(
-@@ -299,28 +269,18 @@ export default function PromptInput({
+@@ -299,30 +387,39 @@ export default function PromptInput({
          promptInput.substring(end);
        setPromptInput(newPromptInput);
  
@@ -3527,12 +3694,32 @@ index b4ecb82..f4cfdba 100644
 -    if (autoOpenedToolsRef.current && showTools && value !== "/") {
 -      setShowTools(false);
 -      autoOpenedToolsRef.current = false;
--    }
-+    setPromptInput(e.target.value);
++    const rawValue = e.target.value;
++
++    // 当用户输入完 `skills/xxxx `（敲下空格）时，立即将其自动转换为技能胶囊样式
++    const completed = rawValue.match(COMPLETED_SKILL_TOKEN_RE);
++    if (completed?.[1]) {
++      const skillName = completed[1];
++      const stripped = rawValue
++        .replace(COMPLETED_SKILL_TOKEN_RE, (full) =>
++          full.startsWith(" ") ? " " : ""
++        )
++        .trimStart();
++      addSkillChip(skillName);
++      setPromptInput(stripped);
++      return;
+     }
++
++    setPromptInput(rawValue);
    }
  
++  const hasSendableContent =
++    Boolean(promptInput.trim().length) || selectedSkills.length > 0;
++
    return (
-@@ -344,16 +304,7 @@ export default function PromptInput({
+     <div
+       id="prompt-input-wrapper"
+@@ -344,17 +441,66 @@ export default function PromptInput({
            className={`flex items-center rounded-lg md:w-full ${centered ? "mb-0" : "mb-4"}`}
          >
            <div className="relative w-[95vw] md:w-[750px]">
@@ -3546,17 +3733,90 @@ index b4ecb82..f4cfdba 100644
 -              highlightedIndexRef={toolsHighlightRef}
 -            />
 -            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 overflow-hidden">
++            {typingPartial !== null && skillSuggestions.length > 0 && (
++              <div
++                data-testid="skill-autocomplete-menu"
++                className="absolute left-0 bottom-full mb-2 w-full max-w-[420px] rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-lg py-1.5 z-30 overflow-hidden"
++              >
++                <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 light:text-slate-400">
++                  Workspace Skills (Space / Tab to attach)
++                </p>
++                {skillSuggestions.map((sk) => (
++                  <button
++                    key={sk.id}
++                    type="button"
++                    onClick={() => acceptSkillSuggestion(sk.id)}
++                    className="w-full px-3 py-1.5 flex items-center justify-between gap-x-3 text-left border-none cursor-pointer bg-transparent hover:bg-zinc-700/60 light:hover:bg-indigo-50/70"
++                  >
++                    <span className="inline-flex items-center gap-x-1.5 font-mono text-xs font-medium text-indigo-300 light:text-indigo-700">
++                      <Lightning size={12} weight="fill" />
++                      skills/{sk.id}
++                    </span>
++                    <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate">
++                      {sk.desc}
++                    </span>
++                  </button>
++                ))}
++              </div>
++            )}
++
 +            <div className="bg-zinc-800 light:bg-white light:border light:border-slate-300 rounded-[20px] pwa:rounded-3xl flex flex-col px-5 shadow-sm overflow-hidden">
                <AttachmentManager attachments={attachments} />
++
++              {selectedSkills.length > 0 && (
++                <div
++                  data-testid="active-skill-chips"
++                  className="flex flex-wrap items-center gap-1.5 pt-3.5 -mb-1"
++                >
++                  {selectedSkills.map((sk) => (
++                    <span
++                      key={sk}
++                      data-skill-chip={sk}
++                      className="inline-flex items-center gap-x-1.5 pl-2.5 pr-1.5 py-0.5 rounded-lg font-mono text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-400/30 light:bg-indigo-50 light:text-indigo-700 light:border-indigo-200 shadow-2xs transition-all"
++                    >
++                      <Lightning
++                        size={12}
++                        weight="fill"
++                        className="text-indigo-400 light:text-indigo-600 shrink-0"
++                      />
++                      <span>skills/{sk}</span>
++                      <button
++                        type="button"
++                        onClick={() => removeSkillChip(sk)}
++                        aria-label={`Remove skill ${sk}`}
++                        className="border-none bg-transparent cursor-pointer p-0.5 rounded hover:bg-indigo-500/20 light:hover:bg-indigo-100 text-indigo-300 light:text-indigo-500 flex items-center justify-center"
++                      >
++                        <X size={11} weight="bold" />
++                      </button>
++                    </span>
++                  ))}
++                </div>
++              )}
++
                <div className="flex items-center">
                  <textarea
-@@ -373,38 +324,30 @@ export default function PromptInput({
+                   id={PROMPT_INPUT_ID}
+@@ -365,7 +511,7 @@ export default function PromptInput({
+                     saveCurrentState();
+                     handlePasteEvent(e);
+                   }}
+-                  required={true}
++                  required={selectedSkills.length === 0}
+                   onFocus={() => setFocused(true)}
+                   onBlur={(e) => {
+                     setFocused(false);
+@@ -373,44 +519,41 @@ export default function PromptInput({
                    }}
                    value={promptInput}
                    spellCheck={Appearance.get("enableSpellCheck")}
 -                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[20px] w-full leading-5 text-white light:text-slate-600 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
-+                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[18px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
-                   placeholder={t("chat_window.send_message")}
+-                  placeholder={t("chat_window.send_message")}
++                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[16px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
++                  placeholder={
++                    selectedSkills.length > 0
++                      ? "Ask a question with this skill..."
++                      : `${t("chat_window.send_message")} (try typing skills/oncall-runbook)`
++                  }
                  />
                </div>
 -              <div className="flex justify-between items-center pt-3.5 pb-3">
@@ -3584,6 +3844,7 @@ index b4ecb82..f4cfdba 100644
 -                    textareaRef={textareaRef}
 -                    autoOpenedToolsRef={autoOpenedToolsRef}
 -                  />
++
 +              <div className="flex justify-between items-center pt-2.5 pb-3 min-h-[42px]">
 +                <div className="flex items-center min-w-0">
 +                  {loadedSkill && (
@@ -3609,7 +3870,14 @@ index b4ecb82..f4cfdba 100644
                    {isStreaming ? (
                      <StopGenerationButton />
                    ) : (
-@@ -424,85 +367,6 @@ export default function PromptInput({
+                     <SendPromptButton
+                       formRef={formRef}
+-                      promptInput={promptInput}
++                      hasContent={hasSendableContent}
+                       isDisabled={isDisabled}
+                     />
+                   )}
+@@ -424,86 +567,7 @@ export default function PromptInput({
    );
  }
  
@@ -3692,10 +3960,24 @@ index b4ecb82..f4cfdba 100644
 -  );
 -}
 -
- function SendPromptButton({ formRef, promptInput, isDisabled }) {
+-function SendPromptButton({ formRef, promptInput, isDisabled }) {
++function SendPromptButton({ formRef, hasContent, isDisabled }) {
    const { t } = useTranslation();
  
-@@ -541,18 +405,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+   return (
+@@ -511,9 +575,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+       <button
+         ref={formRef}
+         type="submit"
+-        disabled={isDisabled || !promptInput.trim().length}
++        disabled={isDisabled || !hasContent}
+         className={`border-none flex justify-center items-center rounded-full w-8 h-8 transition-all ${
+-          promptInput.trim().length && !isDisabled
++          hasContent && !isDisabled
+             ? "cursor-pointer bg-white hover:bg-zinc-200 light:bg-slate-800 light:hover:bg-slate-600"
+             : "cursor-not-allowed bg-zinc-600 light:bg-slate-400"
+         }`}
+@@ -541,18 +605,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
    );
  }
  
@@ -3744,17 +4026,17 @@ index eccbcd0..d426c7d 100644
    return (
      <button
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-index e8332e2..df12219 100644
+index e8332e2..b2cc97d 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-@@ -1,59 +1,49 @@
+@@ -1,59 +1,52 @@
 -import { useState, useEffect } from "react";
 -import { useParams } from "react-router-dom";
-+import { useCallback, useEffect, useState } from "react";
++import { useCallback, useEffect, useId, useRef, useState } from "react";
 +import { Link, useParams } from "react-router-dom";
  import { useTranslation } from "react-i18next";
 -import { isMobile } from "react-device-detect";
-+import { GearSix } from "@phosphor-icons/react";
++import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
  import useUser from "@/hooks/useUser";
 -import { useModal } from "@/hooks/useModal";
 -import LLMSelectorModal from "../PromptInput/LLMSelector/index";
@@ -3816,8 +4098,7 @@ index e8332e2..df12219 100644
  
 -export default function WorkspaceModelPicker({ workspaceSlug = null }) {
 +/**
-+ * 聊天区左上角平铺式模型选择胶囊栏（紧邻侧边栏折叠按钮右侧）。
-+ * 直接展示当前工作区白名单内的可选模型，单次点击即可切换，无需展开二级下拉菜单。
++ * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表。
 + */
 +export default function WorkspaceModelPicker({
 +  workspaceSlug = null,
@@ -3836,12 +4117,16 @@ index e8332e2..df12219 100644
 -  } = useModal();
 -  const [config, setConfig] = useState({ settings: {}, provider: null });
 -  const [refreshKey, setRefreshKey] = useState(0);
++  const panelId = useId();
++  const triggerRef = useRef(null);
++  const panelRef = useRef(null);
 +  const [options, setOptions] = useState(null);
 +  const [choice, setChoice] = useState(() => getModelChoice(slug));
++  const [open, setOpen] = useState(false);
    const [sidebarOpen, setSidebarOpen] = useState(
      () => window.localStorage.getItem("anythingllm_sidebar_toggle") !== "closed"
    );
-@@ -64,92 +54,134 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
+@@ -64,92 +57,207 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
      return () => window.removeEventListener(SIDEBAR_TOGGLE_EVENT, handleToggle);
    }, []);
  
@@ -3903,122 +4188,131 @@ index e8332e2..df12219 100644
 +    return () => window.removeEventListener(MODEL_NOT_ALLOWED_EVENT, onRefused);
 +  }, [slug, load, t]);
 +
++  useEffect(() => {
++    if (disabled) setOpen(false);
++  }, [disabled]);
+ 
+-  // This feature is disabled for multi-user instances where the user is not an admin
+-  if (!!user && user.role !== "admin") return null;
+-  if (!slug || isMobile) return null;
++  useEffect(() => {
++    if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
++  }, [open]);
++
 +  if (!slug || !options?.models?.length) return null;
 +  const models = options.models;
 +  const current =
 +    models.find((m) => sameModel(m, choice)) ??
 +    models.find((m) => m.default) ??
 +    models[0];
- 
--  // This feature is disabled for multi-user instances where the user is not an admin
--  if (!!user && user.role !== "admin") return null;
--  if (!slug || isMobile) return null;
++
++  function close() {
++    setOpen(false);
++    triggerRef.current?.focus();
++  }
++
 +  function pick(model) {
-+    if (disabled) return;
 +    const next = model.default ? null : model;
 +    setModelChoice(slug, next);
 +    setChoice(next);
++    close();
 +  }
 +
-+  const position = `block absolute top-2.5 z-30 max-w-[calc(100%-6.5rem)] transition-all duration-300 left-12 ${
++  const position = `block absolute top-2.5 z-30 max-w-[calc(100vw-6rem)] transition-all duration-300 left-12 ${
 +    sidebarOpen ? "md:left-4" : "md:left-12"
 +  }`;
 +
-+  const single = models.length === 1;
++  const currentBadge = shortProviderLabel(current);
++
++  if (models.length === 1) {
++    return (
++      <div className={position}>
++        <span
++          data-testid="workspace-model-trigger"
++          className="inline-flex items-center gap-x-2 px-3 py-1.5 rounded-xl bg-zinc-800/90 light:bg-slate-100 border border-zinc-700/70 light:border-slate-200/90 text-xs font-medium text-zinc-200 light:text-slate-800 shadow-sm"
++          title={t("chat_window.model.only_model")}
++        >
++          <span
++            aria-hidden="true"
++            className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-sky-500 shrink-0"
++          />
++          <span className="truncate">{current.model}</span>
++          {currentBadge && (
++            <span className="shrink-0 rounded-md bg-white/10 light:bg-white px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-slate-600 light:border light:border-slate-200/80">
++              {currentBadge}
++            </span>
++          )}
++        </span>
++      </div>
++    );
++  }
  
    return (
--    <>
+     <>
 -      {showSelector && (
 -        <div
 -          className="fixed inset-0 z-20"
 -          onClick={() => setShowSelector(false)}
 -        />
 -      )}
-+    <div className={position}>
-       <div
+-      <div
 -        className={`hidden md:block absolute top-2 z-30 transition-all duration-500 ${
 -          sidebarOpen ? "left-3" : "left-11"
 -        }`}
-+        role="group"
-+        aria-label={t("chat_window.model.allowed_models")}
-+        data-testid="workspace-model-pills"
-+        className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-zinc-800/90 light:bg-slate-100/95 border border-zinc-700/80 light:border-slate-200/90 p-1 shadow-sm backdrop-blur-sm"
-       >
--        <button
--          type="button"
+-      >
++      {open && <div className="fixed inset-0 z-20" onClick={() => close()} />}
++      <div className={position}>
+         <button
++          ref={triggerRef}
+           type="button"
 -          onClick={() => setShowSelector(!showSelector)}
 -          className={`group border-none cursor-pointer px-2.5 py-1 flex items-center rounded-full transition-all ${
 -            showSelector
 -              ? "bg-zinc-700 light:bg-slate-200"
 -              : "hover:bg-zinc-700 light:hover:bg-slate-200"
--          }`}
--        >
--          <span
++          disabled={disabled}
++          data-testid="workspace-model-trigger"
++          aria-expanded={open}
++          aria-controls={panelId}
++          aria-label={t("chat_window.model.picker_label", {
++            model: current.model,
++          })}
++          title={disabled ? t("chat_window.model.locked") : undefined}
++          onClick={() => setOpen(!open)}
++          className={`group border cursor-pointer px-3 py-1.5 flex items-center gap-x-2 rounded-xl transition-all disabled:cursor-not-allowed disabled:opacity-50 max-w-full shadow-sm ${
++            open
++              ? "bg-zinc-800 border-zinc-600 light:bg-white light:border-sky-300 light:ring-2 light:ring-sky-500/15"
++              : "bg-zinc-800/90 border-zinc-700/80 hover:bg-zinc-800 light:bg-slate-50/95 light:border-slate-200/90 light:hover:bg-white light:hover:border-slate-300"
+           }`}
+         >
+           <span
 -            className={`text-xs ${
 -              showSelector
 -                ? "text-white light:text-slate-800"
 -                : "text-zinc-500 light:text-slate-500 group-hover:text-white light:group-hover:text-slate-800"
 -            }`}
-+        {models.map((model) => {
-+          const selected = sameModel(model, current);
-+          const badge = shortProviderLabel(model);
-+          return (
-+            <button
-+              key={`${model.provider}/${model.model}`}
-+              type="button"
-+              disabled={disabled || single}
-+              aria-pressed={selected}
-+              data-model-id={model.model}
-+              title={
-+                disabled
-+                  ? t("chat_window.model.locked")
-+                  : single
-+                    ? t("chat_window.model.only_model")
-+                    : `${model.model}${badge ? ` · ${badge}` : ""}`
-+              }
-+              onClick={() => !single && pick(model)}
-+              className={`border-none inline-flex items-center gap-x-1.5 px-2.5 py-1 rounded-lg text-xs transition-all outline-none ${
-+                single ? "cursor-default" : "cursor-pointer"
-+              } disabled:opacity-80 ${
-+                selected
-+                  ? "bg-zinc-700 text-white font-semibold shadow-sm light:bg-white light:text-slate-900 light:ring-1 light:ring-slate-200/90"
-+                  : "bg-transparent text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/50 light:text-slate-600 light:hover:text-slate-900 light:hover:bg-white/70"
-+              }`}
-+            >
-+              <span
-+                aria-hidden="true"
-+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-+                  selected
-+                    ? "bg-emerald-400 light:bg-sky-500"
-+                    : "bg-zinc-600 light:bg-slate-300"
-+                }`}
-+              />
-+              <span className="truncate max-w-[165px]">{model.model}</span>
-+              {badge && (
-+                <span
-+                  className={`hidden sm:inline-block shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none ${
-+                    selected
-+                      ? "bg-white/15 text-zinc-200 light:bg-sky-50 light:text-sky-700"
-+                      : "bg-white/5 text-zinc-400 light:bg-slate-200/70 light:text-slate-500"
-+                  }`}
-+                >
-+                  {badge}
-+                </span>
-+              )}
-+            </button>
-+          );
-+        })}
-+        {user?.role === "admin" && (
-+          <Link
-+            to={paths.workspace.settings.chatSettings(slug)}
-+            title={t("chat_window.model.manage")}
-+            aria-label={t("chat_window.model.manage")}
-+            className="ml-0.5 inline-flex items-center justify-center w-6 h-6 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-700/60 light:text-slate-500 light:hover:text-slate-900 light:hover:bg-white/80"
-           >
+-          >
 -            {modelName || t("chat_window.select_model")}
--          </span>
--        </button>
--
++            aria-hidden="true"
++            className="w-1.5 h-1.5 rounded-full bg-emerald-400 light:bg-sky-500 shrink-0"
++          />
++          <span className="text-xs font-semibold text-white light:text-slate-800 truncate">
++            {current.model}
+           </span>
++          {currentBadge && (
++            <span className="hidden sm:inline-block shrink-0 rounded-md bg-white/10 light:bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 light:text-sky-700">
++              {currentBadge}
++            </span>
++          )}
++          <CaretDown
++            size={11}
++            weight="bold"
++            className={`shrink-0 text-zinc-400 light:text-slate-500 transition-transform duration-150 ${
++              open ? "rotate-180" : ""
++            }`}
++          />
+         </button>
+ 
 -        {showSelector && (
 -          <div className="absolute left-0 top-full mt-1 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-300 rounded-xl shadow-lg w-[620px] overflow-hidden">
 -            <LLMSelectorModal
@@ -4026,9 +4320,66 @@ index e8332e2..df12219 100644
 -              workspaceSlug={slug}
 -              initialProvider={config.provider?.value}
 -            />
--          </div>
-+            <GearSix size={13} />
-+          </Link>
++        {open && (
++          <div
++            id={panelId}
++            ref={panelRef}
++            role="group"
++            data-testid="workspace-model-menu"
++            aria-label={t("chat_window.model.allowed_models")}
++            onKeyDown={(e) => e.key === "Escape" && close()}
++            className="absolute left-0 top-full mt-1.5 min-w-[272px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
++          >
++            <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-400 light:text-slate-400 uppercase tracking-wider">
++              {t("chat_window.model.allowed_models")}
++            </p>
++            {models.map((model) => {
++              const selected = sameModel(model, current);
++              const badge = shortProviderLabel(model);
++              return (
++                <button
++                  key={`${model.provider}/${model.model}`}
++                  type="button"
++                  data-model-id={model.model}
++                  aria-pressed={selected}
++                  onClick={() => pick(model)}
++                  className={`w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-none cursor-pointer transition-colors outline-none ${
++                    selected
++                      ? "bg-zinc-700/70 light:bg-sky-50/70"
++                      : "bg-transparent hover:bg-zinc-700/50 light:hover:bg-slate-50"
++                  }`}
++                >
++                  <span className="flex flex-col min-w-0">
++                    <span className="text-xs font-semibold text-white light:text-slate-900 truncate">
++                      {model.model}
++                    </span>
++                    <span className="text-[11px] text-zinc-400 light:text-slate-500">
++                      {badge}
++                      {model.default
++                        ? ` · ${t("chat_window.model.default")}`
++                        : ""}
++                    </span>
++                  </span>
++                  {selected && (
++                    <Check
++                      size={14}
++                      weight="bold"
++                      className="text-emerald-400 light:text-sky-600 shrink-0"
++                    />
++                  )}
++                </button>
++              );
++            })}
++            {user?.role === "admin" && (
++              <Link
++                to={paths.workspace.settings.chatSettings(slug)}
++                className="mt-1 flex items-center gap-x-2 border-t border-zinc-700 light:border-slate-100 px-3 py-2 text-xs text-zinc-400 light:text-slate-500 hover:text-white light:hover:text-slate-900"
++              >
++                <GearSix size={14} />
++                {t("chat_window.model.manage")}
++              </Link>
++            )}
+           </div>
          )}
        </div>
 -
@@ -4042,8 +4393,7 @@ index e8332e2..df12219 100644
 -        settings={config.settings}
 -        llmProvider={config.provider}
 -      />
--    </>
-+    </div>
+     </>
    );
  }
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/index.jsx

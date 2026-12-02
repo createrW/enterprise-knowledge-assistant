@@ -28,8 +28,7 @@ async function loginAndSaveState(browser, baseURL, username, password, statePath
     const data = JSON.parse(bodyText);
     expect(data?.valid && data?.token, `无效登录响应: ${bodyText}`).toBeTruthy();
 
-    await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.evaluate(
+    await context.addInitScript(
       ({ user, token }) => {
         window.localStorage.setItem("anythingllm_user", JSON.stringify(user));
         window.localStorage.setItem("anythingllm_authToken", token);
@@ -43,6 +42,7 @@ async function loginAndSaveState(browser, baseURL, username, password, statePath
     );
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.locator("body")).not.toContainText("Login to your account");
+    await expect(page.locator("body")).not.toContainText("请输入用户名");
     await context.storageState({ path: statePath, indexedDB: true });
   } finally {
     await context.close();

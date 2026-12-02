@@ -8,11 +8,24 @@
       { "provider": "generic-openai", "model": "ckb-alpha" }
     ]
   },
+  "showcase": {
+    "rd": [
+      { "provider": "generic-openai", "model": "deepseek-v4.1.flash" },
+      { "provider": "anthropic", "model": "claude-sonnet-4-6" },
+      { "provider": "anthropic", "model": "claude-opus-4-6" },
+      { "provider": "anthropic", "model": "claude-haiku-4-5" }
+    ],
+    "finance": [
+      { "provider": "generic-openai", "model": "deepseek-v4.1.flash" },
+      { "provider": "anthropic", "model": "claude-haiku-4-5" }
+    ]
+  },
   "corpus": {
     "candidates": [
-      { "provider": "generic-openai", "modelEnv": "SELF_HOSTED_MODEL", "defaultModel": "ckb-alpha" },
+      { "provider": "generic-openai", "modelEnv": "SELF_HOSTED_MODEL", "defaultModel": "deepseek-v4.1.flash" },
       { "provider": "anthropic", "model": "claude-sonnet-4-6" },
-      { "provider": "anthropic", "model": "claude-opus-4-6" }
+      { "provider": "anthropic", "model": "claude-opus-4-6" },
+      { "provider": "anthropic", "model": "claude-haiku-4-5" }
     ]
   }
 }

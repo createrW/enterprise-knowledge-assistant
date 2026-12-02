@@ -75,7 +75,7 @@ services:
       ckb.stack: ${CKB_STACK:-dev}
     environment:
       MOCK_INSTANCE: alpha
-      MOCK_MODELS: ckb-alpha
+      MOCK_MODELS: deepseek-v4.1.flash,ckb-alpha
       MOCK_EMBED_MODEL: ckb-embed
       MOCK_STYLE: ${CKB_MOCK_STYLE:-structured}
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}

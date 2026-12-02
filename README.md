@@ -19,14 +19,14 @@ English · [简体中文](README_CN.md)
 
 > Open [`docs/validation/ui/en/demo-player.html`](docs/validation/ui/en/demo-player.html) locally for the interactive tabbed player with speed controls (`0.75×` / `1.0×` / `1.25×`).
 
-**1. R&D Engineer (`alice`) — Top-Bar Model Pills, Plain-Text Q&A & Auto-Loaded Skills**
+**1. R&D Engineer (`alice`) — Four-Model Dropdown (`deepseek-v4.1.flash` + Claude 4.5/4.6) & `skills/xxxx` Chips**
 
 <video src="docs/validation/ui/en/demo-user-rd.mp4" poster="docs/validation/ui/en/en-sources-pages.png" controls playsinline preload="metadata" width="100%">
   <a href="docs/validation/ui/en/demo-user-rd.mp4">Watch Role 1 MP4: R&amp;D Engineer Walkthrough</a>
 </video>
 
 <details>
-<summary><b>2. Finance Analyst (<code>bob</code>) — Department Knowledge &amp; Pre-Retrieval Isolation (MP4)</b></summary>
+<summary><b>2. Finance Analyst (<code>bob</code>) — Self-Hosted <code>deepseek-v4.1.flash</code>, <code>claude-haiku-4-5</code> &amp; Pre-Retrieval Isolation (MP4)</b></summary>
 <br/>
 <video src="docs/validation/ui/en/demo-role-finance.mp4" poster="docs/validation/ui/en/en-cross-dept.png" controls playsinline preload="metadata" width="100%">
   <a href="docs/validation/ui/en/demo-role-finance.mp4">Watch Role 2 MP4: Finance Analyst &amp; Cross-Department Isolation</a>
@@ -144,10 +144,10 @@ The core idea fits in one sentence: **a department is a workspace**. Retrieval, 
 
 ## UI
 
-| Top-bar model pills | Skill-driven structured Q&A |
+| Single-button 4-model dropdown | Interactive `skills/xxxx` chips & structured Q&A |
 |:---:|:---:|
-| ![Top-left horizontal model pills for Self-Hosted, Claude Sonnet 4.6, Claude Opus 4.6, and LiteLLM][shot-picker] | ![Structured Markdown answer with bottom-left skills loaded badge][shot-sources] |
-| Flat, one-click model pills in the top-left bar (`Self-Hosted`, `Claude Sonnet 4.6`, `Claude Opus 4.6`, `LiteLLM`) | Plain-text prompts automatically load matching workspace skills (`skills: oncall-runbook loaded`) and stream structured Markdown |
+| ![Single-button model dropdown listing deepseek-v4.1.flash, claude-sonnet-4-6, claude-opus-4-6, and claude-haiku-4-5][shot-picker] | ![Structured Markdown answer with inline skills/oncall-runbook chip and loaded status][shot-sources] |
+| Compact top-left selector listing `deepseek-v4.1.flash` (`Self-Hosted`), `claude-sonnet-4-6`, `claude-opus-4-6`, and `claude-haiku-4-5` | Typing `skills/xxxx` converts into an inline skill chip and streams structured Markdown with bottom-left `skills: xxxx loaded` confirmation |
 
 | Pre-retrieval cross-department isolation | Model observability (TTFT p50 / p95 / p99) |
 |:---:|:---:|

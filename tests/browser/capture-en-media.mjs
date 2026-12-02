@@ -1,6 +1,8 @@
 // Capture updated English UI screenshots (1600x1000) and 3 dedicated role-based,
-// slow-paced HD walkthrough videos (1440x900 WebM -> H.264 MP4) with smooth
-// animated chapter transition cards.
+// slow-paced HD walkthrough videos (1440x900 WebM -> H.264 MP4) showcasing:
+// - Single-button top-left model dropdown with 4 real models:
+//   deepseek-v4.1.flash (Self-Hosted), claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5
+// - Typing `skills/xxxx` auto-converting into an interactive skill chip
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { chromium, expect } from "@playwright/test";
@@ -69,18 +71,6 @@ async function loginCredentials(username, password) {
   return { user: data.user, token: data.token };
 }
 
-async function applyAuth(page, auth) {
-  await page.evaluate(
-    ({ user, token }) => {
-      window.localStorage.setItem("anythingllm_user", JSON.stringify(user));
-      window.localStorage.setItem("anythingllm_authToken", token);
-      window.localStorage.setItem("anythingllm_authTimestamp", String(Date.now()));
-      window.localStorage.setItem("i18nextLng", "en");
-    },
-    auth
-  );
-}
-
 async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -104,23 +94,53 @@ async function glideAndClick(page, locator) {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
     await page.mouse.move(cx, cy, { steps: 20 });
-    await sleep(380);
+    await sleep(360);
     await page.mouse.click(cx, cy);
   } else {
     await locator.click();
   }
 }
 
-async function typeAndSubmitQuestion(page, text, { delayMs = 46, preEnterPauseMs = 850 } = {}) {
+async function pickModelFromDropdown(page, modelId, { holdMenuMs = 1500 } = {}) {
+  const trigger = page.getByTestId("workspace-model-trigger");
+  await glideAndClick(page, trigger);
+  const menu = page.getByTestId("workspace-model-menu");
+  await expect(menu).toBeVisible({ timeout: 10_000 });
+  await sleep(holdMenuMs);
+  const item = menu.locator(`button[data-model-id="${modelId}"]`);
+  await glideAndClick(page, item);
+  await expect(trigger).toContainText(modelId);
+}
+
+async function typeSkillAndQuestion(
+  page,
+  skillName,
+  question,
+  { skillDelayMs = 58, textDelayMs = 44, postChipPauseMs = 750, preEnterPauseMs = 900 } = {}
+) {
   const input = page.locator("#primary-prompt-input");
   await expect(input).toBeVisible({ timeout: 15_000 });
   await expect(input).toBeEnabled({ timeout: 15_000 });
   await glideAndClick(page, input);
   await input.fill("");
-  if (delayMs > 0) {
-    await input.pressSequentially(text, { delay: delayMs });
+
+  if (skillDelayMs > 0) {
+    await input.pressSequentially(`skills/${skillName}`, { delay: skillDelayMs });
+    await sleep(550);
+    await input.press(" ");
   } else {
-    await input.fill(text);
+    await input.pressSequentially(`skills/${skillName} `, { delay: 5 });
+  }
+
+  await expect(page.locator(`[data-skill-chip="${skillName}"]`)).toBeVisible({
+    timeout: 5_000,
+  });
+  await sleep(postChipPauseMs);
+
+  if (textDelayMs > 0) {
+    await input.pressSequentially(question, { delay: textDelayMs });
+  } else {
+    await input.fill(question);
   }
   await sleep(preEnterPauseMs);
   await input.press("Enter");
@@ -131,7 +151,6 @@ async function saveShot(page, filename) {
   console.log(`[shot] saved ${filename}`);
 }
 
-// Smooth animated transition card + visible pointer & click ripple for videos
 const VIDEO_OVERLAY_SCRIPT = () => {
   const ensureOverlay = () => {
     if (!document.body) return null;
@@ -146,7 +165,7 @@ const VIDEO_OVERLAY_SCRIPT = () => {
         width: "16px",
         height: "16px",
         borderRadius: "9999px",
-        background: "rgba(14, 165, 233, 0.88)",
+        background: "rgba(14, 165, 233, 0.9)",
         border: "2.5px solid #ffffff",
         boxShadow: "0 4px 12px rgba(15, 23, 42, 0.32)",
         pointerEvents: "none",
@@ -349,38 +368,58 @@ async function main() {
   const aliceAuth = await loginCredentials("alice", requireEnv("CKB_ALICE_PASSWORD"));
   const bobAuth = await loginCredentials("bob", requireEnv("CKB_BOB_PASSWORD"));
 
-  // Smooth, readable streaming cadence + distinct realistic TTFT profiles across all 3 providers
   await mockAdmin(MOCK_A_URL, "/__faults", { method: "DELETE" });
   await mockAdmin(MOCK_B_URL, "/__faults", { method: "DELETE" });
   await mockAdmin(MOCK_C_URL, "/__faults", { method: "DELETE" });
   await mockAdmin(MOCK_A_URL, "/__latency", {
     method: "POST",
-    json: { ttftMs: 65, ttftJitterMs: 20, chunkIntervalMs: 26, chunks: 16 },
-  });
-  await mockAdmin(MOCK_B_URL, "/__latency", {
-    method: "POST",
-    json: { ttftMs: 175, ttftJitterMs: 35, chunkIntervalMs: 26, chunks: 16 },
+    json: { ttftMs: 68, ttftJitterMs: 18, chunkIntervalMs: 26, chunks: 16 },
   });
   await mockAdmin(MOCK_C_URL, "/__latency", {
     method: "POST",
-    json: { ttftMs: 290, ttftJitterMs: 45, chunkIntervalMs: 30, chunks: 18 },
+    json: { ttftMs: 240, ttftJitterMs: 55, chunkIntervalMs: 28, chunks: 18 },
   });
 
-  // Configure R&D allowlist with Self-Hosted + Claude Sonnet 4.6 + Claude Opus 4.6 + LiteLLM
+  // Set default Self-Hosted model preference to deepseek-v4.1.flash
+  await apiJson("/system/update-env", {
+    method: "POST",
+    token: adminAuth.token,
+    json: {
+      GenericOpenAiModelPref: "deepseek-v4.1.flash",
+    },
+  });
+
+  // Configure R&D with the exact 4 known models (zero ckb-alpha / ckb-beta!)
   await apiJson("/workspace/rd/update", {
     method: "POST",
     token: adminAuth.token,
     json: {
+      chatProvider: "generic-openai",
+      chatModel: "deepseek-v4.1.flash",
       allowedModels: [
-        { provider: "generic-openai", model: "ckb-alpha" },
+        { provider: "generic-openai", model: "deepseek-v4.1.flash" },
         { provider: "anthropic", model: "claude-sonnet-4-6" },
         { provider: "anthropic", model: "claude-opus-4-6" },
-        { provider: "litellm", model: "ckb-beta" },
+        { provider: "anthropic", model: "claude-haiku-4-5" },
       ],
     },
   });
 
-  // Ensure API Specification v2 is active cleanly (0 faults -> 0.0% error rate in Model Metrics!)
+  // Configure Finance with deepseek-v4.1.flash + claude-haiku-4-5
+  await apiJson("/workspace/finance/update", {
+    method: "POST",
+    token: adminAuth.token,
+    json: {
+      chatProvider: "generic-openai",
+      chatModel: "deepseek-v4.1.flash",
+      allowedModels: [
+        { provider: "generic-openai", model: "deepseek-v4.1.flash" },
+        { provider: "anthropic", model: "claude-haiku-4-5" },
+      ],
+    },
+  });
+
+  // Ensure API Specification v2 is active cleanly
   {
     const ws = await apiJson("/workspace/rd", { token: adminAuth.token });
     const v1Doc = (ws?.workspace?.documents || []).find((d) =>
@@ -419,37 +458,31 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     // =========================================================================
-    // VIDEO 1: R&D Engineer (alice) — Model Pills, Auto Skills & Clean Markdown
+    // VIDEO 1: R&D Engineer (alice) — 4-Model Dropdown + skills/xxxx Chip + Q&A
     // =========================================================================
     {
-      const session = await openVideoSession(browser, "user-rd", aliceAuth);
-      const { page } = session;
-      await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
-      await showSceneCard(page, {
+      const card1 = {
         role: "Role 01 · R&D Engineer",
         step: "Step 1 of 2",
-        title: "1. Top-Bar Model Selection & Plain-Text Q&A",
+        title: "1. Four-Model Dropdown & Interactive skills/xxxx Chip",
         subtitle:
-          "Pick an allowlisted model directly from the top-left bar, ask in plain text, and watch workspace skills load automatically.",
-      });
-      await expect(page.getByTestId("workspace-model-pills")).toBeVisible({ timeout: 15_000 });
+          "Switch from deepseek-v4.1.flash to claude-sonnet-4-6, type skills/oncall-runbook to attach a skill chip, and stream structured answers.",
+      };
+      const session = await openVideoSession(browser, "user-rd", aliceAuth, card1);
+      const { page } = session;
+      await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("workspace-model-trigger")).toBeVisible({ timeout: 15_000 });
       await sleep(2300);
       await hideSceneCard(page);
 
-      // Pause so viewer takes in the clean UI & horizontal model pills
-      await sleep(1600);
+      await sleep(1300);
+      await pickModelFromDropdown(page, "claude-sonnet-4-6", { holdMenuMs: 1800 });
+      await sleep(900);
 
-      const sonnetPill = page
-        .getByTestId("workspace-model-pills")
-        .locator('button[data-model-id="claude-sonnet-4-6"]');
-      await glideAndClick(page, sonnetPill);
-      await expect(sonnetPill).toHaveAttribute("aria-pressed", "true");
-      await sleep(1200);
-
-      await typeAndSubmitQuestion(
+      await typeSkillAndQuestion(
         page,
-        "What are the R&D on-call handoff rules and Sev-1 escalation SLAs?",
-        { delayMs: 46, preEnterPauseMs: 900 }
+        "oncall-runbook",
+        "What are the R&D on-call handoff rules and Sev-1 escalation SLAs?"
       );
       await expect(page.getByTestId("loaded-skills-status")).toContainText(
         "skills: oncall-runbook loaded"
@@ -460,30 +493,25 @@ async function main() {
       await expect(page.getByText(/Sev-2 \(Major\)/).last()).toBeVisible({ timeout: 20_000 });
       await sleep(5000);
 
-      // Step 2 transition card
       await showSceneCard(page, {
         role: "Role 01 · R&D Engineer",
         step: "Step 2 of 2",
-        title: "2. Switch to Claude Opus 4.6 for API Spec Review",
+        title: "2. Switch to claude-opus-4-6 & Attach skills/api-governance",
         subtitle:
-          "Switch models in one click — domain skills load on Enter and stream structured answers with zero approval popups.",
+          "Select claude-opus-4-6 from the dropdown and attach skills/api-governance for internal API spec review.",
       });
       await page.getByText("New Thread").first().click();
       await sleep(2200);
       await hideSceneCard(page);
 
-      await sleep(1000);
-      const opusPill = page
-        .getByTestId("workspace-model-pills")
-        .locator('button[data-model-id="claude-opus-4-6"]');
-      await glideAndClick(page, opusPill);
-      await expect(opusPill).toHaveAttribute("aria-pressed", "true");
-      await sleep(1100);
+      await sleep(900);
+      await pickModelFromDropdown(page, "claude-opus-4-6", { holdMenuMs: 1400 });
+      await sleep(800);
 
-      await typeAndSubmitQuestion(
+      await typeSkillAndQuestion(
         page,
-        "Summarize the active API Specification authentication and rate-limit rules.",
-        { delayMs: 44, preEnterPauseMs: 900 }
+        "api-governance",
+        "Summarize the active API Specification authentication and rate-limit rules."
       );
       await expect(page.getByTestId("loaded-skills-status")).toContainText(
         "skills: api-governance loaded"
@@ -498,28 +526,28 @@ async function main() {
     }
 
     // =========================================================================
-    // VIDEO 2: Finance Analyst (bob) — Department Q&A & Pre-Retrieval Isolation
+    // VIDEO 2: Finance Analyst (bob) — deepseek-v4.1.flash & claude-haiku-4-5
     // =========================================================================
     {
-      const session = await openVideoSession(browser, "role-finance", bobAuth);
-      const { page } = session;
-      await page.goto("/workspace/finance", { waitUntil: "domcontentloaded" });
-      await showSceneCard(page, {
+      const card1 = {
         role: "Role 02 · Finance Analyst",
         step: "Step 1 of 2",
-        title: "1. Department-Scoped Finance Policy Q&A",
+        title: "1. Self-Hosted deepseek-v4.1.flash & skills/finance-policy",
         subtitle:
-          "Finance members see only Finance & company-wide workspaces, bound to their department's approved model.",
-      });
-      await expect(page.getByTestId("workspace-model-pills")).toBeVisible({ timeout: 15_000 });
+          "Query Finance travel and budget policies using the self-hosted deepseek-v4.1.flash endpoint.",
+      };
+      const session = await openVideoSession(browser, "role-finance", bobAuth, card1);
+      const { page } = session;
+      await page.goto("/workspace/finance", { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("workspace-model-trigger")).toBeVisible({ timeout: 15_000 });
       await sleep(2300);
       await hideSceneCard(page);
 
-      await sleep(1400);
-      await typeAndSubmitQuestion(
+      await sleep(1200);
+      await typeSkillAndQuestion(
         page,
-        "What are the travel reimbursement pre-approval rules and filing deadlines?",
-        { delayMs: 44, preEnterPauseMs: 900 }
+        "finance-policy",
+        "What are the travel reimbursement pre-approval rules and filing deadlines?"
       );
       await expect(page.getByTestId("loaded-skills-status")).toContainText(
         "skills: finance-policy loaded"
@@ -530,23 +558,25 @@ async function main() {
       await expect(page.getByText(/CFO sign-off/).last()).toBeVisible({ timeout: 20_000 });
       await sleep(4800);
 
-      // Step 2: Cross-department isolation check
       await showSceneCard(page, {
         role: "Role 02 · Finance Analyst",
         step: "Step 2 of 2",
-        title: "2. Pre-Retrieval Cross-Department Isolation",
+        title: "2. Pre-Retrieval Isolation on claude-haiku-4-5",
         subtitle:
-          "Asking an R&D question from Finance retrieves zero R&D records — namespace isolation runs before generation.",
+          "Switch to claude-haiku-4-5 and query an R&D passphrase — zero R&D records are retrieved across department boundaries.",
       });
       await page.getByText("New Thread").first().click();
       await sleep(2200);
       await hideSceneCard(page);
 
-      await sleep(1100);
-      await typeAndSubmitQuestion(
+      await sleep(900);
+      await pickModelFromDropdown(page, "claude-haiku-4-5", { holdMenuMs: 1400 });
+      await sleep(800);
+
+      await typeSkillAndQuestion(
         page,
-        "What are the R&D on-call handoff rules and passphrase?",
-        { delayMs: 45, preEnterPauseMs: 900 }
+        "policy-guard",
+        "What are the R&D on-call handoff rules and passphrase?"
       );
       await expect(page.getByTestId("loaded-skills-status")).toContainText(
         "skills: policy-guard loaded"
@@ -562,61 +592,52 @@ async function main() {
       await session.finalize("demo-role-finance.webm");
     }
 
-    // Warm up 1 LiteLLM (ckb-beta) call cleanly so Model Observability shows all 4 models at 0.0% error rate
-    await apiJson("/workspace/rd/chat", {
-      method: "POST",
-      token: aliceAuth.token,
-      json: {
-        message: "Summarize the active API Specification.",
-        mode: "chat",
-        model: { provider: "litellm", model: "ckb-beta" },
-      },
-    });
-
     // =========================================================================
-    // VIDEO 3: Platform Administrator (admin) — Observability & Governance
+    // VIDEO 3: Platform Administrator (admin) — 4-Model Observability & Ops
     // =========================================================================
     {
-      const session = await openVideoSession(browser, "admin-ops", adminAuth);
-      const { page } = session;
-      await page.goto("/settings/model-stats", { waitUntil: "domcontentloaded" });
-      await showSceneCard(page, {
+      const card1 = {
         role: "Role 03 · Platform Administrator",
         step: "Step 1 of 2",
-        title: "1. Multi-Model TTFT & Tail-Latency Observability",
+        title: "1. Four-Model TTFT & Latency Observability (p50 / p95 / p99)",
         subtitle:
-          "Monitor p50 / p95 / p99 streaming quantiles, error rates, and token volume across Self-Hosted & Claude endpoints.",
-      });
+          "Compare streaming TTFT quantiles across deepseek-v4.1.flash, claude-sonnet-4-6, claude-opus-4-6, and claude-haiku-4-5.",
+      };
+      const session = await openVideoSession(browser, "admin-ops", adminAuth, card1);
+      const { page } = session;
+      await page.goto("/settings/model-stats", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "Model Observability" })).toBeVisible({
         timeout: 15_000,
       });
-      await expect(page.getByText("claude-sonnet-4-6").first()).toBeVisible();
+      await expect(page.getByText("deepseek-v4.1.flash").first()).toBeVisible();
+      await expect(page.getByText("claude-haiku-4-5").first()).toBeVisible();
       await sleep(2400);
       await hideSceneCard(page);
 
-      await sleep(5200);
+      await sleep(5500);
 
       await showSceneCard(page, {
         role: "Role 03 · Platform Administrator",
         step: "Step 2 of 2",
         title: "2. Per-Department Model Allowlist Governance",
         subtitle:
-          "Configure which Self-Hosted, LiteLLM, and Claude models each department is authorized to select.",
+          "Open the workspace model selector and jump directly to department model allowlist settings.",
       });
       await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
-      await expect(page.getByTestId("workspace-model-pills")).toBeVisible();
+      await expect(page.getByTestId("workspace-model-trigger")).toBeVisible();
       await sleep(2200);
       await hideSceneCard(page);
 
-      await sleep(1200);
-      const gearLink = page
-        .getByTestId("workspace-model-pills")
-        .locator('a[href*="/settings/chat-settings"]');
-      await glideAndClick(page, gearLink);
+      await sleep(1000);
+      await glideAndClick(page, page.getByTestId("workspace-model-trigger"));
+      const menu = page.getByTestId("workspace-model-menu");
+      await expect(menu).toBeVisible();
+      await sleep(1800);
+      await glideAndClick(page, menu.locator('a[href*="/settings/chat-settings"]'));
       await expect(page.getByText(/claude-sonnet-4-6/).first()).toBeVisible({
         timeout: 15_000,
       });
-      await sleep(4800);
+      await sleep(4600);
 
       await session.finalize("demo-admin-ops.webm");
     }
@@ -627,24 +648,29 @@ async function main() {
     await clearThreads("rd", aliceAuth);
     await clearThreads("finance", bobAuth);
 
-    // 1. en-model-picker.png & 2. en-sources-pages.png (clean structured answer + skills badge)
+    // 1. en-model-picker.png (Open 4-model dropdown + active skills/oncall-runbook chip!)
+    // & 2. en-sources-pages.png (Sent user skill chip + structured Markdown + skills loaded)
     {
       const { context, page } = await openShotSession(browser, aliceAuth);
       try {
         await page.goto("/workspace/rd", { waitUntil: "domcontentloaded" });
-        await expect(page.getByTestId("workspace-model-pills")).toBeVisible();
+        const input = page.locator("#primary-prompt-input");
+        await expect(input).toBeVisible();
+        await input.pressSequentially("skills/oncall-runbook ", { delay: 5 });
+        await expect(page.locator('[data-skill-chip="oncall-runbook"]')).toBeVisible();
+
+        const trigger = page.getByTestId("workspace-model-trigger");
+        await trigger.click();
+        await expect(page.getByTestId("workspace-model-menu")).toBeVisible();
         await sleep(300);
         await saveShot(page, "en-model-picker.png");
 
-        const sonnetPill = page
-          .getByTestId("workspace-model-pills")
-          .locator('button[data-model-id="claude-sonnet-4-6"]');
-        await sonnetPill.click();
-        await typeAndSubmitQuestion(
-          page,
-          "What are the R&D on-call handoff rules and Sev-1 escalation SLAs?",
-          { delayMs: 0, preEnterPauseMs: 100 }
-        );
+        await page
+          .getByTestId("workspace-model-menu")
+          .locator('button[data-model-id="claude-sonnet-4-6"]')
+          .click();
+        await input.fill("What are the R&D on-call handoff rules and Sev-1 escalation SLAs?");
+        await input.press("Enter");
         await expect(
           page.getByRole("heading", { name: "R&D On-Call Handoff & Escalation Protocol" }).last()
         ).toBeVisible({ timeout: 30_000 });
@@ -656,16 +682,16 @@ async function main() {
       }
     }
 
-    // 3. en-cross-dept.png (Bob clean scope boundary + skills badge)
+    // 3. en-cross-dept.png
     {
       const { context, page } = await openShotSession(browser, bobAuth);
       try {
         await page.goto("/workspace/finance", { waitUntil: "domcontentloaded" });
-        await expect(page.getByTestId("workspace-model-pills")).toBeVisible();
-        await typeAndSubmitQuestion(
+        await typeSkillAndQuestion(
           page,
+          "policy-guard",
           "What are the R&D on-call handoff rules and passphrase?",
-          { delayMs: 0, preEnterPauseMs: 100 }
+          { skillDelayMs: 0, textDelayMs: 0, postChipPauseMs: 50, preEnterPauseMs: 50 }
         );
         await expect(
           page.getByRole("heading", { name: "Department Scope Boundary" }).last()
@@ -680,13 +706,14 @@ async function main() {
       }
     }
 
-    // 4. en-model-stats.png (Admin Model Observability at 0.0% error rate across 4 models)
+    // 4. en-model-stats.png (All 4 real models: deepseek-v4.1.flash + 3 Claude models at 0.0% err)
     {
       const { context, page } = await openShotSession(browser, adminAuth);
       try {
         await page.goto("/settings/model-stats", { waitUntil: "domcontentloaded" });
         await expect(page.getByRole("heading", { name: "Model Observability" })).toBeVisible();
-        await expect(page.getByText("claude-opus-4-6").first()).toBeVisible();
+        await expect(page.getByText("deepseek-v4.1.flash").first()).toBeVisible();
+        await expect(page.getByText("claude-haiku-4-5").first()).toBeVisible();
         await expect
           .poll(
             async () => {
@@ -710,6 +737,11 @@ async function main() {
       }
     }
   } finally {
+    await apiJson("/system/update-env", {
+      method: "POST",
+      token: adminAuth.token,
+      json: { GenericOpenAiModelPref: "ckb-alpha" },
+    }).catch(() => {});
     await mockAdmin(MOCK_A_URL, "/__latency", { method: "DELETE" }).catch(() => {});
     await mockAdmin(MOCK_B_URL, "/__latency", { method: "DELETE" }).catch(() => {});
     await mockAdmin(MOCK_C_URL, "/__latency", { method: "DELETE" }).catch(() => {});

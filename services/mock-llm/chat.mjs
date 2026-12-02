@@ -281,7 +281,8 @@ function buildStructuredAnswer(question, messages, isZh) {
 export function decideReply(body = {}, config = {}) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const userIdx = lastUserIndex(messages);
-  const question = userIdx >= 0 ? textOf(messages[userIdx].content).trim() : "";
+  const rawQuestion = userIdx >= 0 ? textOf(messages[userIdx].content).trim() : "";
+  const question = rawQuestion.replace(/^(?:\s*skills\/[a-zA-Z0-9._-]+\s+)+/i, "").trim();
   const isZh = !question || /[\u4e00-\u9fff]/.test(question);
   const structured = config.style === "structured";
   const idTag = `mock:${config.instance || "llm"}/${body.model || "unknown"}`;
