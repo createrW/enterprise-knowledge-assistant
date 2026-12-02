@@ -435,12 +435,19 @@ async function ensureMcpServer(token) {
   });
 }
 
-async function ensureToolCredentials() {
-  for (const member of MEMBERS) {
+async function ensureToolCredentials(list = MEMBERS) {
+  const fallbackTokens = {
+    carol: "tkt-carol-demo",
+    dave: "tkt-dave-demo",
+  };
+  for (const member of list) {
+    if (!member.password) continue;
+    const envName = `CKB_MCP_TOKEN_${member.username.toUpperCase()}`;
+    const credential = process.env[envName] || fallbackTokens[member.username] || requireEnv(envName);
     const token = await login(member.username, member.password);
     await call("PUT", `/mcp-credentials/${MCP_SERVER}`, {
       token,
-      json: { credential: requireEnv(`CKB_MCP_TOKEN_${member.username.toUpperCase()}`) },
+      json: { credential },
     });
   }
 }
@@ -519,14 +526,16 @@ async function main() {
   if (options.corpus) {
     const userIds = await ensureUsers(token, CORPUS_USERS);
     console.log(`语料用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
+    console.log(`MCP 服务 ${MCP_SERVER}：${await ensureMcpServer(token)}`);
     const defs = CORPUS_WORKSPACES_BY_LANG[options.lang] || CORPUS_WORKSPACES_BY_LANG.zh;
     const workspaceIds = await ensureWorkspaces(token, userIds, {
       lang: options.lang,
       defs,
       candidatesFn: () => MODEL_CONFIG.corpus?.candidates || [],
       membersFn: (slug) => (defs.find((d) => d.slug === slug)?.members || []).map((u) => userIds[u]),
-      mcpFn: () => [],
+      mcpFn: () => [MCP_SERVER],
     });
+    await ensureToolCredentials(CORPUS_USERS);
     console.log(`语料工作区（${options.corpus}）：${defs.map((d) => `${d.name}(${d.slug}, id=${workspaceIds[d.slug]})`).join("，")}`);
     for (const line of await ensureDocuments(token, path.join(HERE, "corpus", options.corpus))) {
       console.log(`语料文档 ${line}`);
@@ -537,13 +546,14 @@ async function main() {
   }
 
   const depts = DEPARTMENTS_BY_LANG[options.lang] || DEPARTMENTS_BY_LANG.zh;
+  const activeModelMap = options.lang === "en" ? SHOWCASE_MODELS : ALLOWED_MODELS;
   const userIds = await ensureUsers(token);
   console.log(`用户：${Object.keys(userIds).join(", ")}（另有管理员 ${ADMIN.username}）`);
   console.log(`MCP 服务 ${MCP_SERVER}：${await ensureMcpServer(token)}`);
   const workspaceIds = await ensureWorkspaces(token, userIds, { lang: options.lang, defs: depts });
   console.log(`工作区：${depts.map((d) => `${d.name}(${d.slug}, id=${workspaceIds[d.slug]})`).join("，")}`);
   console.log(
-    `模型白名单：${depts.map((d) => `${d.name} ${ALLOWED_MODELS[d.slug].map((m) => m.model).join("/")}`).join("，")}；` +
+    `模型白名单：${depts.map((d) => `${d.name} ${(activeModelMap[d.slug] || []).map((m) => m.model || m.defaultModel).join("/")}`).join("，")}；` +
       `MCP 授权：${MCP_DEPARTMENTS.map((slug) => depts.find((d) => d.slug === slug).name).join("、")} → ${MCP_SERVER}`
   );
   await ensureToolCredentials();

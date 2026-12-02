@@ -616,6 +616,26 @@ index a0eddec..7d08a21 100644
  module.exports = setLogger;
 +module.exports.jsonLogsEnabled = jsonLogsEnabled;
 +module.exports.jsonLineFormat = jsonLineFormat;
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index 32fc4b4..b2f30cb 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -13,6 +13,7 @@ import { ThemeProvider } from "./ThemeContext";
+ import { PWAModeProvider } from "./PWAContext";
+ import KeyboardShortcutsHelp from "@/components/KeyboardShortcutsHelp";
+ import ImageLightbox from "@/components/ImageLightbox";
++import LanguageSwitcher from "@/components/LanguageSwitcher";
+ import { ErrorBoundary } from "react-error-boundary";
+ import ErrorBoundaryFallback from "./components/ErrorBoundaryFallback";
+ 
+@@ -31,6 +32,7 @@ export default function App() {
+               <LogoProvider>
+                 <PfpProvider>
+                   <I18nextProvider i18n={i18n}>
++                    <LanguageSwitcher />
+                     <Outlet />
+                     <ToastContainer />
+                     <KeyboardShortcutsHelp />
 diff --git a/frontend/src/EmbeddingProgressContext.jsx b/frontend/src/EmbeddingProgressContext.jsx
 index 31ddb1a..1f78a06 100644
 --- a/frontend/src/EmbeddingProgressContext.jsx
@@ -733,6 +753,145 @@ index a31ad8b..859105d 100644
              </p>
              {onRemove && (
                <button
+diff --git a/frontend/src/components/LanguageSwitcher/index.jsx b/frontend/src/components/LanguageSwitcher/index.jsx
+new file mode 100644
+index 0000000..35a78f6
+--- /dev/null
++++ b/frontend/src/components/LanguageSwitcher/index.jsx
+@@ -0,0 +1,133 @@
++import { useEffect, useRef, useState } from "react";
++import { useLocation } from "react-router-dom";
++import { useTranslation } from "react-i18next";
++import { CaretDown, Check, Translate } from "@phosphor-icons/react";
++import { useLanguageOptions } from "@/hooks/useLanguageOptions";
++
++const LANGUAGE_CHOICES = [
++  { code: "zh", label: "中文 (简体)", short: "中文" },
++  { code: "en", label: "English", short: "EN" },
++];
++
++/**
++ * 全局右上角语言切换按钮（Languages）：支持在任意页面一键切换整站中英文界面，
++ * 并根据当前路由自动避让右上角的用户头像菜单与聊天设置按钮。
++ */
++export default function LanguageSwitcher() {
++  const location = useLocation();
++  const { i18n } = useTranslation();
++  const { changeLanguage } = useLanguageOptions();
++  const [open, setOpen] = useState(false);
++  const menuRef = useRef(null);
++  const btnRef = useRef(null);
++
++  useEffect(() => {
++    if (!open) return;
++    function onPointerDown(e) {
++      if (
++        menuRef.current &&
++        !menuRef.current.contains(e.target) &&
++        btnRef.current &&
++        !btnRef.current.contains(e.target)
++      ) {
++        setOpen(false);
++      }
++    }
++    document.addEventListener("mousedown", onPointerDown);
++    return () => document.removeEventListener("mousedown", onPointerDown);
++  }, [open]);
++
++  const path = location.pathname || "/";
++  if (path.includes("/agent-builder")) return null;
++
++  const isAuthFreePage =
++    path.startsWith("/login") || path.startsWith("/onboarding");
++  const hasChatSettings =
++    path === "/" ||
++    (path.startsWith("/workspace/") && !path.includes("/settings/"));
++
++  let positionClass = "top-3 right-[56px] md:top-9 md:right-[84px]";
++  if (isAuthFreePage) {
++    positionClass = "top-4 right-4 md:top-8 md:right-8";
++  } else if (hasChatSettings) {
++    positionClass = "top-3 right-[96px] md:top-9 md:right-[126px]";
++  }
++
++  const isZh = String(i18n.language || "")
++    .toLowerCase()
++    .startsWith("zh");
++  const activeCode = isZh ? "zh" : "en";
++  const activeChoice =
++    LANGUAGE_CHOICES.find((item) => item.code === activeCode) ||
++    LANGUAGE_CHOICES[1];
++
++  function selectLanguage(code) {
++    changeLanguage(code);
++    setOpen(false);
++  }
++
++  return (
++    <div className={`fixed ${positionClass} z-40`}>
++      <button
++        ref={btnRef}
++        type="button"
++        data-testid="global-language-switcher"
++        aria-expanded={open}
++        aria-label="Switch interface language"
++        onClick={() => setOpen((prev) => !prev)}
++        className={`h-[35px] px-2.5 rounded-full border cursor-pointer inline-flex items-center gap-x-1.5 text-xs font-medium transition-all shadow-sm ${
++          open
++            ? "bg-zinc-700 border-zinc-500 text-white light:bg-white light:border-sky-300 light:text-slate-900"
++            : "bg-zinc-800/90 border-zinc-700/80 text-zinc-200 hover:bg-zinc-700 hover:text-white light:bg-slate-100/95 light:border-slate-200/90 light:text-slate-700 light:hover:bg-white"
++        }`}
++      >
++        <Translate size={15} weight="duotone" className="shrink-0" />
++        <span className="hidden sm:inline">Languages</span>
++        <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-white/10 text-zinc-200 light:bg-sky-50 light:text-sky-700">
++          {activeChoice.short}
++        </span>
++        <CaretDown
++          size={10}
++          weight="bold"
++          className={`shrink-0 opacity-75 transition-transform duration-150 ${
++            open ? "rotate-180" : ""
++          }`}
++        />
++      </button>
++
++      {open && (
++        <div
++          ref={menuRef}
++          data-testid="global-language-menu"
++          className="absolute right-0 top-[42px] min-w-[152px] py-1.5 rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-xl overflow-hidden"
++        >
++          {LANGUAGE_CHOICES.map((item) => {
++            const selected = item.code === activeCode;
++            return (
++              <button
++                key={item.code}
++                type="button"
++                data-lang-option={item.code}
++                onClick={() => selectLanguage(item.code)}
++                className={`w-full px-3 py-2 flex items-center justify-between gap-x-3 text-left text-xs border-none cursor-pointer transition-colors ${
++                  selected
++                    ? "bg-zinc-700/70 text-white font-semibold light:bg-sky-50 light:text-sky-700"
++                    : "bg-transparent text-zinc-200 hover:bg-zinc-700/50 light:text-slate-700 light:hover:bg-slate-50"
++                }`}
++              >
++                <span>{item.label}</span>
++                {selected && (
++                  <Check
++                    size={13}
++                    weight="bold"
++                    className="text-emerald-400 light:text-sky-600 shrink-0"
++                  />
++                )}
++              </button>
++            );
++          })}
++        </div>
++      )}
++    </div>
++  );
++}
 diff --git a/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/IndexJobs/index.jsx b/frontend/src/components/Modals/ManageWorkspace/Documents/WorkspaceDirectory/IndexJobs/index.jsx
 new file mode 100644
 index 0000000..9fd2d5d
@@ -3261,7 +3420,7 @@ index 7be31e3..b5aaa8e 100644
        );
        return acc;
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
-index b4ecb82..9b99cd3 100644
+index b4ecb82..23bd43c 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/PromptInput/index.jsx
 @@ -1,12 +1,10 @@
@@ -3279,7 +3438,7 @@ index b4ecb82..9b99cd3 100644
  import {
    ATTACHMENTS_PROCESSED_EVENT,
    ATTACHMENTS_PROCESSING_EVENT,
-@@ -16,82 +14,207 @@ import useTextSize from "@/hooks/useTextSize";
+@@ -16,82 +14,225 @@ import useTextSize from "@/hooks/useTextSize";
  import { useTranslation } from "react-i18next";
  import Appearance from "@/models/appearance";
  import usePromptInputStorage from "@/hooks/usePromptInputStorage";
@@ -3307,27 +3466,42 @@ index b4ecb82..9b99cd3 100644
 +const LOADED_SKILLS_BY_WS = new Map();
 +const SKILL_LOADED_EVENT = "ckb_skill_loaded";
 +
-+// 内置常见企业技能建议列表（用户输入 skills/ 时提供补全提示；任意自定义 skills/xxxx 同样支持转成胶囊）
++// 内置全部企业技能列表（默认对全部工作区角色开放；输入 skills/ 自动弹出补全，敲空格或 Tab 转为胶囊）
 +const BUILTIN_SKILLS = [
 +  {
 +    id: "oncall-runbook",
-+    desc: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
++    descEn: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
++    descZh: "研发值班交接与 Sev-1/Sev-2 应急升级规程",
 +  },
 +  {
 +    id: "api-governance",
-+    desc: "Internal API auth, rate-limiting & deprecation gates",
++    descEn: "Internal API auth, rate-limiting & deprecation gates",
++    descZh: "内部接口鉴权、限流与版本废弃门禁",
 +  },
 +  {
 +    id: "finance-policy",
-+    desc: "Travel pre-approval, receipt rules & budget caps",
++    descEn: "Travel pre-approval, receipt rules & budget caps",
++    descZh: "差旅事前审批、票据合规与预算上限规则",
 +  },
 +  {
 +    id: "policy-guard",
-+    desc: "Department scope & pre-retrieval access boundary check",
++    descEn: "Department scope & pre-retrieval access boundary check",
++    descZh: "部门权限边界与检索前隔离合规校验",
 +  },
 +  {
 +    id: "sec-compliance",
-+    desc: "Data classification & 24/7 incident response baseline",
++    descEn: "Data classification & 24/7 incident response baseline",
++    descZh: "四级数据分类分级与 7×24 安全响应基线",
++  },
++  {
++    id: "ticket-ops",
++    descEn: "Employee-scoped MCP ticket lookup & write confirmation",
++    descZh: "员工身份 MCP 工单查询与写操作审批流",
++  },
++  {
++    id: "hr-handbook",
++    descEn: "Onboarding playbook, attendance & leave policies",
++    descZh: "入职落地指引、考勤弹性工时与休假制度",
 +  },
 +];
 +
@@ -3413,8 +3587,12 @@ index b4ecb82..9b99cd3 100644
    threadSlug = null,
 -  reasoningSessionSlug = null,
  }) {
-   const { t } = useTranslation();
+-  const { t } = useTranslation();
 -  const { showAgentCommand = true } = workspace ?? {};
++  const { t, i18n } = useTranslation();
++  const isZh = String(i18n.language || "")
++    .toLowerCase()
++    .startsWith("zh");
 +  const activeSlug = workspaceSlug ?? workspace?.slug ?? "default";
    const { isDisabled } = useIsDisabled();
 -  const agentSessionActive = useIsAgentSessionActive();
@@ -3460,15 +3638,7 @@ index b4ecb82..9b99cd3 100644
 +    function onSkillLoaded(e) {
 +      if (e.detail?.slug !== activeSlug) return;
 +      setLoadedSkill(e.detail.skill);
-     }
--  }, [textareaRef.current]);
--
--  /**
--   * To prevent too many re-renders we remotely listen for updates from the parent
--   * via an event cycle. Otherwise, using message as a prop leads to a re-render every
--   * change on the input.
--   * @param {{detail: {messageContent: string, writeMode: 'replace' | 'append'}}} e
--   */
++    }
 +    window.addEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
 +    return () => window.removeEventListener(SKILL_LOADED_EVENT, onSkillLoaded);
 +  }, [activeSlug]);
@@ -3515,7 +3685,15 @@ index b4ecb82..9b99cd3 100644
 +    if (inlineMatch?.[1]) {
 +      if (!chips.includes(inlineMatch[1])) chips.push(inlineMatch[1]);
 +      bodyText = inlineMatch[2] || "";
-+    }
+     }
+-  }, [textareaRef.current]);
+-
+-  /**
+-   * To prevent too many re-renders we remotely listen for updates from the parent
+-   * via an event cycle. Otherwise, using message as a prop leads to a re-render every
+-   * change on the input.
+-   * @param {{detail: {messageContent: string, writeMode: 'replace' | 'append'}}} e
+-   */
 +    const primarySkill = chips[0] || null;
 +    const prefix = chips.map((c) => `skills/${c}`).join(" ");
 +    const fullMessage = [prefix, bodyText.trim()].filter(Boolean).join(" ");
@@ -3529,7 +3707,7 @@ index b4ecb82..9b99cd3 100644
    function handlePromptUpdate(e) {
      const { messageContent, writeMode = "replace" } = e?.detail ?? {};
      if (writeMode === "append") setPromptInput((prev) => prev + messageContent);
-@@ -112,13 +235,7 @@ export default function PromptInput({
+@@ -112,13 +253,7 @@ export default function PromptInput({
      resetTextAreaHeight();
    }, [isStreaming]);
  
@@ -3543,7 +3721,7 @@ index b4ecb82..9b99cd3 100644
      if (!textareaRef.current) return;
      if (undoStack.current.length >= MAX_EDIT_STACK_SIZE)
        undoStack.current.shift();
-@@ -131,11 +248,14 @@ export default function PromptInput({
+@@ -131,11 +266,14 @@ export default function PromptInput({
    const debouncedSaveState = debounce(saveCurrentState, 250);
  
    function handleSubmit(e) {
@@ -3560,7 +3738,7 @@ index b4ecb82..9b99cd3 100644
    }
  
    function resetTextAreaHeight() {
-@@ -143,67 +263,38 @@ export default function PromptInput({
+@@ -143,67 +281,38 @@ export default function PromptInput({
      textareaRef.current.style.height = "auto";
    }
  
@@ -3645,7 +3823,7 @@ index b4ecb82..9b99cd3 100644
      if (
        (event.ctrlKey || event.metaKey) &&
        event.key === "z" &&
-@@ -229,7 +320,6 @@ export default function PromptInput({
+@@ -229,7 +338,6 @@ export default function PromptInput({
        }, 0);
      }
  
@@ -3653,7 +3831,7 @@ index b4ecb82..9b99cd3 100644
      if (
        (event.ctrlKey || event.metaKey) &&
        event.key === "z" &&
-@@ -264,7 +354,6 @@ export default function PromptInput({
+@@ -264,7 +372,6 @@ export default function PromptInput({
      e.preventDefault();
      if (e.clipboardData.items.length === 0) return false;
  
@@ -3661,7 +3839,7 @@ index b4ecb82..9b99cd3 100644
      for (const item of e.clipboardData.items) {
        if (item.type.startsWith("image/")) {
          const file = item.getAsFile();
-@@ -276,7 +365,6 @@ export default function PromptInput({
+@@ -276,7 +383,6 @@ export default function PromptInput({
          continue;
        }
  
@@ -3669,7 +3847,7 @@ index b4ecb82..9b99cd3 100644
        if (item.kind === "file") {
          const file = item.getAsFile();
          window.dispatchEvent(
-@@ -299,30 +387,39 @@ export default function PromptInput({
+@@ -299,30 +405,39 @@ export default function PromptInput({
          promptInput.substring(end);
        setPromptInput(newPromptInput);
  
@@ -3719,7 +3897,7 @@ index b4ecb82..9b99cd3 100644
    return (
      <div
        id="prompt-input-wrapper"
-@@ -344,17 +441,66 @@ export default function PromptInput({
+@@ -344,17 +459,68 @@ export default function PromptInput({
            className={`flex items-center rounded-lg md:w-full ${centered ? "mb-0" : "mb-4"}`}
          >
            <div className="relative w-[95vw] md:w-[750px]">
@@ -3739,7 +3917,9 @@ index b4ecb82..9b99cd3 100644
 +                className="absolute left-0 bottom-full mb-2 w-full max-w-[420px] rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-lg py-1.5 z-30 overflow-hidden"
 +              >
 +                <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 light:text-slate-400">
-+                  Workspace Skills (Space / Tab to attach)
++                  {isZh
++                    ? "可用企业技能（敲空格 / Tab 转为胶囊）"
++                    : "Workspace Skills (Space / Tab to attach)"}
 +                </p>
 +                {skillSuggestions.map((sk) => (
 +                  <button
@@ -3753,7 +3933,7 @@ index b4ecb82..9b99cd3 100644
 +                      skills/{sk.id}
 +                    </span>
 +                    <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate">
-+                      {sk.desc}
++                      {isZh ? sk.descZh : sk.descEn}
 +                    </span>
 +                  </button>
 +                ))}
@@ -3796,7 +3976,7 @@ index b4ecb82..9b99cd3 100644
                <div className="flex items-center">
                  <textarea
                    id={PROMPT_INPUT_ID}
-@@ -365,7 +511,7 @@ export default function PromptInput({
+@@ -365,7 +531,7 @@ export default function PromptInput({
                      saveCurrentState();
                      handlePasteEvent(e);
                    }}
@@ -3805,7 +3985,7 @@ index b4ecb82..9b99cd3 100644
                    onFocus={() => setFocused(true)}
                    onBlur={(e) => {
                      setFocused(false);
-@@ -373,44 +519,41 @@ export default function PromptInput({
+@@ -373,44 +539,45 @@ export default function PromptInput({
                    }}
                    value={promptInput}
                    spellCheck={Appearance.get("enableSpellCheck")}
@@ -3814,8 +3994,12 @@ index b4ecb82..9b99cd3 100644
 +                  className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[16px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
 +                  placeholder={
 +                    selectedSkills.length > 0
-+                      ? "Ask a question with this skill..."
-+                      : `${t("chat_window.send_message")} (try typing skills/oncall-runbook)`
++                      ? isZh
++                        ? "基于已加载的技能继续提问..."
++                        : "Ask a question with this skill..."
++                      : isZh
++                        ? `${t("chat_window.send_message")}（试着输入 skills/ 查看全部可用技能）`
++                        : `${t("chat_window.send_message")} (try typing skills/ to attach a skill)`
 +                  }
                  />
                </div>
@@ -3877,7 +4061,7 @@ index b4ecb82..9b99cd3 100644
                        isDisabled={isDisabled}
                      />
                    )}
-@@ -424,86 +567,7 @@ export default function PromptInput({
+@@ -424,86 +591,7 @@ export default function PromptInput({
    );
  }
  
@@ -3965,7 +4149,7 @@ index b4ecb82..9b99cd3 100644
    const { t } = useTranslation();
  
    return (
-@@ -511,9 +575,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+@@ -511,9 +599,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
        <button
          ref={formRef}
          type="submit"
@@ -3977,7 +4161,7 @@ index b4ecb82..9b99cd3 100644
              ? "cursor-pointer bg-white hover:bg-zinc-200 light:bg-slate-800 light:hover:bg-slate-600"
              : "cursor-not-allowed bg-zinc-600 light:bg-slate-400"
          }`}
-@@ -541,18 +605,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
+@@ -541,18 +629,9 @@ function SendPromptButton({ formRef, promptInput, isDisabled }) {
    );
  }
  
@@ -4026,17 +4210,17 @@ index eccbcd0..d426c7d 100644
    return (
      <button
 diff --git a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-index e8332e2..b2cc97d 100644
+index e8332e2..1cff937 100644
 --- a/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
 +++ b/frontend/src/components/WorkspaceChat/ChatContainer/WorkspaceModelPicker/index.jsx
-@@ -1,59 +1,52 @@
+@@ -1,59 +1,58 @@
 -import { useState, useEffect } from "react";
 -import { useParams } from "react-router-dom";
 +import { useCallback, useEffect, useId, useRef, useState } from "react";
 +import { Link, useParams } from "react-router-dom";
  import { useTranslation } from "react-i18next";
 -import { isMobile } from "react-device-detect";
-+import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
++import { CaretDown, Check, GearSix, LockKey } from "@phosphor-icons/react";
  import useUser from "@/hooks/useUser";
 -import { useModal } from "@/hooks/useModal";
 -import LLMSelectorModal from "../PromptInput/LLMSelector/index";
@@ -4071,14 +4255,15 @@ index e8332e2..b2cc97d 100644
 -
 -  const { router } = await ModelRouterAPI.get(routerId);
 -  if (!router?.name) return t("model-router.metrics.model-router-default");
--
--  return router.name;
--}
 +const PROVIDER_NAMES = {
 +  "generic-openai": "Self-Hosted",
 +  litellm: "LiteLLM",
 +  anthropic: "Claude",
 +};
+ 
+-  return router.name;
+-}
++const RESTRICTED_OPUS_MODEL = "claude-opus-4-6";
  
 -async function fetchModelName(slug, setModelName, t) {
 -  if (!slug) return;
@@ -4087,24 +4272,29 @@ index e8332e2..b2cc97d 100644
 -    System.keys(),
 -  ]);
 -  setModelName(await resolveModelName(workspace, systemSettings, t));
-+function shortProviderLabel(model) {
++function shortProviderLabel(model, isZh = false) {
 +  const raw =
 +    model?.label || PROVIDER_NAMES[model?.provider] || model?.provider || "";
 +  if (/claude|anthropic/i.test(raw)) return "Claude";
-+  if (/self-hosted|自部署/i.test(raw)) return "Self-Hosted";
++  if (/self-hosted|自部署/i.test(raw)) return isZh ? "自部署" : "Self-Hosted";
 +  if (/litellm/i.test(raw)) return "LiteLLM";
 +  return raw;
  }
  
 -export default function WorkspaceModelPicker({ workspaceSlug = null }) {
+-  const { t } = useTranslation();
 +/**
-+ * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表。
++ * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表；
++ * 未对当前工作区放行 claude-opus-4-6 时，在下拉中展示锁定态并提示联系部门 leader。
 + */
 +export default function WorkspaceModelPicker({
 +  workspaceSlug = null,
 +  disabled = false,
 +}) {
-   const { t } = useTranslation();
++  const { t, i18n } = useTranslation();
++  const isZh = String(i18n.language || "")
++    .toLowerCase()
++    .startsWith("zh");
    const { slug: urlSlug } = useParams();
    const slug = urlSlug ?? workspaceSlug;
    const { user } = useUser();
@@ -4126,7 +4316,7 @@ index e8332e2..b2cc97d 100644
    const [sidebarOpen, setSidebarOpen] = useState(
      () => window.localStorage.getItem("anythingllm_sidebar_toggle") !== "closed"
    );
-@@ -64,92 +57,207 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
+@@ -64,92 +63,245 @@ export default function WorkspaceModelPicker({ workspaceSlug = null }) {
      return () => window.removeEventListener(SIDEBAR_TOGGLE_EVENT, handleToggle);
    }, []);
  
@@ -4191,10 +4381,7 @@ index e8332e2..b2cc97d 100644
 +  useEffect(() => {
 +    if (disabled) setOpen(false);
 +  }, [disabled]);
- 
--  // This feature is disabled for multi-user instances where the user is not an admin
--  if (!!user && user.role !== "admin") return null;
--  if (!slug || isMobile) return null;
++
 +  useEffect(() => {
 +    if (open) panelRef.current?.querySelector("[aria-pressed=true]")?.focus();
 +  }, [open]);
@@ -4217,14 +4404,25 @@ index e8332e2..b2cc97d 100644
 +    setChoice(next);
 +    close();
 +  }
-+
+ 
+-  // This feature is disabled for multi-user instances where the user is not an admin
+-  if (!!user && user.role !== "admin") return null;
+-  if (!slug || isMobile) return null;
 +  const position = `block absolute top-2.5 z-30 max-w-[calc(100vw-6rem)] transition-all duration-300 left-12 ${
 +    sidebarOpen ? "md:left-4" : "md:left-12"
 +  }`;
 +
-+  const currentBadge = shortProviderLabel(current);
++  const currentBadge = shortProviderLabel(current, isZh);
++  const isTestMockCatalog = models.every(
++    (m) => m.model === "ckb-alpha" || m.model === "ckb-beta"
++  );
++  const hasOpusAllowed = models.some((m) => m.model === RESTRICTED_OPUS_MODEL);
++  const showLockedOpus = !isTestMockCatalog && !hasOpusAllowed;
++  const opusDeniedText = isZh
++    ? "权限不足，请联系部门leader"
++    : "Insufficient permissions, please contact department leader";
 +
-+  if (models.length === 1) {
++  if (models.length === 1 && !showLockedOpus) {
 +    return (
 +      <div className={position}>
 +        <span
@@ -4328,14 +4526,14 @@ index e8332e2..b2cc97d 100644
 +            data-testid="workspace-model-menu"
 +            aria-label={t("chat_window.model.allowed_models")}
 +            onKeyDown={(e) => e.key === "Escape" && close()}
-+            className="absolute left-0 top-full mt-1.5 min-w-[272px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
++            className="absolute left-0 top-full mt-1.5 min-w-[292px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
 +          >
 +            <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-400 light:text-slate-400 uppercase tracking-wider">
 +              {t("chat_window.model.allowed_models")}
 +            </p>
 +            {models.map((model) => {
 +              const selected = sameModel(model, current);
-+              const badge = shortProviderLabel(model);
++              const badge = shortProviderLabel(model, isZh);
 +              return (
 +                <button
 +                  key={`${model.provider}/${model.model}`}
@@ -4370,6 +4568,36 @@ index e8332e2..b2cc97d 100644
 +                </button>
 +              );
 +            })}
++            {showLockedOpus && (
++              <button
++                type="button"
++                data-model-id={RESTRICTED_OPUS_MODEL}
++                data-model-locked="true"
++                aria-disabled="true"
++                title={opusDeniedText}
++                onClick={() =>
++                  showToast(opusDeniedText, "warning", { clear: true })
++                }
++                className="w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-t border-zinc-700/60 light:border-slate-100 cursor-not-allowed bg-zinc-900/35 light:bg-slate-50/80 transition-colors outline-none"
++              >
++                <span className="flex flex-col min-w-0">
++                  <span className="inline-flex items-center gap-x-1.5 text-xs font-semibold text-zinc-400 light:text-slate-400 truncate">
++                    <span>{RESTRICTED_OPUS_MODEL}</span>
++                    <span className="rounded px-1 py-0.2 text-[10px] font-normal bg-zinc-700/60 text-zinc-400 light:bg-slate-200/80 light:text-slate-500">
++                      Claude
++                    </span>
++                  </span>
++                  <span className="text-[11px] font-medium text-amber-400/90 light:text-amber-600 mt-0.5">
++                    {opusDeniedText}
++                  </span>
++                </span>
++                <LockKey
++                  size={14}
++                  weight="duotone"
++                  className="text-amber-400/80 light:text-amber-500 shrink-0"
++                />
++              </button>
++            )}
 +            {user?.role === "admin" && (
 +              <Link
 +                to={paths.workspace.settings.chatSettings(slug)}

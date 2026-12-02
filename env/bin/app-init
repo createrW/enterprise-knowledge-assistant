@@ -52,8 +52,21 @@ else
     else
       echo "提示：未找到 ${secrets_file}（可参考 env/stacks/live/secrets.env.example 填写后再重建 app.env）" >&2
     fi
-    llm_provider="anthropic"
+    custom_self_hosted=0
     if [ -n "${SELF_HOSTED_BASE_URL:-}" ]; then
+      custom_self_hosted=1
+    else
+      # 未单独填写外部自部署网关时，默认挂载内网 mock-llm-a 的 deepseek-v4.1.flash 端点，
+      # 使云端演示栈开箱同时具备 Self-Hosted (deepseek-v4.1.flash) 与 Claude 模型选项。
+      SELF_HOSTED_BASE_URL="http://mock-llm-a:8080/v1"
+      SELF_HOSTED_MODEL="${SELF_HOSTED_MODEL:-deepseek-v4.1.flash}"
+      SELF_HOSTED_API_KEY="${SELF_HOSTED_API_KEY:-mock-key}"
+    fi
+    if [ "$custom_self_hosted" = 1 ]; then
+      llm_provider="generic-openai"
+    elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+      llm_provider="anthropic"
+    else
       llm_provider="generic-openai"
     fi
     export JWT_SECRET_GEN="$jwt_secret" SIG_KEY_GEN="$sig_key" SIG_SALT_GEN="$sig_salt" \

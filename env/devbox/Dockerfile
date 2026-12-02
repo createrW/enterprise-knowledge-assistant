@@ -19,11 +19,22 @@ ARG REPORTLAB_VERSION=4.2.5
 RUN python3 -m venv /opt/ckb-py \
  && /opt/ckb-py/bin/pip install --no-cache-dir "reportlab==${REPORTLAB_VERSION}"
 
-# 使用与主机一致的 uid，避免 bind mount 中产生权限错位的文件
-RUN groupadd -g ${DEV_GID} dev 2>/dev/null || true \
- && useradd -m -u ${DEV_UID} -g ${DEV_GID} -s /bin/bash dev \
+# 使用与主机一致的 uid/gid，避免 bind mount 中产生权限错位的文件。
+# node:*-bookworm 内置 node 用户/组（1000:1000），Ubuntu 云主机首个普通用户同样为 1000:1000：
+# 先清理占用目标 DEV_UID 的内置普通账号，并将已存在的目标 DEV_GID 组改名为 dev（或新建 dev 组），
+# 确保容器内用户与主组名始终为 dev:dev（env/bin/dx 挂载卷初始化依赖 chown dev:dev）。
+RUN if [ "${DEV_UID}" != "0" ] && getent passwd "${DEV_UID}" >/dev/null; then \
+      userdel -rf "$(getent passwd "${DEV_UID}" | cut -d: -f1)" || true; \
+    fi \
+ && if getent group "${DEV_GID}" >/dev/null; then \
+      existing_grp="$(getent group "${DEV_GID}" | cut -d: -f1)"; \
+      [ "${existing_grp}" = "dev" ] || groupmod -n dev "${existing_grp}"; \
+    else \
+      groupadd -g "${DEV_GID}" dev; \
+    fi \
+ && useradd -l -m -u "${DEV_UID}" -g "${DEV_GID}" -s /bin/bash dev \
  && mkdir -p /workspace /research \
- && chown -R ${DEV_UID}:${DEV_GID} /workspace /research
+ && chown -R "${DEV_UID}:${DEV_GID}" /workspace /research
 
 # 仓库经 virtiofs 挂载为 /workspace，文件属主随发起查询的进程变化：经 docker exec 进入容器后的
 # 大约 1 秒内，/workspace 显示为 root 属主，此时运行 git 会报 dubious ownership。

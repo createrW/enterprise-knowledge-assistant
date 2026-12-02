@@ -146,20 +146,8 @@ env/bin/seed --corpus=abc-v1-en --lang=en
 env/bin/seed --corpus=abc-v1 --lang=en
 ```
 
-（可选）通过管理员接口将 `claude-sonnet-4-6` 加入 `rd` 与 `abc-rnd` 工作区白名单（默认不开放单价更高的 `opus`，让 \$5 额度可支撑约 1,500–2,500 次高质量 RAG 问答）：
-```bash
-set -a && source env/stacks/live/ckb.env && set +a
-ADMIN_TOKEN="$(curl -sf -X POST http://127.0.0.1:13005/api/request-token \
-  -H 'content-type: application/json' \
-  -d "{\"username\":\"${CKB_ADMIN_USERNAME}\",\"password\":\"${CKB_ADMIN_PASSWORD}\"}" | jq -r .token)"
-
-for slug in rd abc-rnd finance abc-all; do
-  curl -sf -X POST "http://127.0.0.1:13005/api/workspace/${slug}/update" \
-    -H "authorization: Bearer ${ADMIN_TOKEN}" \
-    -H 'content-type: application/json' \
-    -d '{"allowedModels":[{"provider":"anthropic","model":"claude-sonnet-4-6"}]}' >/dev/null
-done
-```
+> **默认模型与技能权限说明**：
+> 上述 `seed` 命令已自动为所有部门角色（`alice`、`bob`、`carol`、`dave`）默认开通**全部工作区 `skills/xxxx` 技能与 MCP 工单工具授权**，并开放除 `claude-opus-4-6` 外的全部模型（`deepseek-v4.1.flash`、`claude-sonnet-4-6`、`claude-haiku-4-5`）。单价最高的 `claude-opus-4-6` 默认不在普通成员白名单中（后端返回 `403` 拦截，前端下拉显示锁定态「权限不足，请联系部门leader」），使 \$5 月度限额可支撑约 1,500–3,000 次高质量问答；管理员若需对特定部门放行 Opus，可在工作区设置页一键勾选解锁。
 
 ### 4.3 生成黄金快照并开启每日 `04:00 UTC` 自动重置
 ```bash

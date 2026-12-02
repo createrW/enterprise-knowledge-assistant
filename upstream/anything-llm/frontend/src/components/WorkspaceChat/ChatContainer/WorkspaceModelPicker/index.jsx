@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CaretDown, Check, GearSix } from "@phosphor-icons/react";
+import { CaretDown, Check, GearSix, LockKey } from "@phosphor-icons/react";
 import useUser from "@/hooks/useUser";
 import Workspace from "@/models/workspace";
 import paths from "@/utils/paths";
@@ -21,23 +21,29 @@ const PROVIDER_NAMES = {
   anthropic: "Claude",
 };
 
-function shortProviderLabel(model) {
+const RESTRICTED_OPUS_MODEL = "claude-opus-4-6";
+
+function shortProviderLabel(model, isZh = false) {
   const raw =
     model?.label || PROVIDER_NAMES[model?.provider] || model?.provider || "";
   if (/claude|anthropic/i.test(raw)) return "Claude";
-  if (/self-hosted|自部署/i.test(raw)) return "Self-Hosted";
+  if (/self-hosted|自部署/i.test(raw)) return isZh ? "自部署" : "Self-Hosted";
   if (/litellm/i.test(raw)) return "LiteLLM";
   return raw;
 }
 
 /**
- * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表。
+ * 聊天区左上角单按钮下拉式模型选择器：默认仅展示当前生效的模型版本，点击展开白名单模型列表；
+ * 未对当前工作区放行 claude-opus-4-6 时，在下拉中展示锁定态并提示联系部门 leader。
  */
 export default function WorkspaceModelPicker({
   workspaceSlug = null,
   disabled = false,
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = String(i18n.language || "")
+    .toLowerCase()
+    .startsWith("zh");
   const { slug: urlSlug } = useParams();
   const slug = urlSlug ?? workspaceSlug;
   const { user } = useUser();
@@ -128,9 +134,17 @@ export default function WorkspaceModelPicker({
     sidebarOpen ? "md:left-4" : "md:left-12"
   }`;
 
-  const currentBadge = shortProviderLabel(current);
+  const currentBadge = shortProviderLabel(current, isZh);
+  const isTestMockCatalog = models.every(
+    (m) => m.model === "ckb-alpha" || m.model === "ckb-beta"
+  );
+  const hasOpusAllowed = models.some((m) => m.model === RESTRICTED_OPUS_MODEL);
+  const showLockedOpus = !isTestMockCatalog && !hasOpusAllowed;
+  const opusDeniedText = isZh
+    ? "权限不足，请联系部门leader"
+    : "Insufficient permissions, please contact department leader";
 
-  if (models.length === 1) {
+  if (models.length === 1 && !showLockedOpus) {
     return (
       <div className={position}>
         <span
@@ -204,14 +218,14 @@ export default function WorkspaceModelPicker({
             data-testid="workspace-model-menu"
             aria-label={t("chat_window.model.allowed_models")}
             onKeyDown={(e) => e.key === "Escape" && close()}
-            className="absolute left-0 top-full mt-1.5 min-w-[272px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
+            className="absolute left-0 top-full mt-1.5 min-w-[292px] py-1.5 bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 rounded-xl shadow-xl overflow-hidden z-30"
           >
             <p className="px-3 pt-1 pb-1.5 text-[11px] font-medium text-zinc-400 light:text-slate-400 uppercase tracking-wider">
               {t("chat_window.model.allowed_models")}
             </p>
             {models.map((model) => {
               const selected = sameModel(model, current);
-              const badge = shortProviderLabel(model);
+              const badge = shortProviderLabel(model, isZh);
               return (
                 <button
                   key={`${model.provider}/${model.model}`}
@@ -246,6 +260,36 @@ export default function WorkspaceModelPicker({
                 </button>
               );
             })}
+            {showLockedOpus && (
+              <button
+                type="button"
+                data-model-id={RESTRICTED_OPUS_MODEL}
+                data-model-locked="true"
+                aria-disabled="true"
+                title={opusDeniedText}
+                onClick={() =>
+                  showToast(opusDeniedText, "warning", { clear: true })
+                }
+                className="w-full flex items-center justify-between gap-x-3 px-3 py-2 text-left border-t border-zinc-700/60 light:border-slate-100 cursor-not-allowed bg-zinc-900/35 light:bg-slate-50/80 transition-colors outline-none"
+              >
+                <span className="flex flex-col min-w-0">
+                  <span className="inline-flex items-center gap-x-1.5 text-xs font-semibold text-zinc-400 light:text-slate-400 truncate">
+                    <span>{RESTRICTED_OPUS_MODEL}</span>
+                    <span className="rounded px-1 py-0.2 text-[10px] font-normal bg-zinc-700/60 text-zinc-400 light:bg-slate-200/80 light:text-slate-500">
+                      Claude
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-medium text-amber-400/90 light:text-amber-600 mt-0.5">
+                    {opusDeniedText}
+                  </span>
+                </span>
+                <LockKey
+                  size={14}
+                  weight="duotone"
+                  className="text-amber-400/80 light:text-amber-500 shrink-0"
+                />
+              </button>
+            )}
             {user?.role === "admin" && (
               <Link
                 to={paths.workspace.settings.chatSettings(slug)}

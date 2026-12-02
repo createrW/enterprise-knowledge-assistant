@@ -24,27 +24,42 @@ const MAX_EDIT_STACK_SIZE = 100;
 const LOADED_SKILLS_BY_WS = new Map();
 const SKILL_LOADED_EVENT = "ckb_skill_loaded";
 
-// 内置常见企业技能建议列表（用户输入 skills/ 时提供补全提示；任意自定义 skills/xxxx 同样支持转成胶囊）
+// 内置全部企业技能列表（默认对全部工作区角色开放；输入 skills/ 自动弹出补全，敲空格或 Tab 转为胶囊）
 const BUILTIN_SKILLS = [
   {
     id: "oncall-runbook",
-    desc: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
+    descEn: "R&D shift handoff & Sev-1/Sev-2 escalation SOP",
+    descZh: "研发值班交接与 Sev-1/Sev-2 应急升级规程",
   },
   {
     id: "api-governance",
-    desc: "Internal API auth, rate-limiting & deprecation gates",
+    descEn: "Internal API auth, rate-limiting & deprecation gates",
+    descZh: "内部接口鉴权、限流与版本废弃门禁",
   },
   {
     id: "finance-policy",
-    desc: "Travel pre-approval, receipt rules & budget caps",
+    descEn: "Travel pre-approval, receipt rules & budget caps",
+    descZh: "差旅事前审批、票据合规与预算上限规则",
   },
   {
     id: "policy-guard",
-    desc: "Department scope & pre-retrieval access boundary check",
+    descEn: "Department scope & pre-retrieval access boundary check",
+    descZh: "部门权限边界与检索前隔离合规校验",
   },
   {
     id: "sec-compliance",
-    desc: "Data classification & 24/7 incident response baseline",
+    descEn: "Data classification & 24/7 incident response baseline",
+    descZh: "四级数据分类分级与 7×24 安全响应基线",
+  },
+  {
+    id: "ticket-ops",
+    descEn: "Employee-scoped MCP ticket lookup & write confirmation",
+    descZh: "员工身份 MCP 工单查询与写操作审批流",
+  },
+  {
+    id: "hr-handbook",
+    descEn: "Onboarding playbook, attendance & leave policies",
+    descZh: "入职落地指引、考勤弹性工时与休假制度",
   },
 ];
 
@@ -128,7 +143,10 @@ export default function PromptInput({
   workspaceSlug = null,
   threadSlug = null,
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = String(i18n.language || "")
+    .toLowerCase()
+    .startsWith("zh");
   const activeSlug = workspaceSlug ?? workspace?.slug ?? "default";
   const { isDisabled } = useIsDisabled();
   const [promptInput, setPromptInput] = useState("");
@@ -447,7 +465,9 @@ export default function PromptInput({
                 className="absolute left-0 bottom-full mb-2 w-full max-w-[420px] rounded-xl bg-zinc-800 light:bg-white border border-zinc-700 light:border-slate-200 shadow-lg py-1.5 z-30 overflow-hidden"
               >
                 <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400 light:text-slate-400">
-                  Workspace Skills (Space / Tab to attach)
+                  {isZh
+                    ? "可用企业技能（敲空格 / Tab 转为胶囊）"
+                    : "Workspace Skills (Space / Tab to attach)"}
                 </p>
                 {skillSuggestions.map((sk) => (
                   <button
@@ -461,7 +481,7 @@ export default function PromptInput({
                       skills/{sk.id}
                     </span>
                     <span className="text-[11px] text-zinc-400 light:text-slate-500 truncate">
-                      {sk.desc}
+                      {isZh ? sk.descZh : sk.descEn}
                     </span>
                   </button>
                 ))}
@@ -522,8 +542,12 @@ export default function PromptInput({
                   className={`border-none cursor-text max-h-[50vh] md:max-h-[350px] md:min-h-[40px] pt-[16px] w-full leading-5 text-white light:text-slate-700 bg-transparent placeholder:text-white/60 light:placeholder:text-slate-400 resize-none active:outline-none focus:outline-none flex-grow pwa:!text-[16px] ${inputTextSizeClass}`}
                   placeholder={
                     selectedSkills.length > 0
-                      ? "Ask a question with this skill..."
-                      : `${t("chat_window.send_message")} (try typing skills/oncall-runbook)`
+                      ? isZh
+                        ? "基于已加载的技能继续提问..."
+                        : "Ask a question with this skill..."
+                      : isZh
+                        ? `${t("chat_window.send_message")}（试着输入 skills/ 查看全部可用技能）`
+                        : `${t("chat_window.send_message")} (try typing skills/ to attach a skill)`
                   }
                 />
               </div>

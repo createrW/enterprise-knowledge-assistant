@@ -102,7 +102,7 @@ services:
     environment:
       MOCK_TEST_TOKEN: ${CKB_MOCK_TEST_TOKEN:?先运行 env/bin/app-init}
       # 演示用户在工单系统中的凭证（各用户在个人设置里填写自己的那一个）
-      MOCK_MCP_CREDENTIALS: '{"${CKB_MCP_TOKEN_ALICE:?先运行 env/bin/app-init}":"alice","${CKB_MCP_TOKEN_BOB:?先运行 env/bin/app-init}":"bob"}'
+      MOCK_MCP_CREDENTIALS: '{"${CKB_MCP_TOKEN_ALICE:?先运行 env/bin/app-init}":"alice","${CKB_MCP_TOKEN_BOB:?先运行 env/bin/app-init}":"bob","${CKB_MCP_TOKEN_CAROL:-tkt-carol-demo}":"carol","${CKB_MCP_TOKEN_DAVE:-tkt-dave-demo}":"dave"}'
       # 非只读的 ticket_comment 只在测试与演示环境启用，用于验证写操作确认
       MOCK_MCP_ENABLE_WRITE: ${CKB_MCP_ENABLE_WRITE:-1}
       MOCK_MCP_LANG: ${CKB_MCP_LANG:-zh}

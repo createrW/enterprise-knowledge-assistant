@@ -28,7 +28,7 @@ ckb_verify_container_stack
 
 SNAPSHOT_DIR="${CKB_SANDBOX_SNAPSHOT_DIR:-/var/lib/ckb-sandbox}"
 SNAPSHOT_FILE="${SNAPSHOT_DIR}/ckb-live-golden.tar.gz"
-HELPER_IMAGE="docker.io/library/node:24-bookworm-slim@sha256:873f586f37939efea3ab1bc5fe568bcce8fb6fe9be9fb5a15d39f01e12f1db95"
+HELPER_IMAGE="docker.io/library/node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530"
 
 if [ "$ACTION" = "snapshot" ]; then
   mkdir -p "$SNAPSHOT_DIR"
