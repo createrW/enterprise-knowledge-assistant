@@ -5194,6 +5194,21 @@ index 0000000..868a0c0
 +  }, []);
 +  return [pending, run];
 +}
+diff --git a/frontend/src/i18n.js b/frontend/src/i18n.js
+index 5344e1f..8e9499c 100644
+--- a/frontend/src/i18n.js
++++ b/frontend/src/i18n.js
+@@ -9,6 +9,10 @@ i18next
+   .use(LanguageDetector)
+   .init({
+     fallbackLng: "en",
++    detection: {
++      order: ["querystring", "localStorage"],
++      caches: ["localStorage"],
++    },
+     debug: import.meta.env.DEV,
+     defaultNS,
+     resources,
 diff --git a/frontend/src/locales/ar/common.js b/frontend/src/locales/ar/common.js
 index 4c9d3e8..bd5487b 100644
 --- a/frontend/src/locales/ar/common.js

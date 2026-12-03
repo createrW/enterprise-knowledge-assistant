@@ -9,6 +9,10 @@ i18next
   .use(LanguageDetector)
   .init({
     fallbackLng: "en",
+    detection: {
+      order: ["querystring", "localStorage"],
+      caches: ["localStorage"],
+    },
     debug: import.meta.env.DEV,
     defaultNS,
     resources,
